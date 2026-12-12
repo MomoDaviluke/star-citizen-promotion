@@ -29,29 +29,77 @@ export function createProviders(): { providers: ProviderRegistry; registry: Prov
 }
 
 /**
- * 按顺序尝试 provider 列表,主 provider 失败(可重试)时切换到 fallback
- * 不可重试错误(4xx)立即抛出,不切换
- * @param chain provider 名称数组,如 ['doubao', 'deepseek', 'claude']
- * @param fn 要执行的调用函数
+ * 每次调用单独计时，直到响应体读取结束；取消来自客户端时整条链都停止。
+ * 生成器的 finally 同时覆盖正常结束、出错、下游提前停止读取。
  */
+function* attempts(registry: ProviderRegistry, chain: string[], parent?: AbortSignal) {
+  for (const name of chain) {
+    parent?.throwIfAborted()
+    const provider = registry[name]
+    if (!provider) continue
+    const controller = new AbortController()
+    const cancel = () => controller.abort(parent?.reason)
+    parent?.addEventListener('abort', cancel, { once: true })
+    const timer = setTimeout(() => {
+      controller.abort(new DOMException('Model request timed out', 'TimeoutError'))
+    }, aiConfig.requestTimeoutMs)
+    try {
+      yield { provider, signal: controller.signal }
+    } finally {
+      clearTimeout(timer)
+      parent?.removeEventListener('abort', cancel)
+    }
+  }
+}
+
+function retryableError(err: unknown, parent?: AbortSignal): Error {
+  parent?.throwIfAborted()
+  if (err instanceof ProviderError && !err.retryable) throw err
+  return err instanceof Error ? err : new Error(String(err))
+}
+
 export async function routeWithFallback<T>(
   registry: ProviderRegistry,
   chain: string[],
-  fn: (provider: LLMProvider) => Promise<T>
+  fn: (provider: LLMProvider, signal: AbortSignal) => Promise<T>,
+  parent?: AbortSignal
 ): Promise<T> {
-  let lastError: Error | null = null
-  for (const name of chain) {
-    const provider = registry[name]
-    if (!provider) continue
+  let lastError: Error | undefined
+  for (const { provider, signal } of attempts(registry, chain, parent)) {
     try {
-      return await fn(provider)
+      const result = await fn(provider, signal)
+      signal.throwIfAborted()
+      return result
     } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err))
-      // 不可重试错误(如 401/403)立即抛出,不切换
-      if (err instanceof ProviderError && !err.retryable) {
-        throw err
+      lastError = retryableError(err, parent)
+    }
+  }
+  throw lastError || new Error('No provider available in chain')
+}
+
+/** 必须实际迭代流才能知道主服务是否可用；首段文本交给下游后绝不切换。 */
+export async function* routeStreamWithFallback(
+  registry: ProviderRegistry,
+  chain: string[],
+  fn: (provider: LLMProvider, signal: AbortSignal) => AsyncGenerator<string, void, unknown>,
+  parent?: AbortSignal
+): AsyncGenerator<string, void, unknown> {
+  let lastError: Error | undefined
+  for (const { provider, signal } of attempts(registry, chain, parent)) {
+    let emitted = false
+    try {
+      for await (const token of fn(provider, signal)) {
+        signal.throwIfAborted()
+        if (!token) continue
+        emitted = true
+        yield token
       }
-      // 可重试错误,切换到下一个 provider
+      signal.throwIfAborted()
+      if (!emitted) throw new ProviderError('Empty model stream', provider.name)
+      return
+    } catch (err) {
+      if (emitted) throw err
+      lastError = retryableError(err, parent)
     }
   }
   throw lastError || new Error('No provider available in chain')

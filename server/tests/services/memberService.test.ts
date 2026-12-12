@@ -60,11 +60,20 @@ describe('memberService', () => {
   })
 
   describe('createMember', () => {
+    it.each(['inactive', 'retired'])('创建时写入所选 %s 状态并回读', async status => {
+      query.mockResolvedValueOnce({ affectedRows: 1 })
+      queryOne.mockResolvedValueOnce({ id: 'saved', status })
+      const saved = await createMember({ name: 'Nova', role: '后勤', status })
+      expect(query.mock.calls[0][1].at(-1)).toBe(status)
+      expect(saved.status).toBe(status)
+    })
+
     it('应创建新成员', async () => {
       query.mockResolvedValueOnce({ affectedRows: 1 })
       queryOne.mockResolvedValueOnce({ id: 'm1', name: 'Nova', role: '后勤' })
 
       const result = await createMember({ name: 'Nova', role: '后勤' })
+      expect(query.mock.calls[0][1].at(-1)).toBe('active')
 
       expect(result.name).toBe('Nova')
     })

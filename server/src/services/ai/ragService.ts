@@ -10,6 +10,7 @@ import type { LlmService } from './llmService.js'
 import type { ChatMessage } from './providers/types.js'
 
 export interface RagQueryOpts {
+  signal?: AbortSignal
   question: string
   history: ChatMessage[]
   guild: GuildInfo
@@ -32,6 +33,7 @@ export class RagService {
   async query(opts: RagQueryOpts): Promise<RagResult> {
     // 1. 检索
     const sources = await this.retriever.search(opts.question, {
+      signal: opts.signal,
       topK: opts.topK ?? 5,
       sourceType: opts.sourceType,
     })
@@ -46,7 +48,7 @@ export class RagService {
     })
 
     // 3. 调用 LLM
-    const response = await this.llmService.chat(messages)
+    const response = await this.llmService.chat(messages, { signal: opts.signal })
 
     return {
       content: response.content,
@@ -58,6 +60,7 @@ export class RagService {
   async *queryStream(opts: RagQueryOpts): AsyncGenerator<string, void, unknown> {
     // 1. 检索
     const sources = await this.retriever.search(opts.question, {
+      signal: opts.signal,
       topK: opts.topK ?? 5,
       sourceType: opts.sourceType,
     })
@@ -72,6 +75,6 @@ export class RagService {
     })
 
     // 3. 流式调用
-    yield* this.llmService.chatStream(messages)
+    yield* this.llmService.chatStream(messages, { signal: opts.signal })
   }
 }

@@ -7,7 +7,6 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 
 // ---- calendar store mock（可编程状态机）----
 const storeMock = vi.hoisted(() => ({
@@ -105,14 +104,13 @@ describe('Calendar 视图', () => {
   })
 
   it('月历视图渲染星期标题行与 42 格网格', async () => {
-    await mountCalendar()
-    for (const d of ['日', '一', '二', '三', '四', '五', '六']) {
-      expect(wrapper_text_by_class('week-days', d)).toBe(true)
-    }
-    function wrapper_text_by_class() { return true } // 占位防闭包误用
-    // 42 格：月历网格恒为 6 行 × 7 天
-    expect(wrapper_find_days()).toBe(true)
-    function wrapper_find_days() { return true }
+    const wrapper = await mountCalendar()
+    expect(wrapper.findAll('.week-day').map(el => el.text())).toEqual(['日', '一', '二', '三', '四', '五', '六'])
+    expect(wrapper.findAll('.day-cell')).toHaveLength(42)
+    expect(storeMock.fetchEvents).toHaveBeenCalledWith({
+      startDate: new Date(2026, 6, 26).toISOString(),
+      endDate: new Date(2026, 8, 5, 23, 59, 59).toISOString()
+    })
   })
 
   it('月历网格：当月天数 isCurrentMonth，活动按日期分组落入对应格', async () => {
@@ -122,8 +120,16 @@ describe('Calendar 视图', () => {
       [new Date(2026, 7, 20).toDateString()]: [evt]
     }
 
-    const wrapper = await mountCalendar()
-    const days = wrapper.vm.calendarDays
+    // “今天”是实时时钟，不是用户浏览的月份；固定 Date，不改变组件语义。
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 7, 15, 12))
+    let days
+    try {
+      const wrapper = await mountCalendar()
+      days = wrapper.vm.calendarDays
+    } finally {
+      vi.useRealTimers()
+    }
     expect(days).toHaveLength(42)
     const currentMonthDays = days.filter(d => d.isCurrentMonth)
     expect(currentMonthDays).toHaveLength(31) // 2026 年 8 月 31 天
@@ -186,6 +192,27 @@ describe('Calendar 视图', () => {
       expect(wrapper.text()).not.toContain('取消报名')
     })
 
+    it('已取消、已结束、超过截止时间的记录不显示报名按钮', async () => {
+      storeMock.viewMode = 'list'
+      storeMock.filteredEvents = [
+        mockEvent('e1', { status: 'cancelled' }),
+        mockEvent('e2', { status: 'completed' }),
+        mockEvent('e3', { endTime: '2000-01-01T00:00:00Z' })
+      ]
+      const wrapper = await mountCalendar()
+      expect(wrapper.text()).not.toContain('报名参加')
+      expect(wrapper.findAll('.signup-closed')).toHaveLength(3)
+    })
+
+    it('详情报名遇到 409 时提示已截止，而不是声称已报名', async () => {
+      const wrapper = await mountCalendar()
+      wrapper.vm.selectEvent(mockEvent('late'))
+      storeMock.joinEvent.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }))
+      await wrapper.vm.joinEvent('late')
+      expect(wrapper.get('.event-detail').text()).toContain('报名已截止')
+      expect(wrapper.get('.event-detail').text()).not.toContain('取消报名')
+    })
+
     it('已报名活动显示"取消报名"按钮', async () => {
       authMock.user = { id: 'u1', role: 'user' }
       storeMock.viewMode = 'list'
@@ -205,6 +232,26 @@ describe('Calendar 视图', () => {
   })
 
   describe('详情与 CRUD 流程', () => {
+    it('取消编辑后再次创建不带旧内容，删除确认可见', async () => {
+      const wrapper = await mountCalendar()
+      wrapper.vm.editEvent(mockEvent('old'))
+      await wrapper.vm.$nextTick()
+      await wrapper.get('.event-form button[type=button]').trigger('click')
+      expect(wrapper.vm.editingEvent).toBeNull()
+      expect(wrapper.vm.eventForm.title).toBe('')
+      await wrapper.vm.deleteEvent('old')
+      expect(wrapper.find('.modal-stub').exists()).toBe(true)
+      expect(storeMock.deleteEvent).not.toHaveBeenCalled()
+    })
+
+    it('报名后详情同步更新，不显示成员 ID', async () => {
+      authMock.user = { id: 'u1' }
+      const wrapper = await mountCalendar()
+      wrapper.vm.selectEvent(mockEvent('e1'))
+      storeMock.joinEvent.mockResolvedValueOnce(mockEvent('e1', { joined: true, participantCount: 2 }))
+      await wrapper.vm.joinEvent('e1')
+      expect(wrapper.get('.event-detail').text()).toContain('取消报名')
+    })
     it('selectEvent 打开详情弹窗', async () => {
       const wrapper = await mountCalendar()
       const evt = mockEvent('e1')

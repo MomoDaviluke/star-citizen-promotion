@@ -19,8 +19,35 @@ export interface AiRouterDeps {
   agentService?: McpAgentService
 }
 
+// POST 请求体读完不代表客户端断开；只监听尚未正常结束的响应。
+function responseSignal(res: Response): AbortSignal {
+  const controller = new AbortController()
+  res.once('close', () => {
+    if (!res.writableEnded) controller.abort()
+  })
+  return controller.signal
+}
+
+function startStream(res: Response): AbortSignal {
+  res.setHeader('Content-Type', 'text/event-stream')
+  res.setHeader('Cache-Control', 'no-store, no-transform')
+  res.setHeader('Connection', 'keep-alive')
+  res.setHeader('X-Accel-Buffering', 'no')
+  return responseSignal(res)
+}
+
+function endStreamWithError(res: Response, emitted: boolean) {
+  if (res.destroyed || res.writableEnded) return
+  const error = emitted ? '回答中断，请重试' : 'AI 服务暂时不可用'
+  res.end(`event: error\ndata: ${JSON.stringify({ error })}\n\n`)
+}
+
 export function createAiRouter(deps: AiRouterDeps): Router {
   const router = Router()
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store')
+    next()
+  })
 
   /**
    * AI 招募官限流器
@@ -73,16 +100,19 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       return
     }
 
+    const signal = responseSignal(res)
     try {
       const result = await deps.ragService.query({
+        signal,
         question,
         history: Array.isArray(history) ? history : [],
         guild: { guildName: process.env.GUILD_NAME || 'Star Citizen 战队' },
         sourceType,
       })
-      res.json(result)
-    } catch (err) {
-      console.error('[AI /retrieve] Error:', err)
+      if (!signal.aborted) res.json(result)
+    } catch {
+      if (signal.aborted) return
+      console.error('[AI /retrieve] unavailable')
       res.status(500).json({ error: 'AI 服务暂时不可用' })
     }
   })
@@ -99,8 +129,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
     try {
       const result = await deps.recruiterService.initSession()
       res.json(result)
-    } catch (err) {
-      console.error('[AI /recruiter/session] Error:', err)
+    } catch {
+      console.error('[AI /recruiter/session] unavailable')
       res.status(500).json({ error: '创建会话失败' })
     }
   })
@@ -129,23 +159,24 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       return
     }
 
-    // SSE headers
-    res.setHeader('Content-Type', 'text/event-stream')
-    res.setHeader('Cache-Control', 'no-cache')
-    res.setHeader('Connection', 'keep-alive')
-    res.setHeader('X-Accel-Buffering', 'no')
+    const signal = startStream(res)
+    let emitted = false
 
     try {
       // 获取画像用于 metadata 事件
       const session = await deps.recruiterService['sessionStore'].getSession(sessionId)
       let profile = session?.profile || { playStyle: [], timeCommit: '', shipPref: [], skillLevel: '' }
 
-      for await (const token of deps.recruiterService.chatStream(sessionId, message)) {
+      for await (const token of deps.recruiterService.chatStream(sessionId, message, signal)) {
+        if (signal.aborted) return
+        emitted = true
         res.write(`event: token\ndata: ${JSON.stringify({ content: token })}\n\n`)
       }
 
+      if (signal.aborted) return
       // 流结束后发送画像更新
       const updatedSession = await deps.recruiterService['sessionStore'].getSession(sessionId)
+      if (signal.aborted) return
       if (updatedSession) {
         profile = updatedSession.profile
       }
@@ -153,25 +184,23 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       res.write(`event: metadata\ndata: ${JSON.stringify({ profile, turnCount: updatedSession?.turnCount || 0 })}\n\n`)
       res.write(`event: done\ndata: ${JSON.stringify({ sessionId })}\n\n`)
       res.end()
-    } catch (err) {
-      console.error('[AI /recruiter/chat] Error:', err)
-      res.write(`event: error\ndata: ${JSON.stringify({ error: 'AI 服务暂时不可用' })}\n\n`)
-      res.end()
+    } catch {
+      if (!signal.aborted) endStreamWithError(res, emitted)
     }
   })
 
   /**
-   * GET /api/v1/ai/recruiter/suggest
+   * POST /api/v1/ai/recruiter/suggest
    * 获取推荐问题
    */
-  router.get('/recruiter/suggest', async (req: Request, res: Response) => {
+  router.post('/recruiter/suggest', async (req: Request, res: Response) => {
     if (!deps.recruiterService) {
       res.status(503).json({ error: '招募官服务未启用' })
       return
     }
 
-    const sessionId = req.query.sessionId as string
-    if (!sessionId) {
+    const sessionId = req.body?.sessionId
+    if (!sessionId || typeof sessionId !== 'string') {
       res.status(400).json({ error: 'sessionId is required' })
       return
     }
@@ -179,8 +208,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
     try {
       const result = await deps.recruiterService.getSuggestions(sessionId)
       res.json(result)
-    } catch (err) {
-      console.error('[AI /recruiter/suggest] Error:', err)
+    } catch {
+      console.error('[AI /recruiter/suggest] unavailable')
       res.status(500).json({ error: '获取推荐失败' })
     }
   })
@@ -220,16 +249,15 @@ export function createAiRouter(deps: AiRouterDeps): Router {
           .map((m: { role: 'user' | 'assistant'; content: string }) => ({ role: m.role, content: m.content }))
       : []
 
-    // SSE headers
-    res.setHeader('Content-Type', 'text/event-stream')
-    res.setHeader('Cache-Control', 'no-cache')
-    res.setHeader('Connection', 'keep-alive')
-    res.setHeader('X-Accel-Buffering', 'no')
+    const signal = startStream(res)
+    let emitted = false
 
     try {
       const toolCalls: unknown[] = []
-      for await (const ev of deps.agentService.chatStream(message, safeHistory)) {
+      for await (const ev of deps.agentService.chatStream(message, safeHistory, signal)) {
+        if (signal.aborted) return
         if (ev.type === 'token') {
+          emitted = true
           res.write(`event: token\ndata: ${JSON.stringify({ content: ev.content })}\n\n`)
         } else if (ev.type === 'tool_call' && ev.toolCall) {
           toolCalls.push(ev.toolCall)
@@ -237,13 +265,12 @@ export function createAiRouter(deps: AiRouterDeps): Router {
         }
       }
 
+      if (signal.aborted) return
       res.write(`event: metadata\ndata: ${JSON.stringify({ toolCalls })}\n\n`)
       res.write(`event: done\ndata: ${JSON.stringify({ ok: true })}\n\n`)
       res.end()
-    } catch (err) {
-      console.error('[AI /agent/chat] Error:', err)
-      res.write(`event: error\ndata: ${JSON.stringify({ error: 'AI 服务暂时不可用' })}\n\n`)
-      res.end()
+    } catch {
+      if (!signal.aborted) endStreamWithError(res, emitted)
     }
   })
 

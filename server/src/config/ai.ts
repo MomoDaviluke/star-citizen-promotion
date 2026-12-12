@@ -14,6 +14,8 @@ export interface ProviderConfig {
   baseURL: string
   apiKey: string
   enabled: boolean
+  /** 聊天降级槽位可指定独立的模型名。 */
+  model?: string
 }
 
 /** 功能槽位路由：每个槽位一条降级链（主槽位在前，可选 fallback 槽位在后） */
@@ -42,10 +44,10 @@ export interface AiConfig {
  * 解析通用槽位配置
  * @param prefix 环境变量前缀（LLM_CHAT / LLM_EMBED / LLM_FALLBACK）
  */
-function buildSlot(prefix: string): ProviderConfig {
-  const apiKey = process.env[`${prefix}_API_KEY`] || ''
-  const baseURL = process.env[`${prefix}_BASE_URL`] || ''
-  return { type: 'openai-compatible', baseURL, apiKey, enabled: Boolean(apiKey && baseURL) }
+function buildSlot(prefix: string, type: ProviderType = 'openai-compatible'): ProviderConfig {
+  const apiKey = process.env[`${prefix}_API_KEY`]?.trim() || ''
+  const baseURL = process.env[`${prefix}_BASE_URL`]?.trim() || ''
+  return { type, baseURL, apiKey, enabled: Boolean(apiKey && baseURL) }
 }
 
 /**
@@ -63,20 +65,17 @@ function pgVectorUrl(): string {
   return 'postgres://127.0.0.1:5432/star_citizen_ai'
 }
 
+const timeoutMs = Number(process.env.LLM_REQUEST_TIMEOUT_MS)
+
 export const aiConfig: AiConfig = {
   providers: {
     // 功能槽位：指向哪家服务商完全由用户 env 决定
     chat: buildSlot('LLM_CHAT'),
     embed: buildSlot('LLM_EMBED'),
     // 可选降级槽位：不配置则 routeWithFallback 自动跳过
-    fallback: buildSlot('LLM_FALLBACK'),
+    fallback: { ...buildSlot('LLM_FALLBACK'), model: process.env.LLM_FALLBACK_MODEL },
     // Anthropic 原生协议独立保留（非 OpenAI 兼容、无 embeddings，仅聊天降级用）
-    claude: {
-      type: 'anthropic',
-      baseURL: process.env.ANTHROPIC_BASE_URL || '',
-      apiKey: process.env.ANTHROPIC_API_KEY || '',
-      enabled: Boolean(process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_BASE_URL),
-    },
+    claude: { ...buildSlot('ANTHROPIC', 'anthropic'), model: process.env.ANTHROPIC_MODEL },
   },
   routing: {
     chat: { primary: 'chat', fallback: ['fallback', 'claude'] },
@@ -92,7 +91,7 @@ export const aiConfig: AiConfig = {
   pgvectorUrl: pgVectorUrl(),
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
   cacheTtl: parseInt(process.env.LLM_CACHE_TTL || '86400', 10),
-  requestTimeoutMs: parseInt(process.env.LLM_REQUEST_TIMEOUT_MS || '30000', 10),
+  requestTimeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 2_147_483_647 ? timeoutMs : 30000,
 }
 
 export default aiConfig

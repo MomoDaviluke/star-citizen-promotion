@@ -6,16 +6,17 @@
 
 <template>
   <div class="projects-admin">
+    <ManagedListNotice :error="listError" :loading="loading" @retry="reload()">
+      这里更新项目接口与后台统计。首页和活动项目页展示独立精选内容，AI 查询的活动安排来自日历。
+    </ManagedListNotice>
     <div class="toolbar">
       <div class="filter-group">
-        <select v-model="statusFilter" class="filter-select">
+        <select v-model="statusFilter" class="filter-select" aria-label="项目状态">
           <option value="">全部状态</option>
-          <option value="active">进行中</option>
-          <option value="completed">已完成</option>
-          <option value="paused">已暂停</option>
+          <option v-for="(label, value) in PROJECT_STATUS_MAP" :key="value" :value="value">{{ label }}</option>
         </select>
       </div>
-      <button class="btn btn-primary" @click="openCreateModal">创建项目</button>
+      <button class="btn btn-primary" :disabled="loading || !!listError" @click="openCreateModal">创建项目</button>
     </div>
 
     <div class="table-container">
@@ -35,12 +36,14 @@
             <td data-label="描述" class="project-desc">{{ truncate(project.description, 50) }}</td>
             <td data-label="状态">
               <span class="status-badge" :class="`status-${project.status}`">
-                {{ getProjectStatusLabel(project.status) }}
+                {{ PROJECT_STATUS_MAP[project.status] || project.status }}
               </span>
             </td>
             <td data-label="进度">
-              <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: `${project.progress || 0}%` }"></div>
+              <div class="progress-meter">
+                <div class="progress-bar">
+                  <div class="progress-fill" :style="{ width: `${project.progress || 0}%` }"></div>
+                </div>
                 <span class="progress-text">{{ project.progress || 0 }}%</span>
               </div>
             </td>
@@ -54,43 +57,47 @@
         </tbody>
       </table>
 
-      <div v-if="filteredProjects.length === 0" class="empty-state">
+      <div v-if="!loading && !listError && filteredProjects.length === 0" class="empty-state">
         暂无项目数据
       </div>
     </div>
 
     <div v-if="editingProject" class="modal-overlay" @click.self="closeEdit">
-      <div class="modal-content">
+      <div
+        class="modal-content"
+        v-dialog-focus
+        role="dialog" aria-modal="true"
+        @keydown.esc.stop="closeEdit"
+        aria-labelledby="projects-dialog-title"
+      >
         <div class="modal-header">
-          <h3>{{ modalMode === 'edit' ? '编辑项目' : '创建项目' }}</h3>
-          <button class="modal-close" @click="closeEdit">&times;</button>
+          <h3 id="projects-dialog-title">{{ modalMode === 'edit' ? '编辑项目' : '创建项目' }}</h3>
+          <button class="modal-close" type="button" aria-label="关闭弹窗" @click="closeEdit">&times;</button>
         </div>
         <form @submit.prevent="saveEdit" class="edit-form">
           <div class="form-group">
-            <label class="form-label">项目名称</label>
-            <input v-model="editForm.name" type="text" class="form-input" required />
+            <label class="form-label" for="projects-name">项目名称</label>
+            <input id="projects-name" v-model="editForm.name" type="text" class="form-input" required />
           </div>
           <div class="form-group">
-            <label class="form-label">周期</label>
-            <input v-model="editForm.period" type="text" class="form-input" />
+            <label class="form-label" for="projects-period">周期</label>
+            <input id="projects-period" v-model="editForm.period" type="text" class="form-input" />
           </div>
           <div class="form-group">
-            <label class="form-label">描述</label>
-            <textarea v-model="editForm.description" class="form-input form-textarea" rows="3"></textarea>
+            <label class="form-label" for="projects-description">描述</label>
+            <textarea id="projects-description" v-model="editForm.description" class="form-input form-textarea" rows="3"></textarea>
           </div>
           <div class="form-group">
-            <label class="form-label">状态</label>
-            <select v-model="editForm.status" class="form-input">
-              <option value="planning">规划中</option>
-              <option value="active">进行中</option>
-              <option value="completed">已完成</option>
-              <option value="cancelled">已取消</option>
+            <label class="form-label" for="projects-status">状态</label>
+            <select id="projects-status" v-model="editForm.status" class="form-input">
+              <option v-for="(label, value) in PROJECT_STATUS_MAP" :key="value" :value="value">{{ label }}</option>
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">进度 (%)</label>
-            <input v-model.number="editForm.progress" type="number" min="0" max="100" class="form-input" />
+            <label class="form-label" for="projects-progress">进度 (%)</label>
+            <input id="projects-progress" v-model.number="editForm.progress" type="number" min="0" max="100" class="form-input" />
           </div>
+          <p v-if="formError" role="alert">{{ formError }}</p>
           <div class="modal-actions">
             <button type="button" class="btn" @click="closeEdit">取消</button>
             <button type="submit" class="btn btn-primary" :disabled="isSaving">
@@ -104,35 +111,28 @@
 </template>
 
 <script setup>
+import { vDialogFocus } from './dialogFocus'
 import { createLogger } from '../../utils/logger.js'
 const logger = createLogger('ProjectsAdmin')
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
+import { useManagedList } from '@/composables/useManagedList'
+import ManagedListNotice from '@/components/admin/ManagedListNotice.vue'
 import { dataService } from '@/services'
-import { getProjectStatusLabel } from '@/utils/labelMaps'
+import { PROJECT_STATUS_MAP } from '@/utils/labelMaps'
 
-const projects = ref([])
+const { items: projects, loading, listError, reload } = useManagedList(dataService.getProjects)
 const statusFilter = ref('')
 const editingProject = ref(null)
 const modalMode = ref('create')
 const editForm = ref({ name: '', period: '', description: '', status: 'active', progress: 0 })
 const isSaving = ref(false)
+const formError = ref('')
 
 const filteredProjects = computed(() => {
   if (!statusFilter.value) return projects.value
   return projects.value.filter(p => p.status === statusFilter.value)
 })
-
-async function loadProjects() {
-  try {
-    const response = await dataService.getProjects()
-    if (response.success) {
-      projects.value = response.data
-    }
-  } catch (error) {
-    logger.error('加载项目数据失败:', error)
-  }
-}
 
 function openCreateModal() {
   modalMode.value = 'create'
@@ -153,27 +153,24 @@ function editProject(project) {
 }
 
 function closeEdit() {
+  formError.value = ''
   editingProject.value = null
 }
 
 async function saveEdit() {
+  formError.value = ''
   isSaving.value = true
   try {
     const response =
       modalMode.value === 'edit'
         ? await dataService.updateProject(editingProject.value.id, editForm.value)
         : await dataService.createProject(editForm.value)
-    if (response.success) {
-      if (modalMode.value === 'edit') {
-        const index = projects.value.findIndex(p => p.id === editingProject.value.id)
-        if (index !== -1) {
-          projects.value[index] = { ...projects.value[index], ...response.data }
-        }
-      }
-      closeEdit()
-      await loadProjects()
-    }
+    if (!response?.success) throw new Error(response?.error || '保存失败')
+    if (statusFilter.value !== editForm.value.status) statusFilter.value = ''
+    closeEdit()
+    await reload(true)
   } catch (error) {
+    formError.value = error.message || '保存失败，请稍后重试'
     logger.error('保存项目失败:', error)
   } finally {
     isSaving.value = false
@@ -196,9 +193,6 @@ function truncate(text, length) {
   return text.length > length ? text.slice(0, length) + '...' : text
 }
 
-onMounted(() => {
-  loadProjects()
-})
 </script>
 
 <style scoped>
@@ -206,6 +200,10 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+}
+
+[role="alert"] {
+  color: var(--color-status-danger);
 }
 
 .toolbar {
@@ -217,7 +215,7 @@ onMounted(() => {
 
 .filter-select {
   padding: 0.5rem 0.75rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);
@@ -225,10 +223,10 @@ onMounted(() => {
 }
 
 .table-container {
-  background: rgba(15, 30, 50, 0.6);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .data-table {
@@ -279,18 +277,25 @@ onMounted(() => {
   color: var(--color-highlight);
 }
 
-.status-paused {
+.status-planning,
+.status-cancelled {
   background: rgba(255, 159, 67, 0.15);
   color: var(--color-status-warning);
 }
 
+.progress-meter {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  width: 140px;
+}
+
 .progress-bar {
-  position: relative;
-  width: 100px;
+  flex: 1;
   height: 8px;
-  background: rgba(95, 169, 255, 0.1);
-  border-radius: 4px;
   overflow: hidden;
+  background: rgba(95, 169, 255, 0.15);
+  border-radius: 4px;
 }
 
 .progress-fill {
@@ -301,11 +306,9 @@ onMounted(() => {
 }
 
 .progress-text {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 0.75rem;
   color: var(--color-text-dim);
 }
 
@@ -342,7 +345,7 @@ onMounted(() => {
 }
 
 .modal-content {
-  background: rgba(15, 30, 50, 0.95);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   padding: 1.5rem;
@@ -392,7 +395,7 @@ onMounted(() => {
 
 .edit-form .form-input {
   padding: 0.6rem 0.75rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);
@@ -417,10 +420,10 @@ onMounted(() => {
 }
 
 /*
- * 移动端表格卡片化（≤768px）
+ * 窄屏和带侧栏的小桌面切换为卡片
  * 将 5 列表格转为卡片，避免 375px 屏横向溢出
  */
-@media (max-width: 768px) {
+@media (max-width: 768px), (min-width: 861px) and (max-width: 1000px) {
   .toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -438,7 +441,12 @@ onMounted(() => {
   }
 
   .table-container {
-    border-radius: 8px;
+    border: 0;
+    background: transparent;
+  }
+
+  .data-table tr:last-child {
+    margin-bottom: 0;
   }
 
   .data-table thead {
@@ -457,12 +465,12 @@ onMounted(() => {
     margin-bottom: 0.75rem;
     border: 1px solid var(--color-border);
     border-radius: 6px;
-    background: rgba(15, 30, 50, 0.4);
+    background: var(--exp-surface);
   }
 
   .data-table td {
     padding: 0.625rem 0.875rem;
-    border-bottom: 1px solid rgba(95, 169, 255, 0.08);
+    border-bottom: 1px solid var(--color-border);
     text-align: right;
     min-height: 44px;
     display: flex;
@@ -487,7 +495,7 @@ onMounted(() => {
   }
 
   /* 进度条在卡片中扩展宽度 */
-  .progress-bar {
+  .progress-meter {
     width: 100%;
     max-width: 180px;
   }

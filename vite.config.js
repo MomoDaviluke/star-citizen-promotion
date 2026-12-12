@@ -12,6 +12,7 @@ import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { VitePWA } from 'vite-plugin-pwa'
+import { staticRoutePages } from './src/config/staticRoutePages.js'
 
 /**
  * Vite 配置导出
@@ -37,6 +38,7 @@ export default defineConfig(({ mode }) => {
      */
     plugins: [
       vue(),
+      staticRoutePages(),
       ...(mode !== 'production' ? [vueDevTools()] : []),
       VitePWA({
         registerType: 'autoUpdate',
@@ -74,28 +76,32 @@ export default defineConfig(({ mode }) => {
           dir: 'ltr'
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+          importScripts: ['pwa-retire-api-cache.js'],
+          maximumFileSizeToCacheInBytes: 1024 * 1024,
+          // Cache the shell and its responsive hero, not the entire ship gallery.
+          globPatterns: [
+            'index.html',
+            'assets/*.{js,css,woff2}',
+            'images/sc/expedition-{mobile,1056,1920}.webp',
+            'images/voyage/port-mobile.webp',
+            'dockyard-static.css'
+          ],
           runtimeCaching: [
             {
-              urlPattern: /^https?:\/\/.*\/api\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'api-cache',
-                expiration: { maxEntries: 50, maxAgeSeconds: 300 },
-                networkTimeoutSeconds: 5
-              }
+              // API responses can be account-specific, even on GET routes.
+              urlPattern: ({ url }) => /^\/(?:api|ai)(?:\/|$)/i.test(url.pathname),
+              handler: 'NetworkOnly'
             },
             {
-              urlPattern: /\.(?:png|jpg|jpeg|svg|webp|gif)$/,
-              handler: 'CacheFirst',
+              urlPattern: ({ sameOrigin, request }) => sameOrigin && request?.destination === 'image',
+              handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'image-cache',
                 expiration: { maxEntries: 100, maxAgeSeconds: 86400 * 30 }
               }
             },
             {
-              urlPattern: /\.(?:woff2?|ttf|otf|eot)$/,
+              urlPattern: ({ sameOrigin, request }) => sameOrigin && request?.destination === 'font',
               handler: 'CacheFirst',
               options: {
                 cacheName: 'font-cache',
@@ -104,7 +110,7 @@ export default defineConfig(({ mode }) => {
             }
           ],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//]
+          navigateFallbackDenylist: [/^\/(?:api|ai)(?:[/?]|$)/i]
         }
       })
     ],

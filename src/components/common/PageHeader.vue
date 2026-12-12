@@ -1,10 +1,9 @@
 <template>
-  <div class="page-header">
+  <header class="page-header">
     <span v-if="tag" class="page-header__tag">{{ tag }}</span>
     <h1 class="page-header__title">{{ title }}</h1>
     <p v-if="subtitle" class="page-header__subtitle">{{ subtitle }}</p>
-    <div class="page-header__line" />
-  </div>
+    </header>
 </template>
 
 <script setup>
@@ -16,54 +15,8 @@ defineProps({
 </script>
 
 <style scoped>
-.page-header {
-  margin-bottom: var(--space-8);
-  position: relative;
-}
-
-.page-header__tag {
-  display: block;
-  font-family: var(--font-tech);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--color-accent);
-  margin-bottom: var(--space-2);
-  animation: hero-subtitle-enter 0.6s ease-out both;
-}
-
-.page-header__title {
-  font-family: var(--font-display);
-  font-size: var(--text-4xl);
-  font-weight: 900;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--color-text-heading);
-  line-height: 1.1;
-  animation: hero-title-enter 0.8s ease-out both;
-}
-
-.page-header__subtitle {
-  font-family: var(--font-body);
-  font-size: var(--text-lg);
-  font-weight: 400;
-  color: var(--color-text-label);
-  margin-top: var(--space-3);
-  letter-spacing: 0.02em;
-  animation: hero-subtitle-enter 0.6s ease-out 0.2s both;
-}
-
-.page-header__line {
-  height: 1px;
-  margin-top: var(--space-5);
-  background: linear-gradient(90deg, var(--color-accent), var(--color-border), transparent);
-  animation: indicator-expand 0.8s ease-out 0.4s both;
-}
-
-@media (max-width: 768px) {
-  .page-header__title {
-    font-size: var(--text-3xl);
-  }
-}
+.page-header { margin-block-end: clamp(1.7rem,3.8vw,3.5rem); padding-block: clamp(1.7rem,3.8vw,3rem); border-bottom: 1px solid var(--exp-line); border-top: 2px solid var(--exp-accent); font-family: var(--exp-sans); }
+.page-header__tag { display: block; margin: 0 0 .65rem; color: var(--exp-muted); font-size: .8rem; }
+.page-header__title { margin: 0; color: var(--exp-ink); font: 700 clamp(2rem,5vw,4.35rem)/1.12 var(--exp-sans); letter-spacing: -.045em; }
+.page-header__subtitle { max-width: 52ch; margin: .75rem 0 0; color: var(--exp-muted); font-size: clamp(.96rem,1.5vw,1.12rem); line-height: 1.65; }
 </style>

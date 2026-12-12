@@ -4,10 +4,7 @@
  *              认证采用 httpOnly cookie 机制，Token 由浏览器自动携带，前端无法读取
  *              实现请求拦截、响应拦截、令牌刷新和自动重试机制
  * @module services/http
- * @requires vue
  */
-
-import { ref } from 'vue'
 
 /**
  * @typedef {Error & { status?: number, isApiError?: boolean, data?: any }} ApiError
@@ -21,47 +18,15 @@ import { ref } from 'vue'
  */
 const API_BASE_URL = '/api/v1'
 
-/**
- * 令牌刷新状态标志
- * @description 使用 Vue ref 实现响应式，便于组件监听刷新状态
- *              防止并发请求时重复刷新令牌
- * @type {import('vue').Ref<boolean>}
- */
-const isRefreshing = ref(false)
-
-/**
- * 刷新令牌订阅者队列
- * @description 当令牌刷新进行时，后续请求会被暂存到此队列
- *              刷新完成后，重试所有暂存请求
- * @type {Array<Function>}
- */
-let refreshSubscribers = []
-
-/**
- * 订阅令牌刷新事件
- * @description 将回调函数添加到订阅队列，等待令牌刷新完成
- * @param {Function} callback - 刷新成功后的回调函数
- */
-function subscribeTokenRefresh(callback) {
-  refreshSubscribers.push(callback)
-}
-
-/**
- * 通知所有订阅者令牌已刷新
- * @description 遍历订阅队列，调用每个回调函数
- *              完成后清空队列，释放内存
- */
-function onRefreshed() {
-  refreshSubscribers.forEach((callback) => callback())
-  refreshSubscribers = []
-}
+/** @type {Promise<void> | null} */
+let refreshPromise = null
 
 /**
  * HTTP 请求客户端
  * @description 封装 fetch API 的核心请求函数，处理请求配置和错误处理
  *              认证通过 httpOnly cookie 自动携带，无需手动设置 Authorization header
  * @param {string} endpoint - API 端点路径（如 '/auth/login'）
- * @param {RequestInit & { _isRetry?: boolean }} [options] - 请求选项，与 fetch API 的 options 参数兼容
+ * @param {RequestInit & { _isRetry?: boolean, _blob?: boolean }} [options] - 请求选项，与 fetch API 的 options 参数兼容
  * @returns {Promise<Object>} 解析后的 JSON 响应数据
  * @throws {ApiError} 请求失败时抛出包含状态码和错误信息的异常
  */
@@ -74,7 +39,7 @@ async function http(endpoint, options = {}) {
   }
 
   // credentials: 'include' 确保 httpOnly cookie 随请求自动发送
-  const config = /** @type {RequestInit & { _isRetry?: boolean }} */ ({
+  const config = /** @type {RequestInit & { _isRetry?: boolean, _blob?: boolean }} */ ({
     credentials: 'include',
     ...options,
     headers
@@ -82,6 +47,7 @@ async function http(endpoint, options = {}) {
 
   try {
     const response = await fetch(url, config)
+    if (response.ok && options._blob) return response.blob()
 
     // 先读取响应文本，避免空响应体导致 JSON 解析崩溃
     const text = await response.text()
@@ -131,56 +97,30 @@ async function http(endpoint, options = {}) {
   }
 }
 
-/**
- * 处理令牌刷新
- * @description 当收到 401 响应时，尝试通过 cookie 刷新令牌
- *              使用队列机制避免并发刷新请求
- *              刷新请求本身通过 httpOnly cookie 自动携带旧 Token
- * @param {string} endpoint - 原始请求的端点路径
- * @param {Object} options - 原始请求的选项
- * @returns {Promise<Object>} 重试后的响应数据
- * @throws {Error} 刷新失败时抛出异常，要求用户重新登录
- */
 async function handleTokenRefresh(endpoint, options) {
-  // 如果正在刷新中，将当前请求加入等待队列
-  if (isRefreshing.value) {
-    return new Promise((resolve) => {
-      subscribeTokenRefresh(() => {
-        resolve(http(endpoint, options))
-      })
-    })
-  }
+  refreshPromise ??= refreshSession().finally(() => {
+    refreshPromise = null
+  })
+  await refreshPromise
+  return http(endpoint, options)
+}
 
-  // 开始刷新流程
-  isRefreshing.value = true
-
+async function refreshSession() {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10000)
   try {
-    // 刷新请求通过 httpOnly cookie 自动携带认证信息
-    const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json'
-      }
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal
     })
-
-    if (!refreshResponse.ok) {
-      // 刷新失败，通知应用需要重新登录
-      window.dispatchEvent(new CustomEvent('auth:session-expired'))
-      throw new Error('登录已过期，请重新登录')
-    }
-
-    // 通知所有等待的请求重试
-    onRefreshed()
-
-    // 重试原始请求
-    return http(endpoint, options)
+    if (!response.ok) throw new Error('登录已过期，请重新登录')
   } catch (error) {
-    // 刷新过程中发生错误，通知应用
     window.dispatchEvent(new CustomEvent('auth:session-expired'))
     throw error
   } finally {
-    isRefreshing.value = false
+    clearTimeout(timer)
   }
 }
 
@@ -191,6 +131,10 @@ async function handleTokenRefresh(endpoint, options) {
  *              认证完全依赖 httpOnly cookie，前端不存储 Token
  */
 export const httpClient = {
+  getBlob(endpoint) {
+    return http(endpoint, { method: 'GET', _blob: true })
+  },
+
   /**
    * 发送 GET 请求
    * @param {string} endpoint - API 端点

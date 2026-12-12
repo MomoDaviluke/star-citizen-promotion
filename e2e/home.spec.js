@@ -1,137 +1,129 @@
-/**
- * @file 首页端到端测试
- * @description 验证首页核心业务内容的真实渲染（TD-18 修复：以内容断言替代恒真断言）
- *              断言选择器基于实际 DOM 结构（preview 构建 + fallback 数据）
- */
-
 import { test, expect } from '@playwright/test'
 
-test.describe('首页内容渲染', () => {
-  test('Hero 区域应渲染站点主标题、徽章与行动按钮', async ({ page }) => {
+test.describe('第四舰队航行志', () => {
+  for (const [name, viewport, reducedMotion] of [
+    ['桌面', { width: 1440, height: 900 }, 'no-preference'],
+    ['手机', { width: 390, height: 844 }, 'no-preference'],
+    ['窄屏手机', { width: 375, height: 667 }, 'reduce'],
+    ['手机静态', { width: 390, height: 844 }, 'reduce']
+  ]) {
+    test(name + '的配图响应式适配，操作区与正文不重叠，入口在首屏', async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await page.emulateMedia({ reducedMotion })
+      await page.goto('/')
+      const hero = page.getByRole('region', { name: /下一次出航/ })
+      const art = hero.locator('picture img')
+      await art.evaluate(img => img.decode())
+      const src = await art.evaluate(img => new URL(img.currentSrc).pathname)
+      expect(src).toMatch(viewport.width < 761 ? /expedition-mobile/ : /expedition-(1920|1056)/)
+      const copy = await hero.locator('.journal-cover__copy').boundingBox(),
+        controls = await hero.locator('figcaption').boundingBox()
+      expect(copy.y + copy.height).toBeLessThanOrEqual(controls.y + 1)
+      if (viewport.width < 761) {
+        const intro = await hero.locator('.journal-cover__intro').boundingBox()
+        const photo = await hero.locator('picture').boundingBox()
+        expect(intro.y).toBeGreaterThanOrEqual(photo.y + photo.height * 0.65)
+      }
+      await expect(hero.getByRole('heading')).toBeInViewport()
+      await expect(hero.getByRole('link', { name: '申请加入' })).toBeInViewport()
+      await expect(hero.getByRole('link', { name: '看看舰队活动' })).toBeInViewport()
+      await expect(hero.locator('video,canvas')).toHaveCount(0)
+      if (reducedMotion === 'reduce') await expect(art).toHaveCSS('animation-name', 'none')
+      else {
+        const timing = await art.evaluate(img => img.getAnimations()[0]?.effect.getTiming())
+        expect(timing?.duration).toBeGreaterThan(1000)
+        expect(timing?.duration).toBeLessThanOrEqual(5000)
+        expect(timing?.iterations).toBe(1)
+      }
+      const next = hero.getByRole('button', { name: '下一张场景' })
+      await next.click({ trial: true })
+      await next.focus()
+      await page.keyboard.press('Enter')
+      await expect(next).toBeFocused()
+      await expect(hero.locator('figcaption')).toContainText('港区远眺')
+      await art.evaluate(img => img.decode())
+      expect(await art.evaluate(img => img.currentSrc)).toMatch(/port-/)
+      await hero.getByRole('button', { name: '上一张场景' }).click()
+      await expect(hero.locator('figcaption')).toContainText('轨道晨曦')
+      if (reducedMotion === 'reduce') await expect(art).toHaveCSS('animation-name', 'none')
+      const activity = page.getByRole('region', { name: '一起飞，都做些什么？' })
+      await activity.scrollIntoViewIfNeeded()
+      await expect(activity.getByRole('heading', { name: '新人训练营 #12' })).toBeVisible()
+      await expect(activity).toContainText('非活动实拍')
+      expect(
+        await page.locator('.home').evaluate(el => [...el.children].slice(0, 3).map(x => x.id))
+      ).toEqual(['', 'crew-activities', 'featured-vessel'])
+      const exhibit = page.getByRole('region', { name: 'Origin 400i' })
+      await exhibit.scrollIntoViewIfNeeded()
+      await expect(exhibit).toContainText('36.0 m')
+      await expect(exhibit.getByRole('img')).toHaveCSS('object-fit', 'contain')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+    })
+  }
+  test('主入口能申请，再次从首页可查询已有申请', async ({ page }) => {
     await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-
-    // 主标题（实测 DOM：h1 = STELLAR NEXUS）
-    const heading = page.locator('.hero-section h1')
-    await expect(heading).toBeVisible()
-    await expect(heading).toContainText(/STELLAR/i)
-
-    // Hero 徽章
-    await expect(page.locator('.hero-section').first()).toContainText(/RECRUITING NOW/i)
-
-    // 核心行动按钮：开始申请 + 探索舰队
-    await expect(page.locator('.hero-section button:has-text("START APPLICATION")').first()).toBeVisible()
-    await expect(page.locator('.hero-section button:has-text("EXPLORE FLEET")').first()).toBeVisible()
+    await page.locator('.hero-section').getByRole('link', { name: '申请加入' }).click()
+    await expect(page).toHaveURL(/\/join$/)
+    await expect(page.locator('#join-email')).toBeVisible()
+    await page.goto('/')
+    await page.getByRole('link', { name: '查询申请进度' }).click()
+    await expect(page.getByLabel('申请回执')).toBeVisible()
   })
-
-  test('核心数据区域应渲染四项站点统计', async ({ page }) => {
+  test('键盘进入真实活动页，能找到首页选读的同一条训练记录', async ({ page }) => {
     await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-
-    // key-numbers section（实测存在，含 4 项统计）
-    const keyNumbers = page.locator('.key-numbers')
-    await expect(keyNumbers).toBeVisible()
-
-    // 四项核心统计标签真实渲染（fallback 数据）
-    await expect(keyNumbers).toContainText('ACTIVE PILOTS')
-    await expect(keyNumbers).toContainText('MISSIONS')
-    await expect(keyNumbers).toContainText('MEMBERS')
-    await expect(keyNumbers).toContainText('PROJECTS')
+    const entry = page.locator('.hero-section').getByRole('link', { name: '看看舰队活动' })
+    await expect(page.locator('.journal-activity__copy')).toContainText('基础飞行与战术')
+    await entry.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/projects$/)
+    const card = page
+      .locator('.project-card')
+      .filter({ has: page.getByRole('heading', { name: '新人训练营 #12' }) })
+    await expect(card).toContainText('基础飞行与战术')
   })
-
-  test('舰队预览应渲染舰船卡片与展厅链接', async ({ page }) => {
+  test('舰档进入 400i 详情，可返回原首页；资料导航可用', async ({ page }) => {
     await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-
-    const fleetPreview = page.locator('.fleet-preview')
-    await expect(fleetPreview).toBeVisible()
-
-    // 滚动到舰队区域触发 scroll-reveal 揭示动画
-    await fleetPreview.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(1000)
-
-    // 舰船数据异步加载（API 失败回退静态数据），显式等待首张卡片渲染
-    // ShipCard 根元素为 div.ship-card[role=button]，非 button 标签
-    const firstCard = fleetPreview.locator('.ship-card').first()
-    await expect(firstCard).toBeVisible({ timeout: 15000 })
-
-    // 舰船卡片（实测 3 张：Arrow/400i/Avenger）
-    const shipCards = fleetPreview.locator('.ship-card')
-    expect(await shipCards.count()).toBeGreaterThanOrEqual(3)
-
-    // 卡片内含制造商与分类徽章（真实内容校验）
-    await expect(fleetPreview).toContainText('Anvil Aerospace')
-    await expect(fleetPreview).toContainText('COMBAT')
-
-    // 进入舰队展厅的链接指向 /fleet
-    const fleetLink = fleetPreview.locator('a[href="/fleet"]')
-    expect(await fleetLink.count()).toBeGreaterThanOrEqual(1)
+    const exhibit = page.locator('#featured-vessel')
+    await exhibit.getByRole('link', { name: /400i 舰船档案/ }).click()
+    await expect(page).toHaveURL(/\/fleet\/400i$/)
+    await expect(page.getByRole('heading', { name: /Origin 400i/i, level: 1 })).toBeVisible()
+    await page.goBack()
+    for (const path of ['/members', '/calendar'])
+      await expect(
+        page.getByRole('navigation', { name: '舰队行动入口' }).locator('a[href="' + path + '"]')
+      ).toBeVisible()
+    await page.locator('.atlas-fold > summary').click()
+    await expect(page.locator('.worlds-section figcaption')).toContainText('NASA / JPL-Caltech')
   })
-
-  test('站点导航应包含主要页面入口', async ({ page }) => {
+  test('统计中断时不显示兜底人数或假战绩', async ({ page }) => {
+    await page.route('**/api/v1/stats', r =>
+      r.fulfill({ status: 503, json: { error: 'unavailable' } })
+    )
+    const stats = page.waitForResponse('**/api/v1/stats')
     await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-
-    // site-header 内导航链接（实测 6 项）
-    const navLinks = page.locator('.site-header nav a')
-    expect(await navLinks.count()).toBeGreaterThanOrEqual(5)
-
-    // 关键导航目标存在
-    const hrefs = await navLinks.evaluateAll(els => els.map(el => el.getAttribute('href')))
-    for (const target of ['/about', '/members', '/join']) {
-      expect(hrefs).toContain(target)
-    }
+    const response = await stats
+    expect(response.status()).toBe(503)
+    await response.finished()
+    await expect(page.locator('.journal-cover h1')).toBeVisible()
+    await expect(page.locator('.key-number')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '新人训练营 #12' })).toBeVisible()
   })
-
-  test('站点页脚应渲染品牌与导航', async ({ page }) => {
+  test('主要导航和页脚不丢失', async ({ page }) => {
     await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-
-    const footer = page.locator('.site-footer')
-    await expect(footer).toBeVisible()
-
-    // 页脚品牌与导航区块（实测 DOM）
-    await expect(footer).toContainText(/STELLAR/i)
-    await expect(footer).toContainText('NAVIGATION')
-    const footerLinks = footer.locator('nav a')
-    expect(await footerLinks.count()).toBeGreaterThanOrEqual(4)
+    const nav = page.getByRole('navigation', { name: '主导航' })
+    for (const path of ['/about', '/fleet', '/members', '/join'])
+      await expect(nav.locator('a[href="' + path + '"]')).toHaveCount(1)
+    await expect(page.locator('.site-footer nav a')).not.toHaveCount(0)
   })
 })
-
-test.describe('首页布局完整性', () => {
-  test('桌面视口不应出现横向溢出', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+test.describe('JavaScript 关闭时', () => {
+  test.use({ javaScriptEnabled: false })
+  test('也显示新封面和限制说明', async ({ page }) => {
     await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-    await expect(page.locator('.hero-section h1')).toBeVisible()
-
-    const overflowed = await page.evaluate(() =>
-      document.documentElement.scrollWidth > document.documentElement.clientWidth
-    )
-    expect(overflowed).toBe(false)
-  })
-
-  test('移动端视口不应出现横向溢出', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 })
-    await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-    await expect(page.locator('.hero-section h1')).toBeVisible()
-
-    const overflowed = await page.evaluate(() =>
-      document.documentElement.scrollWidth > document.documentElement.clientWidth
-    )
-    expect(overflowed).toBe(false)
-  })
-
-  test('Hero 主图应成功加载', async ({ page }) => {
-    await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
-    await expect(page.locator('.hero-section h1')).toBeVisible()
-
-    // Hero 背景船图应加载完成（无 broken image），等待图片网络加载
-    await page.waitForFunction(() => {
-      const imgs = [...document.querySelectorAll('.hero-section img')]
-      return imgs.length > 0 && imgs.every(img => img.complete && img.naturalWidth > 0)
-    }, null, { timeout: 15000 })
+    await expect(page.locator('noscript main h1')).toContainText('下一次出航')
+    await expect(page.locator('.journal-static img')).toBeVisible()
+    await expect(page.locator('.journal-static')).toContainText('启用 JavaScript')
   })
 })

@@ -11,19 +11,20 @@ import { ProviderError } from '../providers/types.js'
 export class Embedder {
   constructor(private registry: ProviderRegistry) {}
 
-  async embed(text: string): Promise<number[]> {
-    const vectors = await this.embedBatch([text])
+  async embed(text: string, signal?: AbortSignal): Promise<number[]> {
+    const vectors = await this.embedBatch([text], signal)
     return vectors[0]
   }
 
-  async embedBatch(texts: string[]): Promise<number[][]> {
+  async embedBatch(texts: string[], signal?: AbortSignal): Promise<number[][]> {
     if (texts.length === 0) return []
     const chain = [aiConfig.routing.embed.primary, ...aiConfig.routing.embed.fallback]
     try {
-      return await routeWithFallback(this.registry, chain, async (provider) => {
-        return provider.embed(texts)
-      })
+      return await routeWithFallback(this.registry, chain, (provider, attemptSignal) =>
+        provider.embed(texts, attemptSignal), signal
+      )
     } catch (err) {
+      signal?.throwIfAborted()
       if (err instanceof ProviderError) {
         throw new ProviderError(
           `Embedding 失败: ${err.message}`,

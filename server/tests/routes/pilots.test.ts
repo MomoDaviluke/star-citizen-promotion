@@ -118,6 +118,25 @@ describe('POST /api/pilots', () => {
     app = createApp()
   })
 
+  it.each(['inactive', 'kia'])('允许创建状态为 %s 的飞行员', async status => {
+    mockCreatePilot.mockResolvedValueOnce({ id: 'saved', status })
+    const res = await request(app).post('/api/pilots').set('Authorization', 'Bearer valid-token')
+      .send({ name: 'Gamma', callsign: 'NEW-1', ship: 'F8C', status })
+    expect(res.status).toBe(201)
+    expect(mockCreatePilot).toHaveBeenCalledWith(expect.objectContaining({ status }))
+  })
+
+  it('创建与更新拒绝不属于该名册的状态', async () => {
+    const payload = { name: 'Gamma', callsign: 'NEW-1', ship: 'F8C', status: 'retired' }
+    for (const method of ['post', 'put'] as const) {
+      const req = method === 'post' ? request(app).post('/api/pilots') : request(app).put('/api/pilots/1')
+      const res = await req.set('Authorization', 'Bearer valid-token').send(payload)
+      expect(res.status).toBe(400)
+    }
+    expect(mockCreatePilot).not.toHaveBeenCalled()
+    expect(mockUpdatePilot).not.toHaveBeenCalled()
+  })
+
   it('管理员应能创建飞行员', async () => {
     mockCreatePilot.mockResolvedValueOnce({ id: 'p2', name: '新飞行员', callsign: 'Rookie', ship: 'Aurora' })
 

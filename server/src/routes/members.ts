@@ -19,6 +19,7 @@ import {
 } from '../services/memberService.js'
 
 const router = Router()
+const validateStatus = () => body('status').optional().isString().bail().isIn(['active', 'inactive', 'retired']).withMessage('状态值无效')
 
 router.get('/', paginate(50, 200), async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -60,7 +61,8 @@ router.post(
     body('role').trim().notEmpty().withMessage('成员角色不能为空'),
     body('intro').optional().trim(),
     body('avatar').optional().trim(),
-    body('joinDate').optional().isISO8601().withMessage('加入日期格式无效')
+    body('joinDate').optional().isISO8601().withMessage('加入日期格式无效'),
+    validateStatus()
   ]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
@@ -82,7 +84,7 @@ router.put(
     body('role').optional().trim().notEmpty().withMessage('成员角色不能为空'),
     body('intro').optional().trim(),
     body('avatar').optional().trim(),
-    body('status').optional().isIn(['active', 'inactive', 'retired']).withMessage('状态值无效')
+    validateStatus()
   ]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {

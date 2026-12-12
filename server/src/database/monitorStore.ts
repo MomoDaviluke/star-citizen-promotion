@@ -197,7 +197,7 @@ export class MysqlAlertRepository implements AlertRepository {
 
     try {
       const rows = await this.runQuery(
-        `SELECT * FROM monitor_alerts ${where} ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+        `SELECT * FROM monitor_alerts ${where} ORDER BY created_at DESC, id DESC LIMIT ${limit} OFFSET ${offset}`,
         params
       )
       return (rows as AlertRow[]).map(rowToAlert)
@@ -342,7 +342,7 @@ export async function listReports(options: { requestId?: string; limit?: number;
 
   try {
     const rows = await query<ReportRow[]>(
-      `SELECT * FROM monitor_reports ${where} ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+      `SELECT * FROM monitor_reports ${where} ORDER BY created_at DESC, id DESC LIMIT ${limit} OFFSET ${offset}`,
       params
     )
     return rows.map(row => ({

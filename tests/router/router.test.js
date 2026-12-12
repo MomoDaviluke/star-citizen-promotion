@@ -181,6 +181,8 @@ describe('Router', () => {
       const guard = globalThis.__beforeEachGuards[0]
 
       await guard({ meta: { title: '首页' }, fullPath: '/' })
+      expect(mockAuthStore.initializeAuth).not.toHaveBeenCalled()
+      await guard({ meta: { title: '个人中心', requiresAuth: true }, fullPath: '/profile' })
 
       expect(mockAuthStore.initializeAuth).toHaveBeenCalled()
       expect(mockAuthStore.initialized).toBe(true)
@@ -269,10 +271,10 @@ describe('Router', () => {
 
       await guard({
         meta: { title: '测试标题' },
-        fullPath: '/test'
+        path: '/fleet/400i', fullPath: '/fleet/400i'
       })
 
-      expect(document.title).toBe('测试标题')
+      expect(document.title).toBe('Origin 400i | 第四舰队')
     })
   })
 

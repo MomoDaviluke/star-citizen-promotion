@@ -8,6 +8,8 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
 vi.mock('vue-router', () => ({
+  useRoute: () => ({ path: '/', query: {}, hash: '' }),
+  useRouter: () => ({ replace: vi.fn() }),
   RouterLink: {
     name: 'RouterLink',
     template: '<a class="mock-router-link"><slot /></a>',

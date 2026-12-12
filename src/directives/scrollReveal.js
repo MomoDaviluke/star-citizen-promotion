@@ -19,7 +19,7 @@ gsap.registerPlugin(ScrollTrigger)
  */
 
 /** 检测用户是否偏好减少动画 */
-const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * 解析指令绑定值，统一为配置对象
@@ -44,7 +44,7 @@ export const vScrollReveal = {
    * @param {import('vue').DirectiveBinding} binding - 指令绑定对象
    */
   mounted(el, binding) {
-    if (prefersReducedMotion) return
+    if (prefersReducedMotion()) return
 
     const options = parseOptions(binding.value)
     const {
@@ -67,7 +67,8 @@ export const vScrollReveal = {
       start,
       toggleActions: once ? 'play none none none' : 'play none none reverse',
       onEnter: () => {
-        gsap.fromTo(el, fromVars, {
+        if (prefersReducedMotion()) return
+        gsap.fromTo(el, { ...fromVars, opacity: .8 }, {
           y: 0, x: 0, opacity: 1, scale: 1,
           duration: fromVars.duration,
           delay,

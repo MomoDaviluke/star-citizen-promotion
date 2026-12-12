@@ -4,6 +4,7 @@
  * @module server/services/ai/providers/anthropic
  */
 
+import { streamPayloads } from './stream.js'
 import type { LLMProvider, ChatMessage, ChatOpts, ChatResponse } from './types.js'
 import { ProviderError } from './types.js'
 
@@ -60,34 +61,15 @@ export class AnthropicProvider implements LLMProvider {
       stream: true,
     }
     const res = await this.request('/v1/messages', body, opts.signal)
-    if (!res.body) throw new ProviderError('Stream body is null', this.name)
-    const reader = res.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const events = buffer.split('\n\n')
-      buffer = events.pop() || ''
-      for (const evt of events) {
-        // SSE 事件块可能包含多行(event: / data:),查找 data: 行
-        const dataLine = evt.split('\n').find(l => l.trim().startsWith('data: '))
-        if (!dataLine) continue
-        try {
-          const json = JSON.parse(dataLine.trim().slice(6)) as {
-            type?: string
-            delta?: { type?: string; text?: string }
-          }
-          if (json.type === 'content_block_delta' && json.delta?.text) {
-            yield json.delta.text
-          }
-          if (json.type === 'message_stop') return
-        } catch {
-          // 跳过格式错误的行
-        }
+    for await (const payload of streamPayloads(res, this.name)) {
+      const json = JSON.parse(payload)
+      if (json.type === 'error' || json.error) throw new ProviderError('Model stream error', this.name)
+      if (json.type === 'message_stop') return
+      if (json.type === 'content_block_delta' && typeof json.delta?.text === 'string') {
+        yield json.delta.text
       }
     }
+    throw new ProviderError('Model stream interrupted', this.name)
   }
 
   async embed(_texts: string[]): Promise<number[][]> {

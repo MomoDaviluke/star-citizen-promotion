@@ -61,7 +61,7 @@
         <div class="dep-item">
           <span class="dep-name">MySQL 连接池</span>
           <span class="dep-value">
-            {{ latest?.dbPool?.activeConnections ?? 0 }} / {{ latest?.dbPool?.connectionLimit ?? 0 }} 活跃
+            {{ latest?.dbPool?.activeConnections ?? "—" }} / {{ latest?.dbPool?.connectionLimit ?? "—" }} 活跃
             <span v-if="latest?.dbPool?.waitingRequests > 0" class="badge badge-warn">
               等待 {{ latest.dbPool.waitingRequests }}
             </span>
@@ -89,13 +89,13 @@
       <header class="panel-head">
         <h2 class="panel-title">告警</h2>
         <div class="filters">
-          <select v-model="alertStatus" class="select">
+          <select v-model="alertStatus" class="select" aria-label="告警状态">
             <option value="">全部状态</option>
             <option value="active">未处理</option>
             <option value="acked">已认领</option>
             <option value="resolved">已恢复</option>
           </select>
-          <select v-model="alertSeverity" class="select">
+          <select v-model="alertSeverity" class="select" aria-label="告警级别">
             <option value="">全部级别</option>
             <option value="critical">critical</option>
             <option value="warn">warn</option>
@@ -173,6 +173,7 @@
             v-model="reportRequestId"
             class="input"
             type="search"
+            aria-label="按 requestId 检索"
             placeholder="按 requestId 检索"
           />
           <button class="btn btn-outline btn-sm" type="button" @click="loadReports">查询</button>
@@ -211,7 +212,13 @@
 
     <!-- 回报弹窗 -->
     <div v-if="reportOpen" class="modal-mask" @click.self="reportOpen = false">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="report-title">
+      <div
+        class="modal"
+        v-dialog-focus
+        role="dialog" aria-modal="true"
+        @keydown.esc.stop="reportOpen = false"
+        aria-labelledby="report-title"
+      >
         <h3 id="report-title">回报问题</h3>
         <label class="field">
           <span>类别</span>
@@ -243,6 +250,7 @@
 </template>
 
 <script setup>
+import { vDialogFocus } from './dialogFocus'
 /**
  * 系统监控面板逻辑
  * @description 轮询资源指标与告警，支持认领告警、查看快照、按 requestId 检索前端回报
@@ -423,7 +431,7 @@ function formatSample(sample) {
     `CPU ${sample.cpuPercent}%`,
     `堆 ${sample.heapUsedMb}/${sample.heapTotalMb} MB`,
     `事件循环 P95 ${sample.eventLoop?.p95 ?? 0}ms`,
-    `DB 等待 ${sample.dbPool?.waitingRequests ?? 0}`,
+    `DB 等待 ${sample.dbPool?.waitingRequests ?? "—"}`,
     `Redis ${sample.redis?.up ? `在线 ${sample.redis.latencyMs}ms` : '离线'}`
   ].join('\n')
 }
@@ -591,7 +599,7 @@ onBeforeUnmount(stopTimer)
   padding: 1rem 1.25rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--exp-surface);
 }
 
 .toolbar {
@@ -604,6 +612,7 @@ onBeforeUnmount(stopTimer)
 
 .toolbar-left,
 .toolbar-right {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -626,9 +635,9 @@ onBeforeUnmount(stopTimer)
 .error-banner {
   margin: 0;
   padding: 0.6rem 0.9rem;
-  border: 1px solid var(--color-status-danger, #e24b4a);
+  border: 1px solid var(--color-status-danger);
   border-radius: var(--radius-sm, 4px);
-  color: var(--color-status-danger, #e24b4a);
+  color: var(--color-status-danger);
   font-size: 0.8rem;
 }
 
@@ -663,8 +672,8 @@ onBeforeUnmount(stopTimer)
 }
 
 .level-ok { color: var(--color-highlight); }
-.level-warn { color: #ef9f27; }
-.level-critical { color: #e24b4a; }
+.level-warn { color: var(--color-status-warning); }
+.level-critical { color: var(--color-status-danger); }
 
 .sparkline {
   width: 100%;
@@ -734,7 +743,7 @@ onBeforeUnmount(stopTimer)
 }
 
 .dot-ok { background: #1d9e75; }
-.dot-down { background: #e24b4a; }
+.dot-down { background: var(--color-status-danger); }
 
 .filters {
   display: flex;
@@ -812,13 +821,13 @@ onBeforeUnmount(stopTimer)
 }
 
 .badge-critical {
-  border-color: #e24b4a;
-  color: #e24b4a;
+  border-color: var(--color-status-danger);
+  color: var(--color-status-danger);
 }
 
 .badge-warn {
-  border-color: #ef9f27;
-  color: #ef9f27;
+  border-color: var(--color-status-warning);
+  color: var(--color-status-warning);
 }
 
 .badge-status {
@@ -840,7 +849,7 @@ onBeforeUnmount(stopTimer)
 
 .snapshot-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -856,13 +865,15 @@ onBeforeUnmount(stopTimer)
   margin: 0;
   padding: 0.5rem;
   border-radius: var(--radius-sm, 4px);
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--exp-paper);
   font-size: 0.72rem;
   line-height: 1.5;
   overflow-x: auto;
 }
 
 .error-list li {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -887,6 +898,8 @@ onBeforeUnmount(stopTimer)
 }
 
 .report-head {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -899,6 +912,7 @@ onBeforeUnmount(stopTimer)
 }
 
 .report-msg {
+  overflow-wrap: anywhere;
   margin: 0.4rem 0;
   font-size: 0.82rem;
 }
@@ -959,7 +973,7 @@ onBeforeUnmount(stopTimer)
 .btn-primary {
   border-color: var(--color-accent);
   background: var(--color-accent);
-  color: #040810;
+  color: var(--exp-on-accent);
   font-weight: 500;
 }
 
@@ -983,7 +997,7 @@ onBeforeUnmount(stopTimer)
   padding: 1.25rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
-  background: var(--color-bg);
+  background: var(--exp-surface);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -1019,7 +1033,25 @@ onBeforeUnmount(stopTimer)
   .toolbar-left,
   .toolbar-right {
     width: 100%;
+    gap: 0.5rem;
     justify-content: space-between;
+  }
+
+  .toolbar-right .btn {
+    flex: 1;
+    padding-inline: 0.5rem;
+  }
+
+  .filters {
+    width: 100%;
+  }
+
+  .filters > * {
+    flex: 1;
+  }
+
+  .filters .btn {
+    flex: none;
   }
 }
 </style>

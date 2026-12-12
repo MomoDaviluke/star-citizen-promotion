@@ -20,6 +20,7 @@ export async function createPool(): Promise<Pool> {
     : (process.env.NODE_ENV === 'production' ? 20 : 10)
 
   const dbConfig = {
+    serverPublicKey: config.database.serverPublicKey,
     host: config.database.host,
     port: config.database.port,
     user: config.database.user,
@@ -29,7 +30,6 @@ export async function createPool(): Promise<Pool> {
     connectionLimit,
     // 从统一配置读取 queueLimit，保持单一配置源
     queueLimit: config.database.queueLimit,
-    maxIdleTime: 300000,
     idleTimeout: 60000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,
@@ -38,6 +38,15 @@ export async function createPool(): Promise<Pool> {
   }
 
   pool = mysql.createPool(dbConfig)
+  // mysql2 的 timezone 只控制编解码。首条业务 SQL 前让会话使用同一偏移。
+  pool.pool.on('connection', connection => {
+    connection.query('SET SESSION time_zone = ?', [dbConfig.timezone], (err: Error | null) => {
+      if (err) {
+        logger.error('数据库会话时区初始化失败', { error: err.message })
+        connection.destroy()
+      }
+    })
+  })
   return pool
 }
 
@@ -133,9 +142,15 @@ export async function remove(sql: string, params: unknown[] = []): Promise<numbe
  * @param callback - 事务回调函数
  * @returns 事务结果
  */
-export async function transaction<T>(callback: (connection: PoolConnection) => Promise<T>): Promise<T> {
+export async function transaction<T>(callback: (connection: PoolConnection) => Promise<T>, lockName?: string): Promise<T> {
   const connection = await getPool().getConnection()
+  let locked = false
   try {
+    if (lockName) {
+      const [rows] = await connection.execute<RowDataPacket[]>('SELECT GET_LOCK(?, 5) AS acquired', [lockName])
+      if (rows[0]?.acquired !== 1) throw new Error('等待数据库操作超时')
+      locked = true
+    }
     await connection.beginTransaction()
     const result = await callback(connection)
     await connection.commit()
@@ -144,6 +159,15 @@ export async function transaction<T>(callback: (connection: PoolConnection) => P
     await connection.rollback()
     throw error
   } finally {
+    // MySQL 命名锁属于连接，提交或回滚不会自动释放。
+    if (locked && lockName) {
+      try {
+        await connection.execute('SELECT RELEASE_LOCK(?)', [lockName])
+      } catch (err) {
+        connection.destroy()
+        logger.error('数据库锁释放失败，连接已丢弃', { error: (err as Error).message })
+      }
+    }
     connection.release()
   }
 }
@@ -175,7 +199,6 @@ export async function queryWithTiming<T = RowDataPacket[]>(
 
     if (durationMs > slowThreshold) {
       logger.warn('慢查询', {
-        sql: sql.length > 300 ? sql.substring(0, 300) + '...' : sql,
         durationMs,
         rowCount: rows.length
       })
@@ -185,9 +208,7 @@ export async function queryWithTiming<T = RowDataPacket[]>(
   } catch (error) {
     const durationMs = Date.now() - start
     logger.error('查询失败', {
-      sql: sql.length > 300 ? sql.substring(0, 300) + '...' : sql,
-      durationMs,
-      error: (error as Error).message
+      durationMs
     })
     throw error
   }
@@ -200,8 +221,11 @@ export async function queryWithTiming<T = RowDataPacket[]>(
 export async function testConnection(): Promise<boolean> {
   try {
     const connection = await getPool().getConnection()
-    await connection.ping()
-    connection.release()
+    try {
+      await connection.ping()
+    } finally {
+      connection.release()
+    }
     logger.info('✅ MySQL 数据库连接测试成功')
     return true
   } catch (error) {
@@ -222,29 +246,17 @@ export function getPoolStatus(): {
   waitingRequests: number
   connectionLimit: number
 } {
-  if (!pool) {
-    return {
-      totalConnections: 0,
-      activeConnections: 0,
-      idleConnections: 0,
-      waitingRequests: 0,
-      connectionLimit: 0
-    }
-  }
+  // 底层队列不可见时，Prometheus 用 NaN，JSON 序列化为 null，告警跳过本次采样。
+  const internalPool = pool?.pool as (Pool['pool'] & {
+    _connectionQueue?: { length: number }
+    _freeConnections?: { length: number }
+    _allConnections?: { length: number }
+  }) | undefined
 
-  // mysql2/promise 内部 pool 属性类型为 Pool，但 _connectionQueue 等属性不在类型定义中
-  // 使用类型断言访问内部状态
-  const internalPool = pool as Pool & {
-    _connectionQueue?: unknown[]
-    _freeConnections?: unknown[]
-    _allConnections?: unknown[]
-    _connectionLimit?: number
-  }
-
-  const totalConnections = internalPool._allConnections?.length || 0
-  const freeConnections = internalPool._freeConnections?.length || 0
-  const waitingRequests = internalPool._connectionQueue?.length || 0
-  const connectionLimit = internalPool._connectionLimit || config.database.connectionLimit
+  const totalConnections = internalPool?._allConnections?.length ?? NaN
+  const freeConnections = internalPool?._freeConnections?.length ?? NaN
+  const waitingRequests = internalPool?._connectionQueue?.length ?? NaN
+  const connectionLimit = internalPool?.config?.connectionLimit ?? NaN
 
   return {
     totalConnections,

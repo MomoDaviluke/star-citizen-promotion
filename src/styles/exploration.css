@@ -1,0 +1,123 @@
+/* Shared reading surface for the six public exploration views, never the app shell. */
+.explore-sheet {
+  --paper: #e7f1f3;
+  --ink: #102e3c;
+  --secondary: #47616e;
+  --rule: #b4cbd1;
+  --signal: #006476;
+  --surface: #fff;
+  --gutter: var(--exp-gutter);
+  --sheet-width: min(calc(100% - 2 * var(--gutter)), var(--exp-width));
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--exp-sans);
+}
+.explore-sheet .sheet-wrap {
+  width: var(--sheet-width);
+  margin-inline: auto;
+  padding-block: clamp(2.2rem, 4.2vw, 4.7rem) clamp(3.1rem, 6vw, 5.8rem);
+}
+.explore-sheet :is(h1, h2, h3, h4) {
+  color: inherit;
+  font-family: var(--exp-sans);
+  margin: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.explore-sheet h2 {
+  font-size: clamp(1.65rem, 2.7vw, 2.9rem);
+  font-weight: 680;
+  letter-spacing: -0.025em;
+}
+.explore-sheet h3 {
+  font-size: clamp(1.15rem, 1.55vw, 1.65rem);
+}
+.explore-sheet a:hover {
+  text-shadow: none;
+}
+.explore-sheet :is(button, a, input, textarea, summary):focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+}
+.explore-sheet .sheet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.5rem;
+}
+.explore-sheet .sheet-code {
+  display: block;
+  color: var(--signal);
+  font: 600 0.74rem/1.5 var(--font-mono);
+  letter-spacing: 0.14em;
+  margin-bottom: 0.65rem;
+}
+.explore-sheet .sheet-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  color: var(--signal);
+  font-size: 0.9rem;
+  font-weight: 620;
+  border-bottom: 1px solid var(--rule);
+  text-decoration: none;
+}
+.explore-sheet .sheet-link:hover {
+  border-color: currentColor;
+}
+.explore-sheet .sheet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.explore-sheet .sheet-tools button,
+.explore-sheet .sheet-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 1rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  transition:
+    color 180ms,
+    background-color 180ms,
+    border-color 180ms;
+}
+.explore-sheet .sheet-tools button:not([aria-pressed='true']):hover {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+.explore-sheet .sheet-tools [aria-pressed='true'],
+.explore-sheet .sheet-button {
+  color: #fff;
+  background: var(--signal);
+  border-color: var(--signal);
+}
+.explore-sheet .sheet-button:hover {
+  background: #143947;
+}
+@media (max-width: 700px) {
+  .explore-sheet {
+    --gutter: 1rem;
+  }
+  .explore-sheet .sheet-wrap {
+    padding-block: 1.6rem 2.6rem;
+  }
+  .explore-sheet .sheet-tools {
+    gap: 0.4rem;
+  }
+  .explore-sheet .sheet-tools button {
+    font-size: 0.85rem;
+    padding-inline: 0.68rem;
+  }
+  .explore-sheet .sheet-heading {
+    margin-bottom: 1rem;
+  }
+}

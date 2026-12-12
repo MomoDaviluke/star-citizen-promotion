@@ -6,13 +6,15 @@
 
 <template>
   <Transition name="terminal">
-    <div
+    <dialog
       v-if="isOpen"
+      ref="terminal"
       class="recruiter-terminal"
       :class="{ fullscreen: isFullscreen }"
       role="dialog"
       aria-modal="true"
       aria-label="AI 招募官终端"
+      @cancel.prevent="close"
     >
       <!-- 四角 HUD 装饰 -->
       <HudCorner position="top-left" size="md" />
@@ -25,22 +27,25 @@
       <div class="terminal-header">
         <HoloAvatar :is-active="!activeStreaming" />
         <div class="header-info">
-          <div class="header-title">// {{ isAgentMode ? 'AI 指挥官 · AGENT' : 'AI 指挥官' }}</div>
+          <div class="header-title"><span>// </span>AI 指挥官<span v-if="isAgentMode"> · AGENT</span></div>
           <div class="header-status">
             <span
               class="header-status__dot"
               :class="{ online: !activeStreaming, streaming: activeStreaming }"
               aria-hidden="true"
             ></span>
-            <span class="header-status__text">{{ activeStreaming ? '通讯中...' : '在线' }}</span>
+            <span class="header-status__text">{{ statusText }}</span>
           </div>
         </div>
         <!-- 模式切换：对话（RAG 会话）/ Agent（MCP 工具调用） -->
-        <div class="mode-switch" role="tablist" aria-label="对话模式切换">
+        <div class="mode-switch" role="tablist" aria-label="对话模式切换" @keydown="handleModeKey">
           <button
             class="mode-switch__btn"
             role="tab"
             :class="{ 'mode-switch__btn--active': mode === 'chat' }"
+            id="recruiter-chat-tab"
+            aria-controls="recruiter-conversation"
+            :tabindex="mode === 'chat' ? 0 : -1"
             :aria-selected="mode === 'chat'"
             :disabled="activeStreaming"
             @click="mode = 'chat'"
@@ -51,6 +56,9 @@
             class="mode-switch__btn"
             role="tab"
             :class="{ 'mode-switch__btn--active': mode === 'agent' }"
+            id="recruiter-agent-tab"
+            aria-controls="recruiter-conversation"
+            :tabindex="mode === 'agent' ? 0 : -1"
             :aria-selected="mode === 'agent'"
             :disabled="activeStreaming"
             @click="mode = 'agent'"
@@ -65,7 +73,11 @@
             :title="isFullscreen ? '退出全屏' : '全屏'"
             :aria-label="isFullscreen ? '退出全屏' : '全屏'"
           >
-            {{ isFullscreen ? '⊟' : '⊞' }}
+            <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true">
+              <path :d="isFullscreen
+                ? 'M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6'
+                : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'" />
+            </svg>
           </button>
           <button
             class="action-btn"
@@ -78,7 +90,12 @@
         </div>
       </div>
 
-      <div class="terminal-body">
+      <div
+        id="recruiter-conversation"
+        class="terminal-body"
+        role="tabpanel"
+        :aria-labelledby="'recruiter-' + mode + '-tab'"
+      >
         <div class="chat-area">
           <ChatStream :messages="activeMessages" :is-streaming="activeStreaming" />
         </div>
@@ -99,18 +116,19 @@
             v-model="inputText"
             type="text"
             class="chat-input"
-            :placeholder="isAgentMode ? '// 问 Agent 一个问题（可查询实时舰队数据）...' : '// 输入消息...'"
+            :placeholder="isAgentMode ? '询问 Agent 舰队信息' : '输入消息…'"
             aria-label="输入消息给 AI 指挥官"
             :disabled="activeStreaming"
             maxlength="500"
-            @keyup.enter="handleSend"
+            enterkeyhint="send"
+            @keydown.enter="onEnter"
           />
           <button
             class="send-btn"
-            :disabled="activeStreaming || !inputText.trim()"
-            @click="handleSend"
+            :disabled="!activeStreaming && (chatConnecting || !inputText.trim())"
+            @click="activeStreaming ? stopReply() : handleSend()"
           >
-            {{ activeStreaming ? '...' : '发送' }}
+            {{ activeStreaming ? '停止' : '发送' }}
           </button>
         </div>
         <div
@@ -123,13 +141,14 @@
           <span class="error-bar__text">{{ activeError }}</span>
         </div>
       </div>
-    </div>
+    </dialog>
   </Transition>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { prepareJoinProfile } from '@/services/joinProfile'
 import HoloAvatar from './HoloAvatar.vue'
 import ChatStream from './ChatStream.vue'
 import QuickSuggestions from './QuickSuggestions.vue'
@@ -146,6 +165,7 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const router = useRouter()
+const terminal = ref(null)
 const isFullscreen = ref(false)
 const inputText = ref('')
 
@@ -154,6 +174,9 @@ const mode = ref('chat')
 const isAgentMode = computed(() => mode.value === 'agent')
 
 const {
+  sessionId,
+  isConnecting,
+  cancel,
   messages,
   profile,
   suggestions,
@@ -170,8 +193,47 @@ const activeMessages = computed(() => (isAgentMode.value ? agent.messages.value 
 const activeError = computed(() => (isAgentMode.value ? agent.error.value : error.value))
 const activeStreaming = computed(() => (isAgentMode.value ? agent.isStreaming.value : isStreaming.value))
 
+const chatConnecting = computed(() => !isAgentMode.value && isConnecting.value)
+const statusText = computed(() => {
+  if (activeStreaming.value) return '通讯中...'
+  if (chatConnecting.value) return '连接中...'
+  return activeError.value ? '通讯异常' : '在线'
+})
+
+watch(() => props.isOpen, (open) => {
+  if (!open) {
+    // 先解除原生模态，父组件才能在 nextTick 把焦点归还到入口。
+    terminal.value?.close?.()
+    cancel()
+    agent.cancel()
+  } else if (!sessionId.value) {
+    void initSession()
+  }
+}, { immediate: true })
+
+// 原生模态负责隔离背景与焦点。不要自动聚焦输入框，否则打开就会弹出软键盘。
+watch(terminal, (panel, _, onCleanup) => {
+  if (!panel) return
+  panel.showModal?.()
+  const viewport = window.visualViewport
+  if (!viewport) return
+  // 软键盘可能仅缩小 visualViewport，布局视口及 100dvh 保持不变。
+  function syncViewport() {
+    if (viewport.scale !== 1) return
+    const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+    panel.style.setProperty('--visible-height', viewport.height + 'px')
+    panel.style.setProperty('--keyboard-gap', bottom + 'px')
+  }
+  syncViewport()
+  viewport.addEventListener('resize', syncViewport)
+  viewport.addEventListener('scroll', syncViewport)
+  onCleanup(() => {
+    viewport.removeEventListener('resize', syncViewport)
+    viewport.removeEventListener('scroll', syncViewport)
+  })
+})
+
 onMounted(() => {
-  initSession()
   window.addEventListener('keydown', handleKeydown)
 })
 
@@ -188,40 +250,65 @@ function close() {
 }
 
 function handleKeydown(e) {
-  if (e.key === 'Escape' && props.isOpen) {
+  if (e.key === 'Escape' && props.isOpen && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault()
     close()
   }
 }
 
+function handleModeKey(event) {
+  if (activeStreaming.value) return
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  const nextAgent = event.key === 'End' || (event.key !== 'Home' && !isAgentMode.value)
+  mode.value = nextAgent ? 'agent' : 'chat'
+  event.currentTarget.querySelectorAll('[role="tab"]')[nextAgent ? 1 : 0].focus()
+}
+
+function onEnter(event) {
+  // 输入法选词的 keyup 往往已结束合成，在 keydown 阶段区分确认和发送。
+  if (event.isComposing || event.keyCode === 229 || event.repeat) return
+  event.preventDefault()
+  void handleSend()
+}
+
+function stopReply() {
+  if (isAgentMode.value) agent.cancel()
+  else cancel()
+}
+
 async function handleSend() {
   const text = inputText.value.trim()
-  if (!text || activeStreaming.value) return
-  inputText.value = ''
+  if (!text || activeStreaming.value || chatConnecting.value) return
 
   if (isAgentMode.value) {
-    // 转化埋点：Agent 对话轮次（含工具调用轨迹）
-    trackEvent('agent_chat_turn', { messageLength: text.length })
-    await agent.sendMessage(text)
+    if (!await agent.sendMessage(text)) return
+    inputText.value = ''
     return
   }
 
-  await sendMessage(text)
-  // 转化埋点：招募官对话轮次
-  trackEvent('recruiter_chat_turn', { messageLength: text.length, totalMessages: messages.value.length })
+  // 建会话失败可直接点发送重试；重连期间允许继续编辑，不发送过时的草稿。
+  if (!sessionId.value) {
+    await initSession()
+    if (!props.isOpen || isAgentMode.value || !sessionId.value || text !== inputText.value.trim()) return
+  }
+  if (!await sendMessage(text)) return
+  inputText.value = ''
 }
 
 async function handleSuggestion(text) {
   if (text === '提交申请') {
     // 转化埋点：通过招募官引导进入申请
     trackEvent('recruiter_profile_prefill', { via: 'suggestion' })
-    // 跳转到申请页，携带画像数据
-    const profileQuery = encodeURIComponent(JSON.stringify({
-      playStyle: profile.playStyle,
-      timeCommit: profile.timeCommit,
-      shipPref: profile.shipPref,
-      skillLevel: profile.skillLevel,
-    }))
-    router.push(`/join?ai_profile=${profileQuery}`)
+    const cancelProfile = prepareJoinProfile(profile)
+    try {
+      const failure = await router.push('/join')
+      if (failure) cancelProfile()
+    } catch {
+      cancelProfile()
+      return
+    }
     close()
     return
   }
@@ -235,6 +322,12 @@ async function handleSuggestion(text) {
  * ============================================================ */
 .recruiter-terminal {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+  color: inherit;
   right: 1.5rem;
   bottom: 1.5rem;
   width: min(440px, calc(100vw - 3rem));
@@ -255,6 +348,10 @@ async function handleSuggestion(text) {
     right var(--motion-duration-slow) var(--motion-ease-out),
     bottom var(--motion-duration-slow) var(--motion-ease-out),
     border-radius var(--motion-duration-slow) var(--motion-ease-out);
+}
+
+.recruiter-terminal::backdrop {
+  background: transparent;
 }
 
 /* 全屏态：覆盖视口 */
@@ -583,6 +680,10 @@ async function handleSuggestion(text) {
     transform var(--motion-duration-normal) var(--motion-ease-out);
 }
 
+.terminal-leave-active {
+  pointer-events: none;
+}
+
 .terminal-enter-from,
 .terminal-leave-to {
   opacity: 0;
@@ -595,18 +696,200 @@ async function handleSuggestion(text) {
   50% { opacity: 1; transform: scale(1.2); }
 }
 
-/* ============================================================
- * 响应式：小屏幕隐藏画像面板，终端铺满可用空间
- * ============================================================ */
-@media (max-width: 640px) {
-  .recruiter-terminal:not(.fullscreen) {
-    width: calc(100vw - 1rem);
-    height: calc(100vh - 1rem);
-    right: 0.5rem;
-    bottom: 0.5rem;
+/* 触屏：给对话留出空间，收起装饰。建议栏仅在自身横向滚动。 */
+@media (max-width: 880px), (max-width: 1024px) and (max-height: 500px) {
+  :global(html:has(.recruiter-terminal[open])) {
+    overflow: hidden;
   }
+  .recruiter-terminal {
+    container-type: size;
+    --edge: 8px;
+    --color-bg-deep: #060f1a;
+    --color-bg-overlay: #0b1928;
+    --color-accent: #77edff;
+    --color-accent-bright: var(--color-accent);
+    --color-text-accent: var(--color-accent);
+    --color-text-body: #eaf7ff;
+    --color-text-label: #b3c7d9;
+    --color-text-dim: #a1b7cd;
+    --color-border-accent: #365467;
+    --color-border-subtle: #284254;
+    --color-highlight: #ffbc69;
+    --color-text-highlight: var(--color-highlight);
+    --color-hud-line: var(--color-border-subtle);
+    --font-data: var(--exp-sans);
+    border-radius: 16px;
+    transition: none;
+    box-shadow: 0 12px 48px rgb(0 0 0 / 40%);
+  }
+  [data-theme='light'] .recruiter-terminal {
+    --color-bg-deep: #eef6fa;
+    --color-bg-overlay: #fff;
+    --color-accent: #07546e;
+    --color-text-body: #142a37;
+    --color-text-label: #375565;
+    --color-text-dim: #466075;
+    --color-border-accent: #9ab5c7;
+    --color-border-subtle: #b8cfd9;
+    --color-highlight: #9a5100;
+  }
+  .recruiter-terminal::backdrop {
+    background: rgb(2 8 16 / 64%);
+  }
+  .recruiter-terminal.fullscreen {
+    --edge: 0px;
+    --panel-size: 100%;
+  }
+  .recruiter-terminal,
+  .recruiter-terminal.fullscreen {
+    inset: auto 0 calc(var(--keyboard-gap, 0px) + var(--edge));
+    margin-inline: auto;
+    width: min(var(--panel-size, 46rem), calc(100% - 2 * var(--edge)));
+    height: min(var(--panel-size, 46rem), calc(var(--visible-height, 100dvh) - 2 * var(--edge)));
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .recruiter-terminal > :deep(.hud-corner),
+  .recruiter-terminal > :deep(.scanline),
+  .terminal-header :deep(.holo-avatar),
+  .terminal-body :deep(.chat-stream__header),
+  .terminal-footer :deep(.quick-suggestions__label),
+  .terminal-footer :deep(.suggestion-bubble__prefix) {
+    display: none;
+  }
+  .terminal-header,
+  .terminal-footer {
+    flex: none;
+    background: var(--color-bg-overlay);
+  }
+  .terminal-header {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .header-title {
+    font: 650 0.95rem/1.35 var(--exp-sans);
+    color: var(--color-text-body);
+    text-shadow: none;
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .header-status {
+    letter-spacing: 0;
+    margin-top: 2px;
+    line-height: 1.25;
+  }
+  .mode-switch__btn,
+  .action-btn,
+  .send-btn,
+  .chat-input,
+  .terminal-footer :deep(.suggestion-bubble) {
+    min-height: 44px;
+    min-width: 44px;
+    border-radius: 9px;
+    letter-spacing: 0;
+    font-size: 0.9rem;
+  }
+  .mode-switch {
+    border-radius: 9px;
+  }
+  .mode-switch__btn {
+    border-radius: 0;
+    padding-inline: 0.625rem;
+    font-size: 0.8rem;
+  }
+  .mode-switch__btn--active {
+    color: var(--color-bg-deep);
+    background: var(--color-accent);
+    font-weight: 650;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .action-btn {
+    font-size: 1.4rem;
+    color: var(--color-text-body);
+    border-color: transparent;
+  }
+  .action-btn:last-child {
+    border-color: var(--color-border-accent);
+  }
+  .terminal-body :deep(.chat-stream) {
+    overscroll-behavior: contain;
+    border: 0;
+  }
+  .terminal-body :deep(.chat-message__content) {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+  .terminal-footer :deep(.quick-suggestions) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    background: transparent;
+    padding: 8px 10px 4px;
+    border: 0;
+  }
+  .terminal-footer :deep(.suggestion-bubble) {
+    flex: none;
+    max-width: 75vw;
+    overflow-wrap: anywhere;
+    padding-inline: 0.9rem;
+    border-radius: 22px;
+  }
+  .input-area {
+    padding: 6px 10px 10px;
+  }
+  .chat-input {
+    font-size: 1rem;
+  }
+  .chat-input::placeholder {
+    opacity: 1;
+  }
+  .send-btn:not(:disabled) {
+    color: var(--color-bg-deep);
+    background: var(--color-accent);
+    font-weight: 650;
+  }
+  .chat-input:disabled + .send-btn {
+    background: var(--color-highlight);
+  }
+  .error-bar {
+    max-height: 4.5rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* 极短横屏输入时留住消息和发送区，键盘收起后恢复建议按钮。 */
+@container (max-height: 280px) {
+  .terminal-footer:has(.chat-input:focus) :deep(.quick-suggestions) {
+    display: none;
+  }
+  .terminal-header,
+  .input-area {
+    padding-block: 4px;
+  }
+  .error-bar {
+    max-height: 2.5rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .header-title span,
   .side-panel {
     display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .terminal-header {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .mode-switch__btn {
+    padding-inline: 6px;
   }
 }
 

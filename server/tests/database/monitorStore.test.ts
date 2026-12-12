@@ -5,13 +5,21 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals'
-import {
-  toUnixSeconds,
-  MysqlAlertRepository,
-  purgeReportsBefore
-} from '../../src/database/monitorStore.js'
 import { InMemoryAlertRepository } from '../../src/monitoring/alertRepository.js'
 import type { AlertEvent } from '../../src/monitoring/alertRepository.js'
+
+const queryRows = jest.fn(async () => [])
+jest.unstable_mockModule('../../src/database/pool.js', () => ({ query: queryRows, queryOne: jest.fn() }))
+const { toUnixSeconds, MysqlAlertRepository, purgeReportsBefore, listReports } =
+  await import('../../src/database/monitorStore.js')
+
+it('同一秒的回报和告警按 ID 稳定翻页', async () => {
+  await listReports({ requestId: 'test', limit: 20, offset: 20 })
+  await new MysqlAlertRepository().list({ status: 'acked', limit: 20, offset: 20 })
+  const order = expect.stringContaining('ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 20')
+  expect(queryRows).toHaveBeenCalledWith(order, ['test'])
+  expect(queryRows).toHaveBeenCalledWith(order, ['acked'])
+})
 
 function makeAlert(overrides: Partial<AlertEvent> = {}): AlertEvent {
   const now = Date.now()

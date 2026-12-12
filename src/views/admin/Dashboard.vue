@@ -13,14 +13,10 @@
         class="stat-card"
         :style="{ animationDelay: `${index * 0.1}s` }"
       >
-        <div class="stat-icon">{{ stat.icon }}</div>
+        <div class="stat-icon"><AdminIcon :name="stat.icon" /></div>
         <div class="stat-content">
           <h3 class="stat-value">{{ stat.value }}</h3>
           <p class="stat-label">{{ stat.label }}</p>
-        </div>
-        <div class="stat-trend" :class="stat.trend > 0 ? 'up' : 'down'">
-          <span>{{ stat.trend > 0 ? '↑' : '↓' }}</span>
-          <span>{{ Math.abs(stat.trend) }}%</span>
         </div>
       </article>
     </section>
@@ -50,7 +46,8 @@
               </span>
             </div>
           </div>
-          <div v-if="recentApplications.length === 0" class="empty-state">
+          <div v-if="applicationsFailed" role="alert">申请加载失败，请刷新重试。</div>
+          <div v-else-if="recentApplications.length === 0" class="empty-state">
             暂无申请记录
           </div>
         </div>
@@ -62,19 +59,19 @@
         </div>
         <div class="action-grid">
           <RouterLink to="/admin/members" class="action-item">
-            <span class="action-icon">👤</span>
+            <AdminIcon class="action-icon" name="members" />
             <span class="action-label">成员管理</span>
           </RouterLink>
           <RouterLink to="/admin/projects" class="action-item">
-            <span class="action-icon">📋</span>
+            <AdminIcon class="action-icon" name="projects" />
             <span class="action-label">项目管理</span>
           </RouterLink>
           <RouterLink to="/admin/pilots" class="action-item">
-            <span class="action-icon">✈</span>
+            <AdminIcon class="action-icon" name="pilots" />
             <span class="action-label">飞行员管理</span>
           </RouterLink>
           <RouterLink to="/admin/settings" class="action-item">
-            <span class="action-icon">⚙</span>
+            <AdminIcon class="action-icon" name="settings" />
             <span class="action-label">站点设置</span>
           </RouterLink>
         </div>
@@ -111,26 +108,27 @@ const logger = createLogger('Dashboard')
  */
 
 import { ref, onMounted } from 'vue'
+import AdminIcon from '@/components/admin/AdminIcon.vue'
 import { dataService } from '@/services'
 import { getApplicationStatusLabel } from '@/utils/labelMaps'
 
 /**
  * 统计卡片数据
  * @description 展示活跃成员、进行中项目、待审核申请、王牌飞行员四个核心指标
- * @property {string} icon - 图标表情符号
+ * @property {string} icon - 后台图标名称
  * @property {string} label - 指标名称
  * @property {string|number} value - 指标数值
- * @property {number} trend - 趋势变化值
  */
 const stats = ref([
-  { icon: '👥', label: '活跃成员', value: '0', trend: 0 },
-  { icon: '📋', label: '进行中项目', value: '0', trend: 0 },
-  { icon: '📝', label: '待审核申请', value: '0', trend: 0 },
-  { icon: '✈', label: '王牌飞行员', value: '0', trend: 0 }
+  { icon: 'members', label: '活跃成员', value: '—' },
+  { icon: 'projects', label: '进行中项目', value: '—' },
+  { icon: 'applications', label: '待审核申请', value: '—' },
+  { icon: 'pilots', label: '王牌飞行员', value: '—' }
 ])
 
 /** 最近提交的申请列表 */
 const recentApplications = ref([])
+const applicationsFailed = ref(false)
 /** 活动日志列表 */
 const activityLogs = ref([])
 
@@ -138,35 +136,29 @@ const activityLogs = ref([])
  * 加载仪表盘数据
  * @description 并行请求统计数据和待审核申请，更新仪表盘展示
  * @async
- * @summary 使用 Promise.all 优化并发请求性能
+ * @summary 单个请求失败时保留其余卡片
  */
 async function loadDashboardData() {
   try {
     // 并行获取统计数据、待审核申请和活动日志
-    const [statsRes, appsRes, logsRes] = await Promise.all([
+    const [summaryResult, applicationsResult, logsResult] = await Promise.allSettled([
       dataService.getStats(),
       dataService.getApplications({ limit: 5, status: 'pending' }),
       dataService.getActivityLogs({ limit: 10 })
     ])
 
-    // 更新统计卡片数据
-    if (statsRes.success) {
-      const summary = statsRes.summary || {}
-      stats.value = [
-        { icon: '👥', label: '活跃成员', value: summary.activeMembers || 0, trend: 5 },
-        { icon: '📋', label: '进行中项目', value: summary.activeProjects || 0, trend: 10 },
-        { icon: '📝', label: '待审核申请', value: appsRes.data?.length || 0, trend: -2 },
-        { icon: '✈', label: '王牌飞行员', value: summary.activePilots || 0, trend: 8 }
-      ]
-    }
-
-    // 更新最近申请列表
-    if (appsRes.success) {
-      recentApplications.value = appsRes.data || []
-    }
+    const summary = summaryResult.status === 'fulfilled' ? summaryResult.value?.summary : null
+    const appsRes = applicationsResult.status === 'fulfilled' ? applicationsResult.value : null
+    const logsRes = logsResult.status === 'fulfilled' ? logsResult.value : null
+    stats.value[0].value = summary?.activeMembers ?? '—'
+    stats.value[1].value = summary?.activeProjects ?? '—'
+    stats.value[2].value = appsRes?.pagination?.total ?? '—'
+    stats.value[3].value = summary?.activePilots ?? '—'
+    applicationsFailed.value = !appsRes?.success
+    recentApplications.value = appsRes?.data ?? []
 
     // 更新活动日志
-    if (logsRes.success && logsRes.data) {
+    if (logsRes?.success && logsRes.data) {
       activityLogs.value = logsRes.data.map(log => ({
         action: log.action,
         entity: log.entity_type || '',
@@ -205,7 +197,7 @@ onMounted(() => {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
 }
 
@@ -214,7 +206,7 @@ onMounted(() => {
   align-items: center;
   gap: 1rem;
   padding: 1.25rem;
-  background: rgba(15, 30, 50, 0.6);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   animation: fadeInUp 0.5s ease both;
@@ -228,17 +220,20 @@ onMounted(() => {
   justify-content: center;
   background: rgba(95, 169, 255, 0.1);
   border-radius: 8px;
-  font-size: 1.5rem;
+  color: var(--exp-accent);
 }
 
 .stat-content {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .stat-value {
   margin: 0;
   font-size: 1.5rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
@@ -247,30 +242,14 @@ onMounted(() => {
   color: var(--color-text-dim);
 }
 
-.stat-trend {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.stat-trend.up {
-  color: var(--color-status-online);
-}
-
-.stat-trend.down {
-  color: var(--color-status-danger);
-}
-
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr);
   gap: 1.5rem;
 }
 
 .card {
-  background: rgba(15, 30, 50, 0.6);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   padding: 1.25rem;
@@ -303,6 +282,8 @@ onMounted(() => {
 }
 
 .application-item {
+  flex-wrap: wrap;
+  gap: 0.5rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -312,6 +293,8 @@ onMounted(() => {
 }
 
 .app-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -327,6 +310,8 @@ onMounted(() => {
 }
 
 .app-meta {
+  flex-shrink: 0;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -389,7 +374,7 @@ onMounted(() => {
 }
 
 .action-icon {
-  font-size: 1.5rem;
+  color: var(--exp-accent);
 }
 
 .action-label {
@@ -404,6 +389,7 @@ onMounted(() => {
 }
 
 .log-item {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -426,6 +412,7 @@ onMounted(() => {
 }
 
 .log-time {
+  flex-shrink: 0;
   font-size: 0.75rem;
   color: var(--color-text-dim);
 }
@@ -441,9 +428,47 @@ onMounted(() => {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1150px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .dashboard,
+  .dashboard-grid {
+    gap: 1rem;
+  }
+
+  .stats-grid {
+    gap: 0.75rem;
+  }
+
+  .stat-card {
+    padding: 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .stat-icon {
+    width: 28px;
+    height: 32px;
+  }
+
+  .stat-label {
+    font-size: 0.75rem;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+
+  .app-meta {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 </style>

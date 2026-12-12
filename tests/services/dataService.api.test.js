@@ -156,7 +156,7 @@ describe('dataService USE_API=true 分支', () => {
 
   describe('submitApplication / getApplications', () => {
     it('USE_API 时提交申请走 POST /applications', async () => {
-      httpClient.post.mockResolvedValue({ success: true, data: { id: 'a1' } })
+      httpClient.post.mockResolvedValue({ success: true, data: { id: 'f661c393-1f44-44ee-9321-d74a820580b0', status: 'pending', receipt: 'a'.repeat(64) } })
       const payload = { name: '测试', email: 't@example.com' }
       const r = await dataService.submitApplication(payload)
       expect(httpClient.post).toHaveBeenCalledWith('/applications', payload)
@@ -169,14 +169,16 @@ describe('dataService USE_API=true 分支', () => {
       expect(await dataService.getApplications({ status: 'pending' })).toBe(api)
     })
 
-    it('getApplications 失败回退空列表', async () => {
-      httpClient.get.mockRejectedValue(new Error('x'))
-      const r = await dataService.getApplications()
-      expect(r).toEqual({
-        success: true,
-        data: [],
-        pagination: { total: 0, limit: 50, offset: 0, hasMore: false }
-      })
+    it('getApplications 失败应透传错误', async () => {
+      httpClient.get.mockRejectedValue(new Error('503'))
+      await expect(dataService.getApplications()).rejects.toThrow('503')
+    })
+
+    it('搜索邮箱通过请求正文发送', async () => {
+      const params = { search: 'private@example.com', page: 2 }
+      httpClient.post.mockResolvedValueOnce({ success: true, data: [] })
+      await dataService.getApplications(params)
+      expect(httpClient.post).toHaveBeenCalledWith('/applications/search', params)
     })
   })
 
@@ -234,17 +236,18 @@ describe('dataService USE_API=true 分支', () => {
       expect(httpClient.get).toHaveBeenCalledWith('/activity-logs', { limit: 20 })
     })
 
-    it('getApplicationByEmail 对邮箱做 URI 编码', async () => {
-      httpClient.get.mockResolvedValue({ success: true, data: null })
-      const email = 'a b@example.com'
-      await dataService.getApplicationByEmail(email)
-      expect(httpClient.get).toHaveBeenCalledWith(
-        `/applications/by-email/${encodeURIComponent(email)}`
-      )
+    it('回执仅放入 POST 请求体，不进入 URL', async () => {
+      httpClient.post.mockResolvedValue({ success: true, data: null })
+      const receipt = 'f'.repeat(64)
+      await dataService.getApplicationStatus(receipt)
+      expect(httpClient.post).toHaveBeenCalledWith('/applications/status', { receipt })
+      expect(httpClient.get).not.toHaveBeenCalled()
     })
 
-    it('getApplicationByEmail 空邮箱抛错', async () => {
-      await expect(dataService.getApplicationByEmail('')).rejects.toThrow('邮箱不能为空')
+    it('回执为空或无效时不向服务器发起请求', async () => {
+      await expect(dataService.getApplicationStatus('')).rejects.toThrow('回执')
+      await expect(dataService.getApplicationStatus('user@example.invalid')).rejects.toThrow('回执')
+      expect(httpClient.post).not.toHaveBeenCalled()
     })
   })
 

@@ -1,15 +1,16 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
+import { memorySessionRedis } from '../../fixtures/aiSessionRedis.js'
 import { SessionStore } from '../../../src/services/ai/sessionStore.js'
 
 describe('SessionStore', () => {
-  let mockRedis: { get: jest.Mock; set: jest.Mock; del: jest.Mock }
+  let mockRedis: { get: jest.Mock; set: jest.Mock; compareAndSet: jest.Mock }
   let store: SessionStore
 
   beforeEach(() => {
     mockRedis = {
       get: jest.fn(),
       set: jest.fn(),
-      del: jest.fn(),
+      compareAndSet: jest.fn().mockResolvedValue(true),
     }
     store = new SessionStore(mockRedis as any)
   })
@@ -49,9 +50,8 @@ describe('SessionStore', () => {
       profile: { playStyle: [], timeCommit: '', shipPref: [], skillLevel: '' },
       turnCount: 0,
     }))
-    mockRedis.set.mockResolvedValue('OK')
     await store.appendMessage('recruiter:test', { role: 'user', content: 'hello' })
-    const savedData = JSON.parse(mockRedis.set.mock.calls[0][1])
+    const savedData = JSON.parse(mockRedis.compareAndSet.mock.calls[0][2])
     expect(savedData.messages).toHaveLength(1)
     expect(savedData.turnCount).toBe(1)
   })
@@ -62,9 +62,8 @@ describe('SessionStore', () => {
       profile: { playStyle: ['pvp'], timeCommit: '', shipPref: [], skillLevel: '' },
       turnCount: 0,
     }))
-    mockRedis.set.mockResolvedValue('OK')
     await store.updateProfile('recruiter:test', { timeCommit: '每周10小时', shipPref: ['fighter'] })
-    const savedData = JSON.parse(mockRedis.set.mock.calls[0][1])
+    const savedData = JSON.parse(mockRedis.compareAndSet.mock.calls[0][2])
     expect(savedData.profile.playStyle).toEqual(['pvp'])
     expect(savedData.profile.timeCommit).toBe('每周10小时')
     expect(savedData.profile.shipPref).toEqual(['fighter'])
@@ -80,9 +79,8 @@ describe('SessionStore', () => {
       profile: { playStyle: [], timeCommit: '', shipPref: [], skillLevel: '' },
       turnCount: 10,
     }))
-    mockRedis.set.mockResolvedValue('OK')
     await store.appendMessage('recruiter:test', { role: 'user', content: 'new' })
-    const savedData = JSON.parse(mockRedis.set.mock.calls[0][1])
+    const savedData = JSON.parse(mockRedis.compareAndSet.mock.calls[0][2])
     expect(savedData.messages).toHaveLength(12)
     expect(savedData.messages[11].content).toBe('new')
     expect(savedData.turnCount).toBe(11)
@@ -100,9 +98,45 @@ describe('SessionStore', () => {
       profile: { playStyle: [], timeCommit: '', shipPref: [], skillLevel: '' },
       turnCount: 5,
     }))
-    mockRedis.set.mockResolvedValue('OK')
     await store.appendMessage('recruiter:test', { role: 'assistant', content: 'response' })
-    const savedData = JSON.parse(mockRedis.set.mock.calls[0][1])
+    const savedData = JSON.parse(mockRedis.compareAndSet.mock.calls[0][2])
     expect(savedData.turnCount).toBe(5)
+  })
+
+  it('独立客户端同时追加均可回读，画像与轮次不会互相覆盖', async () => {
+    const redis = memorySessionRedis()
+    const left = new SessionStore(redis)
+    const right = new SessionStore(redis)
+    const { sessionId } = await left.createSession('欢迎')
+    await Promise.all([
+      left.appendMessage(sessionId, { role: 'user', content: '甲' }),
+      right.appendMessage(sessionId, { role: 'user', content: '乙' }),
+      right.updateProfile(sessionId, { skillLevel: 'beginner' }),
+    ])
+    const data = await left.getSession(sessionId)
+    expect(data?.turnCount).toBe(2)
+    expect(data?.messages.map(m => m.content).sort()).toEqual(['欢迎', '甲', '乙'].sort())
+    expect(data?.profile.skillLevel).toBe('beginner')
+  })
+
+  it('写入竞争期间过期的会话不得被恢复', async () => {
+    mockRedis.get.mockResolvedValueOnce(JSON.stringify({
+      messages: [], profile: {}, turnCount: 0,
+    })).mockResolvedValue(null)
+    mockRedis.compareAndSet.mockResolvedValue(false)
+    await expect(store.appendMessage('recruiter:expired', { role: 'user', content: '甲' }))
+      .rejects.toThrow(/Session not found/)
+    expect(mockRedis.compareAndSet).toHaveBeenCalledTimes(1)
+    expect(mockRedis.compareAndSet.mock.calls[0][3]).toBe(86400)
+    expect(mockRedis.set).not.toHaveBeenCalled()
+  })
+
+  it('提交期间取消则停止冲突重试，不再尝试保存', async () => {
+    const ctrl = new AbortController()
+    mockRedis.get.mockResolvedValue(JSON.stringify({ messages: [], profile: {}, turnCount: 0 }))
+    mockRedis.compareAndSet.mockImplementation(async () => { ctrl.abort(); return false })
+    await expect(store.appendTurn('recruiter:abort', '甲', '回答', p => p, ctrl.signal))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(mockRedis.compareAndSet).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,14 +1,13 @@
 /**
  * @file 申请视图测试（M4-II 补测重写）
  * @description 覆盖招募申请核心转化流：表单校验（姓名/邮箱/Discord 格式）、成功面板与
- *              表单重置、失败消息与埋点、AI 画像预填（query.ai_profile）、成功态字段样式。
+ *              表单重置、失败消息与埋点、AI 画像预填（一次性内存）、成功态字段样式。
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
 
-const pushMock = vi.fn()
 const testRouter = createRouter({
   history: createWebHistory(),
   routes: [
@@ -17,15 +16,8 @@ const testRouter = createRouter({
   ]
 })
 
-// 可编程 route.query（AI 画像预填用）
-const routeQuery = { query: {} }
-vi.mock('vue-router', async (importOriginal) => {
-  const actual = await importOriginal()
-  return {
-    ...actual,
-    useRoute: () => ({ ...testRouter.currentRoute.value, query: routeQuery.query })
-  }
-})
+import { prepareJoinProfile, consumeJoinProfile } from '@/services/joinProfile'
+const confirmed = { success: true, data: { id: 'f661c393-1f44-44ee-9321-d74a820580b0', status: 'pending', receipt: 'a'.repeat(64) } }
 
 vi.mock('@/services/dataService', () => ({
   dataService: { submitApplication: vi.fn() }
@@ -63,7 +55,7 @@ async function fillValidForm(wrapper, overrides = {}) {
 describe('Join 视图', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    routeQuery.query = {}
+    consumeJoinProfile()
   })
 
   it('渲染申请表单、加入要求与流程步骤', async () => {
@@ -74,11 +66,11 @@ describe('Join 视图', () => {
   })
 
   describe('表单校验', () => {
-    it('空姓名提交显示"请输入姓名"', async () => {
+    it('空姓名提交显示"请输入游戏名"', async () => {
       const wrapper = await mountJoin()
       await wrapper.find('#join-email').setValue('a@b.c')
       await wrapper.find('form').trigger('submit.prevent')
-      expect(wrapper.find('#join-name-error').text()).toBe('请输入姓名')
+      expect(wrapper.find('#join-name-error').text()).toBe('请输入游戏名')
       expect(dataService.submitApplication).not.toHaveBeenCalled()
     })
 
@@ -102,7 +94,7 @@ describe('Join 视图', () => {
 
     it('合法 Discord 格式（用户名#1234）通过校验', async () => {
       const wrapper = await fillValidForm(await mountJoin(), { discord: 'Nimi#1234' })
-      dataService.submitApplication.mockResolvedValueOnce({ success: true })
+      dataService.submitApplication.mockResolvedValueOnce(confirmed)
       await wrapper.find('form').trigger('submit.prevent')
       await wrapper.vm.$nextTick()
       await wrapper.vm.$nextTick()
@@ -121,7 +113,7 @@ describe('Join 视图', () => {
   describe('提交流程', () => {
     it('提交成功显示成功面板、埋点并清空表单', async () => {
       const wrapper = await fillValidForm(await mountJoin())
-      dataService.submitApplication.mockResolvedValueOnce({ success: true })
+      dataService.submitApplication.mockResolvedValueOnce(confirmed)
 
       await wrapper.find('form').trigger('submit.prevent')
       await wrapper.vm.$nextTick()
@@ -129,7 +121,11 @@ describe('Join 视图', () => {
 
       expect(wrapper.find('.success-panel').exists()).toBe(true)
       expect(wrapper.find('.success-panel__title').text()).toBe('申请已提交')
-      expect(trackEvent).toHaveBeenCalledWith('application_submit_success', expect.anything())
+      expect(wrapper.get('.receipt-code').text()).toBe(confirmed.data.receipt)
+      expect(JSON.stringify(trackEvent.mock.calls)).not.toContain(confirmed.data.receipt)
+      expect(trackEvent).toHaveBeenCalledWith('application_submit_success', { aiPrefilled: false })
+      expect(wrapper.find('.success-panel a').attributes('href')).not.toBe('#')
+      expect(wrapper.find('.success-panel__btn-secondary').attributes('type')).toBe('button')
       // 表单已清空
       expect(wrapper.find('#join-name').element.value).toBe('')
     })
@@ -143,13 +139,13 @@ describe('Join 视图', () => {
       await wrapper.vm.$nextTick()
 
       expect(wrapper.find('.form-message--error').text()).toBe('邮箱已被申请')
-      expect(trackEvent).toHaveBeenCalledWith('application_submit_fail', { reason: '邮箱已被申请' })
+      expect(trackEvent).toHaveBeenCalledWith('application_submit_fail', { category: 'submission_error' })
       expect(wrapper.find('.success-panel').exists()).toBe(false)
     })
 
     it('成功面板"重新填写"按钮重置表单与状态', async () => {
       const wrapper = await fillValidForm(await mountJoin())
-      dataService.submitApplication.mockResolvedValueOnce({ success: true })
+      dataService.submitApplication.mockResolvedValueOnce(confirmed)
       await wrapper.find('form').trigger('submit.prevent')
       await wrapper.vm.$nextTick()
       await wrapper.vm.$nextTick()
@@ -171,16 +167,53 @@ describe('Join 视图', () => {
       expect(btn.attributes('disabled')).toBeDefined()
       expect(btn.text()).toBe('提交中...')
 
-      resolveSubmit({ success: true })
+      resolveSubmit(confirmed)
       await wrapper.vm.$nextTick()
       await wrapper.vm.$nextTick()
     })
   })
 
-  describe('AI 画像预填（query.ai_profile）', () => {
+  it('提交中和已确认成功后，额外的提交事件都不再发送', async () => {
+    const wrapper = await fillValidForm(await mountJoin())
+    let finish
+    dataService.submitApplication.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const form = wrapper.get('.join-form')
+    await form.trigger('submit')
+    await form.trigger('submit')
+    expect(dataService.submitApplication).toHaveBeenCalledTimes(1)
+    finish(confirmed)
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    await form.trigger('submit')
+    expect(dataService.submitApplication).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('.success-panel').isVisible()).toBe(true)
+  })
+
+  it.each([null, { ...confirmed.data, id: 'mock-id' }, { ...confirmed.data, status: 'rejected' }, { id: 'id' }, { ...confirmed.data, receipt: 'bad' }])('无有效回执保留内容，不能误报成功：%j', async data => {
+    const wrapper = await fillValidForm(await mountJoin(), { reason: '一起跑商' })
+    dataService.submitApplication.mockResolvedValueOnce({ success: true, data })
+    await wrapper.get('form').trigger('submit')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.success-panel').exists()).toBe(false)
+    expect(wrapper.get('.form-message--error').text()).toContain('确认')
+    expect(wrapper.get('#join-reason').element.value).toBe('一起跑商')
+    expect(trackEvent).not.toHaveBeenCalledWith('application_submit_success', expect.anything())
+  })
+
+  it('画像只消费一次，保留百分号，超长时展开并阻止提交', async () => {
+    prepareJoinProfile({ timeCommit: '50% 周末' + 'x'.repeat(500) })
+    const wrapper = await fillValidForm(await mountJoin())
+    expect(wrapper.get('#join-experience').element.value).toContain('50% 周末')
+    expect(wrapper.get('#join-experience-error').text()).toContain('500')
+    await wrapper.get('form').trigger('submit')
+    expect(dataService.submitApplication).not.toHaveBeenCalled()
+    expect((await mountJoin()).get('#join-experience').element.value).toBe('')
+  })
+
+  describe('AI 画像预填（一次性内存）', () => {
     it('合法画像 JSON 预填 experience 并触发埋点', async () => {
       const profile = { skillLevel: 'beginner', playStyle: ['pvp', 'exploration'], timeCommit: '8h/week', shipPref: ['Gladius'] }
-      routeQuery.query = { ai_profile: encodeURIComponent(JSON.stringify(profile)) }
+      prepareJoinProfile(profile)
       const wrapper = await mountJoin()
 
       const exp = wrapper.find('#join-experience').element.value
@@ -193,19 +226,19 @@ describe('Join 视图', () => {
     })
 
     it('未知画像值回退为原始值（skillLabels 缺失项）', async () => {
-      routeQuery.query = { ai_profile: encodeURIComponent(JSON.stringify({ skillLevel: 'ace-pilot' })) }
+      prepareJoinProfile({ skillLevel: 'ace-pilot' })
       const wrapper = await mountJoin()
       expect(wrapper.find('#join-experience').element.value).toContain('技能等级:ace-pilot')
     })
 
     it('空画像（无实质字段）不预填不埋点', async () => {
-      routeQuery.query = { ai_profile: encodeURIComponent(JSON.stringify({})) }
+      prepareJoinProfile({})
       await mountJoin()
       expect(trackEvent).not.toHaveBeenCalledWith('recruiter_profile_prefill', expect.anything())
     })
 
-    it('非法 JSON 静默忽略不崩溃', async () => {
-      routeQuery.query = { ai_profile: '%7Bbroken%7D' }
+    it('非字符串画像 静默忽略不崩溃', async () => {
+      prepareJoinProfile({ playStyle: 123, timeCommit: { invalid: true } })
       const wrapper = await mountJoin()
       expect(wrapper.find('#join-experience').element.value).toBe('')
       expect(trackEvent).not.toHaveBeenCalledWith('recruiter_profile_prefill', expect.anything())

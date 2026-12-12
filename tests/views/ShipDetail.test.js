@@ -18,7 +18,7 @@ const gsapMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@/composables/useGSAPReveal', () => ({
-  useGSAPReveal: (setupFn) => {
+  useGSAPReveal: setupFn => {
     gsapMock.setupFns.push(setupFn)
     return { refresh: vi.fn(), kill: vi.fn() }
   },
@@ -32,7 +32,7 @@ const createTestRouter = () =>
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'Home', component: Blank },
-      { path: '/fleet', name: 'Fleet', component: Blank },
+      { path: '/fleet', name: '舰队展示', component: Blank },
       { path: '/fleet/:slug', name: 'ShipDetail', component: Blank }
     ]
   })
@@ -102,8 +102,8 @@ describe('ShipDetail 视图', () => {
     const { wrapper } = await mountShip('400i')
     const ship = shipDatabase['400i']
 
-    const stripValues = wrapper.findAll('.data-strip__value').map((n) => n.text())
-    const find = (key) => ship.details.find((d) => d.label.includes(key))?.value || '--'
+    const stripValues = wrapper.findAll('.data-strip__value').map(n => n.text())
+    const find = key => ship.details.find(d => d.label.includes(key))?.value || '--'
     expect(stripValues).toEqual([find('船员'), find('长度'), find('战斗评级')])
   })
 
@@ -130,9 +130,9 @@ describe('ShipDetail 视图', () => {
     const cards = wrapper.findAll('.related-card')
     expect(cards.length).toBeGreaterThan(0)
     expect(cards.length).toBeLessThanOrEqual(3)
-    const texts = cards.map((c) => c.text())
+    const texts = cards.map(c => c.text())
     expect(texts).not.toContain(shipDatabase.arrow.name)
-    expect(texts.some((t) => t.includes(shipDatabase.arrow.name))).toBe(false)
+    expect(texts.some(t => t.includes(shipDatabase.arrow.name))).toBe(false)
   })
 
   it('relatedShips 应优先同类型，不足时用其他类型补齐', async () => {
@@ -140,14 +140,14 @@ describe('ShipDetail 视图', () => {
     const current = shipDatabase.arrow
 
     const sameCategory = shipList.filter(
-      (slug) => slug !== 'arrow' && shipDatabase[slug].category === current.category
+      slug => slug !== 'arrow' && shipDatabase[slug].category === current.category
     )
-    const rendered = wrapper.findAll('.related-card__category').map((n) => n.text())
+    const rendered = wrapper.findAll('.related-card__category').map(n => n.text())
 
     // 同类型已满 3 条时全部为同类型；否则应有其他类型补齐
     if (sameCategory.length >= 3) {
       expect(rendered).toHaveLength(3)
-      rendered.forEach((t) => expect(current.categoryEn).toContain(t.slice(0, 3)))
+      rendered.forEach(t => expect(current.categoryEn).toContain(t.slice(0, 3)))
     } else {
       expect(rendered.length).toBe(3)
     }
@@ -161,7 +161,7 @@ describe('ShipDetail 视图', () => {
     expect(wrapper.find('.ship-hero__name').exists()).toBe(false)
 
     await wrapper.find('.btn-back').trigger('click')
-    expect(pushSpy).toHaveBeenCalledWith({ name: 'Fleet' })
+    expect(pushSpy).toHaveBeenCalledWith({ name: '舰队展示' })
     pushSpy.mockRestore()
   })
 
@@ -170,7 +170,7 @@ describe('ShipDetail 视图', () => {
     const pushSpy = vi.spyOn(router, 'push')
 
     await wrapper.find('.nav-back').trigger('click')
-    expect(pushSpy).toHaveBeenCalledWith({ name: 'Fleet' })
+    expect(pushSpy).toHaveBeenCalledWith({ name: '舰队展示' })
     pushSpy.mockRestore()
   })
 

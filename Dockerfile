@@ -19,7 +19,10 @@ COPY package*.json ./
 RUN npm ci --ignore-scripts
 
 # 复制源代码并构建
-COPY . .
+COPY index.html vite.config.js ./
+COPY src/ ./src/
+COPY server/src/shared/chatAnalytics.js ./server/src/shared/chatAnalytics.js
+COPY public/ ./public/
 RUN npm run build
 
 # --------------------------------------------
@@ -35,7 +38,9 @@ COPY server/package*.json ./
 RUN npm ci --ignore-scripts
 
 # 复制后端源码并编译
-COPY server/ ./
+COPY server/tsconfig.json server/knexfile.js ./
+COPY server/src/ ./src/
+COPY server/migrations/ ./migrations/
 RUN npm run build
 
 # --------------------------------------------
@@ -87,5 +92,5 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget -q -O /dev/null http://localhost:3001/health/live || exit 1
 
-# 启动命令：直接运行编译后的 JS
+# 启动只验证数据库版本；必须先用 backend-builder 执行 npm run db:migrate，不会隐式写入示例数据。
 CMD ["node", "server/dist/index.js"]

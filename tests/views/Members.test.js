@@ -8,6 +8,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
 vi.mock('vue-router', () => ({
+  useRoute: () => ({ path: '/', query: {}, hash: '' }),
+  useRouter: () => ({ replace: vi.fn() }),
   RouterLink: {
     name: 'RouterLink',
     template: '<a class="mock-router-link"><slot /></a>',
@@ -58,6 +60,34 @@ describe('Members.vue', () => {
       // 等待 onMounted 中的 dataService.getMembers() 解析并更新 members ref
       await flushPromises()
       expect(wrapper.find('.members-grid').exists()).toBe(true)
+    })
+
+    it('只展示活跃档案，不新增公开简介，角色筛选来自已读取的名册', async () => {
+      mockGetMembers.mockResolvedValueOnce({
+        data: [
+          { id: 'm1', name: '一号', role: '技术官', intro: '维护船坞', status: 'active' },
+          { id: 'm2', name: '二号', role: '后勤', status: 'inactive' },
+          { id: 'm3', name: '三号', role: '后勤', status: 'retired' }
+        ]
+      })
+      const wrapper = mount(Members)
+      await flushPromises()
+      expect(mockGetMembers).toHaveBeenCalledWith(expect.objectContaining({ status: 'active' }))
+      expect(wrapper.findAll('.member-card')).toHaveLength(1)
+      expect(wrapper.get('.member-card').text()).toContain('一号')
+      expect(wrapper.text()).not.toContain('维护船坞')
+      expect(wrapper.get('.filter-bar').text()).toContain('技术官')
+      expect(wrapper.get('.stats-bar__value').text()).toBe('1')
+      wrapper.unmount()
+    })
+
+    it('成功读取空名册与服务离线分开显示', async () => {
+      mockGetMembers.mockResolvedValueOnce({ success: true, data: [] })
+      const wrapper = mount(Members)
+      await flushPromises()
+      expect(wrapper.text()).toContain('暂无活跃成员')
+      expect(wrapper.text()).not.toContain('连接中断')
+      wrapper.unmount()
     })
 
     it('应该渲染页面标题', () => {

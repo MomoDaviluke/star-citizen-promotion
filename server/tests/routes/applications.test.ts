@@ -9,7 +9,7 @@ import express from 'express'
 
 const mockGetApplications = jest.fn()
 const mockGetApplicationById = jest.fn()
-const mockGetApplicationByEmail = jest.fn()
+const mockGetApplicationByReceipt = jest.fn()
 const mockSubmitApplication = jest.fn()
 const mockUpdateApplicationStatus = jest.fn()
 const mockDeleteApplication = jest.fn()
@@ -17,7 +17,7 @@ const mockDeleteApplication = jest.fn()
 jest.unstable_mockModule('../../src/services/applicationService.js', () => ({
   getApplications: mockGetApplications,
   getApplicationById: mockGetApplicationById,
-  getApplicationByEmail: mockGetApplicationByEmail,
+  getApplicationByReceipt: mockGetApplicationByReceipt,
   submitApplication: mockSubmitApplication,
   updateApplicationStatus: mockUpdateApplicationStatus,
   deleteApplication: mockDeleteApplication
@@ -36,6 +36,7 @@ jest.unstable_mockModule('../../src/middleware/auth.js', () => ({
     if (token) {
       req.user = { id: 'user-1', role: 'member', email: 'member@test.com' }
     }
+    if (token === 'admin-token') req.user.role = 'admin'
     next()
   },
   AuthenticatedRequest: {} as any
@@ -105,12 +106,13 @@ describe('GET /api/applications', () => {
     })
 
     const res = await request(app)
-      .get('/api/applications?status=approved')
+      .post('/api/applications/search')
+      .send({ status: 'approved', page: 2, limit: 20, search: 'Alice' })
       .set('Authorization', 'Bearer valid-token')
 
     expect(res.status).toBe(200)
     expect(mockGetApplications).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'approved' })
+      expect.objectContaining({ status: 'approved', search: 'Alice', limit: 20, offset: 20 })
     )
   })
 })
@@ -123,31 +125,44 @@ describe('GET /api/applications/:id', () => {
     app = createApp()
   })
 
-  it('有效 ID 应返回申请详情', async () => {
-    mockGetApplicationById.mockResolvedValueOnce({
-      id: 'a1', name: 'Test', email: 'member@test.com', status: 'pending'
-    })
+  it('普通账号即使邮箱匹配也不按 ID 提供状态，要求持有回执', async () => {
+    const res = await request(app).get('/api/applications/a1').set('Authorization', 'Bearer valid-token')
+    expect(res.status).toBe(403)
+    expect(res.headers['cache-control']).toMatch(/no-store/)
+    expect(mockGetApplicationById).not.toHaveBeenCalled()
+  })
 
-    const res = await request(app)
-      .get('/api/applications/a1')
-      .set('Authorization', 'Bearer valid-token')
+  it('管理员仍可查看完整审核信息', async () => {
+    const record = { id: 'a1', status: 'pending', note: 'internal', reviewer_name: 'admin' }
+    mockGetApplicationById.mockResolvedValueOnce(record)
+    const res = await request(app).get('/api/applications/a1').set('Authorization', 'Bearer admin-token')
+    expect(res.body.data).toEqual(record)
+    expect(res.headers['cache-control']).toMatch(/no-store/)
+  })
 
-    expect(res.status).toBe(200)
-    expect(res.body.success).toBe(true)
-    expect(res.body.data.id).toBe('a1')
+  it('未登录时不按 ID 查询申请', async () => {
+    const res = await request(app).get('/api/applications/a1')
+    expect(res.status).toBe(401)
+    expect(mockGetApplicationById).not.toHaveBeenCalled()
+  })
+
+  it('其他账号无法读取申请', async () => {
+    const res = await request(app).get('/api/applications/a1').set('Authorization', 'Bearer valid-token')
+    expect(res.status).toBe(403)
   })
 
   it('不存在的 ID 应返回 404', async () => {
     mockGetApplicationById.mockResolvedValueOnce(null)
 
-    const res = await request(app).get('/api/applications/nonexistent')
+    const res = await request(app).get('/api/applications/nonexistent').set('Authorization', 'Bearer admin-token')
 
     expect(res.status).toBe(404)
     expect(res.body.success).toBe(false)
   })
 })
 
-describe('GET /api/applications/by-email/:email', () => {
+describe('POST /api/applications/status', () => {
+  const receipt = 'a'.repeat(64)
   let app: express.Express
 
   beforeEach(() => {
@@ -155,31 +170,44 @@ describe('GET /api/applications/by-email/:email', () => {
     app = createApp()
   })
 
-  it('有效邮箱应返回申请记录', async () => {
-    mockGetApplicationByEmail.mockResolvedValueOnce({
-      id: 'a1', name: 'Test', email: 'test@test.com', status: 'pending'
+  it('公开查询仅返回状态和提交时间', async () => {
+    mockGetApplicationByReceipt.mockResolvedValueOnce({
+      id: 'a1', name: 'Test', email: 'test@test.com', status: 'pending',
+      created_at: '2026-08-24T00:00:00Z', note: 'internal', discord: 'private'
     })
 
-    const res = await request(app).get('/api/applications/by-email/test@test.com')
+    const res = await request(app).post('/api/applications/status').send({ receipt })
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
-    expect(res.body.data.id).toBe('a1')
-    expect(mockGetApplicationByEmail).toHaveBeenCalledWith('test@test.com')
+    expect(res.body.data).toEqual({ status: 'pending', created_at: '2026-08-24T00:00:00Z' })
+    expect(res.headers['cache-control']).toMatch(/no-store/)
+    expect(mockGetApplicationByReceipt).toHaveBeenCalledWith(receipt)
   })
 
   it('未找到申请应返回 data 为 null', async () => {
-    mockGetApplicationByEmail.mockResolvedValueOnce(null)
+    mockGetApplicationByReceipt.mockResolvedValueOnce(null)
 
-    const res = await request(app).get('/api/applications/by-email/notfound@test.com')
+    const res = await request(app).post('/api/applications/status').send({ receipt })
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
     expect(res.body.data).toBeNull()
   })
 
-  it('无效邮箱格式应返回 400', async () => {
-    const res = await request(app).get('/api/applications/by-email/invalid-email')
+  it('旧版邮箱查询不区分是否存在、统一停止且不访问数据库', async () => {
+    for (const email of ['former@example.invalid', 'not-an-email']) {
+      const res = await request(app).get('/api/applications/by-email/' + email)
+      expect(res.status).toBe(410)
+      expect(res.headers['cache-control']).toMatch(/no-store/)
+      expect(JSON.stringify(res.body)).not.toContain(email)
+    }
+    expect(mockGetApplicationByReceipt).not.toHaveBeenCalled()
+  })
+
+  it.each(['', 'x'.repeat(64), ['a'.repeat(64)], 'a'.repeat(63)])('无效回执拒绝查询 %j', async value => {
+    const res = await request(app).post('/api/applications/status').send({ receipt: value })
+    expect(mockGetApplicationByReceipt).not.toHaveBeenCalled()
 
     expect(res.status).toBe(400)
     expect(res.body.success).toBe(false)
@@ -196,7 +224,7 @@ describe('POST /api/applications', () => {
 
   it('有效数据应提交成功并返回 201', async () => {
     mockSubmitApplication.mockResolvedValueOnce({
-      id: 'a-new', status: 'pending', createdAt: '2025-01-01T00:00:00Z'
+      id: 'a-new', status: 'pending', receipt: 'd'.repeat(64), created_at: '2025-01-01T00:00:00Z'
     })
 
     const res = await request(app)
@@ -207,6 +235,15 @@ describe('POST /api/applications', () => {
     expect(res.body.success).toBe(true)
     expect(res.body.message).toBe('申请提交成功，我们将尽快审核')
     expect(res.body.data.id).toBe('a-new')
+    expect(res.body.data.receipt).toBe('d'.repeat(64))
+    expect(res.headers['cache-control']).toMatch(/no-store/)
+    expect(res.body.data.createdAt).toBe('2025-01-01T00:00:00Z')
+  })
+
+  it.each([{ email: 'e@' + 'a'.repeat(50) + '.' + 'b'.repeat(50) + '.com' }, { availability: 'a'.repeat(51) }])('数据库长度限制应在提交前阻断 %j', async input => {
+    const res = await request(app).post('/api/applications').send({ name: 'QA', email: 'qa@example.invalid', ...input })
+    expect(res.status).toBe(400)
+    expect(mockSubmitApplication).not.toHaveBeenCalled()
   })
 
   it('缺少姓名应返回 400', async () => {

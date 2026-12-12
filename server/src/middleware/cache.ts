@@ -24,30 +24,27 @@ interface CacheEntry {
 
 /** 缓存配置（按路由模式匹配） */
 export interface CacheRule {
-  /** 路径前缀或精确路径 */
+  /** 规范化后精确匹配的路径 */
   path: string
-  /** 缓存 TTL（秒） */
+  /** 进程内缓存 TTL（秒），客户端仍须重新验证 */
   ttl: number
-  /** Cache-Control max-age（秒），默认等于 ttl */
-  maxAge?: number
-  /** 是否为公开缓存（CDN 可缓存），默认 true */
+  /** 仅显式声明为公开的响应可被缓存 */
   public?: boolean
 }
 
 /** 默认缓存规则 */
 const DEFAULT_RULES: CacheRule[] = [
-  { path: '/api/stats', ttl: 60, maxAge: 60, public: true },
-  { path: '/api/fleet', ttl: 30, maxAge: 30, public: true },
-  { path: '/api/members', ttl: 30, maxAge: 30, public: true },
-  { path: '/api/pilots', ttl: 30, maxAge: 30, public: true },
-  { path: '/api/projects', ttl: 30, maxAge: 30, public: true },
-  { path: '/api/events', ttl: 30, maxAge: 30, public: true },
-  { path: '/api/settings', ttl: 60, maxAge: 60, public: true },
+  { path: '/api/stats', ttl: 60, public: true },
+  { path: '/api/fleet', ttl: 30, public: true },
+  { path: '/api/members', ttl: 30, public: true },
+  { path: '/api/pilots', ttl: 30, public: true },
+  { path: '/api/projects', ttl: 30, public: true },
+  { path: '/api/settings', ttl: 60, public: true },
 ]
 
 /**
  * 缓存存储
- * key = `${method}:${path}`（忽略查询参数以保证命中率）
+ * 两套路由按规范化路径和排序后的查询参数共享缓存。
  */
 class MemoryCache {
   private store = new Map<string, CacheEntry>()
@@ -145,6 +142,7 @@ export const memoryCache = new MemoryCache()
 
 /** 缓存规则 */
 let cacheRules: CacheRule[] = [...DEFAULT_RULES]
+let generation = 0
 
 /** 设置缓存规则 */
 export function setCacheRules(rules: CacheRule[]): void {
@@ -155,28 +153,28 @@ export function setCacheRules(rules: CacheRule[]): void {
 function matchRule(method: string, path: string): CacheRule | null {
   if (method !== 'GET') return null
   for (const rule of cacheRules) {
-    if (path.startsWith(rule.path)) {
+    if (path === rule.path && rule.public === true) {
       return rule
     }
   }
   return null
 }
 
+function canonicalPath(req: Request): string {
+  return (req.originalUrl || req.path).split('?')[0].toLowerCase().replace(/^\/api\/v1\//, '/api/').replace(/\/$/, '')
+}
+
 /** 构建缓存键（包含排序后的查询参数，防止分页/筛选数据串台） */
-function buildCacheKey(req: Request): string {
-  const url = req.url || req.path || ''
-  const queryString = url.split('?')[1] || ''
-  if (!queryString) return `GET:${req.path}`
-  const sorted = [...new URLSearchParams(queryString)]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${v}`)
-    .join('&')
-  return `GET:${req.path}?${sorted}`
+function buildCacheKey(req: Request, path: string): string {
+  const url = req.originalUrl || req.url || ''
+  const params = new URLSearchParams(url.includes('?') ? url.slice(url.indexOf('?') + 1) : '')
+  params.sort()
+  return params.size ? `GET:${path}?${params}` : `GET:${path}`
 }
 
 /** 计算 ETag */
 function computeETag(body: string): string {
-  return createHash('md5').update(body).digest('hex')
+  return '"' + createHash('md5').update(body).digest('hex') + '"'
 }
 
 /**
@@ -197,17 +195,22 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
       return next()
     }
 
-    const rule = matchRule(req.method, req.path)
+    const path = canonicalPath(req)
+    const rule = matchRule(req.method, path)
     if (!rule) {
       return next()
     }
 
-    const cacheKey = buildCacheKey(req)
+    const cacheKey = buildCacheKey(req, path)
+    const readGeneration = generation
     const entry = memoryCache.get(cacheKey)
     const now = Date.now()
 
     // 检查缓存是否有效
     if (entry && (now - entry.timestamp) < rule.ttl * 1000) {
+      res.set('ETag', entry.etag)
+      res.set('Cache-Control', 'public, no-cache')
+      res.set('X-Cache', 'HIT')
       // ETag 条件请求
       const ifNoneMatch = req.headers['if-none-match']
       if (ifNoneMatch === entry.etag) {
@@ -218,27 +221,19 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
       // 命中缓存
       entry.hits++
       res.set('Content-Type', entry.contentType)
-      res.set('ETag', entry.etag)
-      res.set('Cache-Control', `${rule.public !== false ? 'public' : 'private'}, max-age=${rule.maxAge ?? rule.ttl}`)
-      res.set('X-Cache', 'HIT')
       res.send(entry.body)
       return
     }
 
-    // 未命中：拦截 res.json / res.send 以缓存响应
+    // Express 的 json 内部还会调用 send，只拦截一次。
     const originalJson = res.json.bind(res)
-    const originalSend = res.send.bind(res)
 
     res.json = function (body: unknown): Response {
-      cacheResponse(body, 'application/json; charset=utf-8')
-      return originalJson(body)
-    }
-
-    res.send = function (body: unknown): Response {
-      if (typeof body === 'string') {
-        cacheResponse(body, res.get('Content-Type') || 'text/html; charset=utf-8')
+      if (res.statusCode === 200 && (body as { success?: boolean })?.success === true &&
+          readGeneration === generation && !res.get?.('Set-Cookie') && !res.get?.('Cache-Control')) {
+        cacheResponse(body, 'application/json; charset=utf-8')
       }
-      return originalSend(body)
+      return originalJson(body)
     }
 
     function cacheResponse(body: unknown, contentType: string): void {
@@ -254,11 +249,11 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
         }
         memoryCache.set(cacheKey, entry)
         res.set('ETag', etag)
-        res.set('Cache-Control', `${rule!.public !== false ? 'public' : 'private'}, max-age=${rule!.maxAge ?? rule!.ttl}`)
+        res.set('Cache-Control', 'public, no-cache')
         res.set('X-Cache', 'MISS')
       } catch {
         // 缓存写入失败不影响正常响应
-        logger.warn('缓存写入失败', { key: cacheKey })
+        logger.warn('缓存写入失败', { path })
       }
     }
 
@@ -270,43 +265,31 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
  * 缓存失效中间件
  * @description 在 POST/PUT/DELETE 操作后清除相关缓存
  */
-export function cacheInvalidationMiddleware(req: Request, _res: Response, next: NextFunction): void {
+export function cacheInvalidationMiddleware(req: Request, res: Response, next: NextFunction): void {
   // 只对写操作做失效
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     return next()
   }
 
-  // 根据路径前缀匹配要失效的缓存
-  const pathPrefixes = extractCachePrefixes(req.path)
-  let totalCleared = 0
-  for (const prefix of pathPrefixes) {
-    totalCleared += memoryCache.deleteByPrefix(prefix)
+  const resource = canonicalPath(req).split('/').slice(0, 3).join('/')
+  if (matchRule('GET', resource)) {
+    res.once('finish', () => {
+      if (res.statusCode < 200 || res.statusCode >= 300) return
+      generation++
+      memoryCache.deleteByPrefix('GET:' + resource)
+      if (['/api/members', '/api/projects', '/api/pilots'].includes(resource)) {
+        memoryCache.deleteByPrefix('GET:/api/stats')
+      }
+    })
   }
-
-  if (totalCleared > 0) {
-    logger.info('缓存已失效', { method: req.method, path: req.path, cleared: totalCleared })
-  }
-
   next()
-}
-
-/** 从路径提取缓存前缀 */
-function extractCachePrefixes(path: string): string[] {
-  const prefixes: string[] = []
-
-  // 精确匹配：/api/members/123 → 失效 GET:/api/members
-  const match = path.match(/^(\/api\/\w+)/)
-  if (match) {
-    prefixes.push(`GET:${match[1]}`)
-  }
-
-  return prefixes
 }
 
 /**
  * 清空所有缓存（供 admin 端点调用）
  */
 export function clearAllCache(): number {
+  generation++
   return memoryCache.clear()
 }
 

@@ -63,7 +63,8 @@ describe('GET /api/settings', () => {
   it('应返回站点设置（无需认证）', async () => {
     mockGetAllSettings.mockResolvedValueOnce({
       siteName: 'Star Citizen Promotion',
-      description: 'Test description'
+      siteDescription: 'Test description',
+      internalOnly: 'private'
     })
 
     const res = await request(app).get('/api/settings')
@@ -71,6 +72,7 @@ describe('GET /api/settings', () => {
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
     expect(res.body.data.siteName).toBe('Star Citizen Promotion')
+    expect(res.body.data).not.toHaveProperty('internalOnly')
   })
 
   it('服务层异常应返回 500', async () => {
@@ -106,6 +108,12 @@ describe('PUT /api/settings', () => {
     expect(res.body.success).toBe(true)
     expect(res.body.message).toBe('站点设置更新成功')
     expect(res.body.data.siteName).toBe('Updated Name')
+  })
+
+  it('不允许通过站点信息接口更新内部配置', async () => {
+    await request(app).put('/api/settings').set('Authorization', 'Bearer valid-token')
+      .send({ internalOnly: 'unexpected' }).expect(400)
+    expect(mockUpdateSettings).not.toHaveBeenCalled()
   })
 
   it('无令牌应返回 401', async () => {

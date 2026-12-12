@@ -10,12 +10,13 @@ jest.unstable_mockModule('ioredis', () => {
     on = jest.fn()
     set = jest.fn(async () => 'OK')
     get = jest.fn(async () => null)
+    eval = jest.fn(async () => 1)
     quit = jest.fn(async () => 'OK')
   }
   return { Redis: MockRedis }
 })
 
-const { getRedis, cacheSet, cacheGet, closeRedis } = await import('../../../src/services/ai/redisClient.ts')
+const { getRedis, getRedisClient, cacheSet, cacheGet, closeRedis } = await import('../../../src/services/ai/redisClient.ts')
 
 describe('redisClient', () => {
   // 模块级 _client 单例跨用例共享，每个用例前重置连接
@@ -74,6 +75,18 @@ describe('redisClient', () => {
 
       expect(result).toBeNull()
     })
+  })
+
+  it('会话存储通过单键原子比较提交，冲突返回 false 而不是覆盖', async () => {
+    const client = getRedis()
+    const sessions = getRedisClient()
+    expect(await sessions.compareAndSet('recruiter:test', 'before', 'after', 86400)).toBe(true)
+    expect(client.eval).toHaveBeenCalledWith(
+      expect.any(String), 1, 'recruiter:test', 'before', 'after', 86400
+    )
+    client.eval.mockResolvedValueOnce(0)
+    expect(await sessions.compareAndSet('recruiter:test', 'stale', 'ignored', 86400)).toBe(false)
+    expect(client.set).not.toHaveBeenCalled()
   })
 
   describe('closeRedis', () => {

@@ -749,6 +749,14 @@ Authorization: Bearer <token>
 
 ## 申请接口
 
+### 查询公开申请进度
+
+`GET /api/v1/applications/by-email/:email`，也支持兼容基路径 `/api`。调用方应对邮箱做 URL 编码。
+
+此接口无需登录。找到记录时，`data` 仅包含最新申请的 `status`（状态）和 `created_at`（提交时间）；未找到时，`success` 仍为 `true`，`data` 为 `null`。请求失败不等于没有申请，客户端应保留输入并允许重试。
+
+响应使用 `Cache-Control: no-store`。姓名、联系方式、申请正文和审核详情不属于公开契约；管理员接口不受此项调整影响。查询结果并不证明使用者拥有所查询的邮箱。
+
 ### 获取申请列表
 
 获取入队申请列表（需要管理员权限）。
@@ -765,33 +773,30 @@ Authorization: Bearer <token>
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | page | number | 1 | 页码 |
-| limit | number | 20 | 每页数量 |
+| limit | number | 50 | 每页数量，最多 200 |
 | status | string | - | 按状态筛选（pending/approved/rejected） |
 
-**成功响应：**
+按姓名或邮箱搜索使用管理员接口 `POST /api/v1/applications/search`，在 JSON 请求体中传入 `search`（最多 100 个字符）和可选的 `page`、`limit`、`status`。搜索词不进入 URL。两种请求均返回筛选后的总数。
+
+**成功响应示例（部分字段）**
 
 ```json
 {
   "success": true,
-  "data": {
-    "applications": [
-      {
-        "id": "uuid-string",
-        "name": "申请人",
-        "email": "applicant@example.com",
-        "game_id": "游戏ID",
-        "experience": "游戏经验",
-        "motivation": "申请动机",
-        "status": "pending",
-        "created_at": "2024-01-01T00:00:00.000Z"
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 30,
-      "totalPages": 2
+  "data": [
+    {
+      "id": "uuid-string",
+      "name": "申请人",
+      "email": "applicant@example.com",
+      "status": "pending",
+      "created_at": "2024-01-01T00:00:00.000Z"
     }
+  ],
+  "pagination": {
+    "limit": 50,
+    "offset": 0,
+    "total": 1,
+    "hasMore": false
   }
 }
 ```
@@ -800,7 +805,7 @@ Authorization: Bearer <token>
 
 ### 获取申请详情
 
-获取指定申请的详细信息。
+需要登录。管理员可以查看完整申请和审核备注。账号邮箱与申请邮箱一致的普通用户只能查看 `id`、`status` 和 `created_at`。其他账号收到 403，未登录时返回 401。响应禁止缓存。
 
 **请求：**
 
@@ -812,7 +817,7 @@ GET /api/applications/:id
 
 ### 提交申请
 
-提交入队申请。
+同一邮箱在滚动 24 小时内只能成功提交一次。重复申请返回 409。
 
 **请求：**
 
@@ -823,9 +828,8 @@ Content-Type: application/json
 {
   "name": "申请人",
   "email": "applicant@example.com",
-  "game_id": "游戏ID",
   "experience": "3年游戏经验",
-  "motivation": "希望加入团队"
+  "reason": "希望加入团队"
 }
 ```
 
@@ -835,19 +839,21 @@ Content-Type: application/json
 |------|------|------|------|
 | name | string | 是 | 申请人姓名 |
 | email | string | 是 | 邮箱地址 |
-| game_id | string | 是 | 游戏内ID |
-| experience | string | 是 | 游戏经验 |
-| motivation | string | 是 | 申请动机 |
+| discord | string | 否 | Discord 账号 |
+| experience | string | 否 | 游戏经验 |
+| availability | string | 否 | 可参与时间 |
+| reason | string | 否 | 申请动机 |
 
 **成功响应：**
 
 ```json
 {
   "success": true,
-  "message": "申请提交成功",
+  "message": "申请提交成功，我们将尽快审核",
   "data": {
     "id": "uuid-string",
-    "status": "pending"
+    "status": "pending",
+    "createdAt": "2026-12-12T00:00:00.000Z"
   }
 }
 ```
@@ -1239,9 +1245,11 @@ API实施速率限制：
 | id | string | 申请唯一标识 |
 | name | string | 申请人姓名 |
 | email | string | 邮箱地址 |
-| game_id | string | 游戏ID |
+| discord | string | Discord 账号 |
 | experience | string | 游戏经验 |
-| motivation | string | 申请动机 |
+| availability | string | 可参与时间 |
+| reason | string | 申请动机 |
+| note | string | 仅管理员可见的审核备注 |
 | status | string | 状态（pending/approved/rejected） |
 | created_at | string | 创建时间 |
 

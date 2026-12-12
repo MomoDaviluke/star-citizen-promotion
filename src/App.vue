@@ -6,18 +6,18 @@
 
 <template>
   <div class="app-shell">
-    <!-- 站点头部导航 -->
-    <SiteHeader />
-
     <!-- 跳转至主内容链接（屏幕阅读器与键盘用户） -->
     <a href="#main-content" class="skip-link">跳转至主内容</a>
+
+    <!-- 站点头部导航 -->
+    <SiteHeader />
 
     <!-- 主内容区域 -->
     <main id="main-content" class="page-main" tabindex="-1">
       <ErrorBoundary @error="handleGlobalError">
         <router-view v-slot="{ Component, route }">
-          <PageTransition :key="route.path">
-            <component :is="Component" :key="route.path" />
+          <PageTransition :path="route.path">
+            <component :is="Component" :key="route.matched[0]?.path === '/admin' ? '/admin' : route.path" />
           </PageTransition>
         </router-view>
       </ErrorBoundary>
@@ -183,7 +183,7 @@ provide('notification', { showNotification, removeNotification })
  * 监听路由加载状态变化 — 使用顶部进度条替代全屏遮罩
  * 注意：不调用 next()，仅设置进度条状态，路由守卫逻辑由 router/index.js 处理
  */
-router.beforeEach((to) => {
+router.beforeEach(() => {
   isPageLoading.value = true
   if (routeProgress.value) {
     routeProgress.value.start()

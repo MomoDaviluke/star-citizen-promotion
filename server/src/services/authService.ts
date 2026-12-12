@@ -119,7 +119,7 @@ export async function getUserById(userId: string): Promise<User | null> {
  */
 export async function updateUserProfile(userId: string, { username, avatar }: {
   username?: string
-  avatar?: string
+  avatar?: string | null
 }): Promise<User> {
   return transaction<User>(async (conn: PoolConnection) => {
     const updates: string[] = []

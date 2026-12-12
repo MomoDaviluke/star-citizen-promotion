@@ -67,7 +67,7 @@ export async function getEvents({ startDate, endDate, status, creatorId, limit, 
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-  const sql = `SELECT * FROM events ${whereClause} ORDER BY start_time ASC LIMIT ? OFFSET ?`
+  const sql = `SELECT * FROM events ${whereClause} ORDER BY start_time ASC, id ASC LIMIT ? OFFSET ?`
   params.push(limit, offset)
 
   const events = await query<CalendarEvent[]>(sql, params)
@@ -123,14 +123,32 @@ export async function getEventById(id: string): Promise<CalendarEvent | null> {
   return event
 }
 
+function eventTimes(start: unknown, end: unknown) {
+  function parse(value: unknown) {
+    if (value instanceof Date) return value
+    if (typeof value !== 'string' || !/(Z|[+-]\d\d:\d\d)$/.test(value) || !Number.isFinite(Date.parse(value))) {
+      throw ApiError.badRequest('活动时间必须包含有效日期、时间和时区')
+    }
+    // 对齐 DATETIME 的秒精度，避免两种写入路径出现不同的毫秒舍入结果。
+    return new Date(Math.floor(Date.parse(value) / 1000) * 1000)
+  }
+  const startTime = parse(start)
+  const endTime = end == null ? null : parse(end)
+  if (endTime && endTime <= startTime) {
+    throw ApiError.badRequest('结束时间必须晚于开始时间')
+  }
+  return { startTime, endTime }
+}
+
 export async function createEvent(data: Partial<CalendarEvent> & { creatorId?: string }): Promise<CalendarEvent | null> {
   const { title, description, start_time, end_time, location, creatorId } = data
+  const { startTime, endTime } = eventTimes(start_time, end_time)
   const id = uuidv4()
 
   await query(
     `INSERT INTO events (id, title, description, start_time, end_time, location, status, creator_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, title, description ?? null, start_time, end_time ?? null, location ?? null, 'upcoming', creatorId ?? null]
+    [id, title, description ?? null, startTime, endTime, location ?? null, data.status ?? 'upcoming', creatorId ?? null]
   )
 
   return getEventById(id)
@@ -143,6 +161,14 @@ export async function updateEvent(id: string, data: Partial<CalendarEvent>): Pro
     const values: unknown[] = []
 
     const columnMap: Record<string, unknown> = { title, description, start_time, end_time, location, status }
+    if (start_time !== undefined || end_time !== undefined) {
+      const [current] = await conn.execute<RowDataPacket[]>('SELECT start_time, end_time FROM events WHERE id = ? FOR UPDATE', [id])
+      if (!current[0]) throw ApiError.notFound('活动不存在')
+      const times = eventTimes(start_time === undefined ? current[0].start_time : start_time,
+        end_time === undefined ? current[0].end_time : end_time)
+      if (start_time !== undefined) columnMap.start_time = times.startTime
+      if (end_time !== undefined) columnMap.end_time = times.endTime
+    }
     const allowedColumns = ['title', 'description', 'start_time', 'end_time', 'location', 'status']
 
     for (const col of allowedColumns) {
@@ -188,25 +214,25 @@ export async function deleteEvent(id: string): Promise<void> {
 }
 
 export async function joinEvent(eventId: string, userId: string): Promise<CalendarEvent> {
-  const existingEvent = await queryOne<CalendarEvent>('SELECT * FROM events WHERE id = ?', [eventId])
-
-  if (!existingEvent) {
-    throw ApiError.notFound('活动不存在')
-  }
-
-  const existing = await queryOne<RowDataPacket>(
-    'SELECT * FROM event_participants WHERE event_id = ? AND user_id = ?',
-    [eventId, userId]
-  )
-
-  if (!existing) {
-    await query(
-      'INSERT INTO event_participants (event_id, user_id) VALUES (?, ?)',
+  // Serialize signups with edits/cancellations on the same event. A duplicate
+  // submission is a no-op on the existing composite primary key, not a new RSVP.
+  return transaction<CalendarEvent>(async (conn: PoolConnection) => {
+    const [rows] = await conn.execute<RowDataPacket[]>('SELECT * FROM events WHERE id = ? FOR UPDATE', [eventId])
+    if (!rows.length) throw ApiError.notFound('活动不存在')
+    const event = rows[0] as CalendarEvent
+    if (!['upcoming', 'ongoing'].includes(event.status) ||
+        (event.end_time && new Date(event.end_time).getTime() <= Date.now())) {
+      throw ApiError.conflict('活动已结束或取消，不能再报名')
+    }
+    await conn.execute(
+      'INSERT INTO event_participants (event_id, user_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE user_id = user_id',
       [eventId, userId]
     )
-  }
-
-  return (await getEventById(eventId))!
+    const [participants] = await conn.execute<RowDataPacket[]>(
+      'SELECT user_id FROM event_participants WHERE event_id = ?', [eventId]
+    )
+    return { ...event, participants: participants.map(row => row.user_id) }
+  })
 }
 
 export async function leaveEvent(eventId: string, userId: string): Promise<CalendarEvent> {
@@ -239,21 +265,23 @@ function escapeICS(value: string): string {
     .replace(/\n/g, '\\n')    // 换行 → 字面量 \n
 }
 
-export function generateICS(event: CalendarEvent): string {
+export function generateICS(input: CalendarEvent | CalendarEvent[]): string {
   const formatDate = (d: string) => new Date(d).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
 
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Star Citizen Promotion//Events//CN',
-    'BEGIN:VEVENT',
-    `UID:${event.id}`,
-    `DTSTART:${formatDate(event.start_time)}`,
-    event.end_time ? `DTEND:${formatDate(event.end_time)}` : '',
-    `SUMMARY:${escapeICS(event.title)}`,
-    event.description ? `DESCRIPTION:${escapeICS(event.description)}` : '',
-    event.location ? `LOCATION:${escapeICS(event.location)}` : '',
-    'END:VEVENT',
+    ...(Array.isArray(input) ? input : [input]).flatMap(event => [
+      'BEGIN:VEVENT',
+      `UID:${event.id}`,
+      `DTSTART:${formatDate(event.start_time)}`,
+      event.end_time ? `DTEND:${formatDate(event.end_time)}` : '',
+      `SUMMARY:${escapeICS(event.title)}`,
+      event.description ? `DESCRIPTION:${escapeICS(event.description)}` : '',
+      event.location ? `LOCATION:${escapeICS(event.location)}` : '',
+      'END:VEVENT'
+    ]),
     'END:VCALENDAR'
   ].filter(Boolean)
 

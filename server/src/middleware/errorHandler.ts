@@ -5,6 +5,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express'
+import { routeLabel } from './requestLogger.js'
 import logger from '../utils/logger.js'
 import { config } from '../config/index.js'
 
@@ -51,20 +52,13 @@ export class ApiError extends Error {
  * 全局错误处理中间件
  */
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
-  if (config.nodeEnv !== 'production') {
-    logger.error('请求错误', {
-      message: err.message,
-      stack: err.stack,
-      url: req.url,
-      method: req.method
-    })
-  } else {
-    logger.error('请求错误', {
-      message: err.message,
-      url: req.url,
-      method: req.method
-    })
-  }
+  // Driver errors and stacks can contain submitted values. Correlate by ID instead.
+  logger.error('请求错误', {
+    requestId: (req as Request & { id?: string }).id,
+    route: routeLabel(req),
+    method: req.method,
+    category: err instanceof ApiError ? 'api' : 'unexpected'
+  })
 
   if (err instanceof ApiError) {
     res.status(err.statusCode).json({
@@ -139,7 +133,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
 export function notFoundHandler(req: Request, res: Response): void {
   res.status(404).json({
     success: false,
-    error: `路由 ${req.method} ${req.url} 不存在`,
+    error: `路由 ${req.method} 不存在`,
     timestamp: new Date().toISOString()
   })
 }

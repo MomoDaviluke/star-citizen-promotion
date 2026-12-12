@@ -7,6 +7,8 @@
 
 import { Server as HttpServer, IncomingMessage } from 'node:http'
 import { WebSocketServer, WebSocket } from 'ws'
+import proxyAddr from 'proxy-addr'
+import { trustProxy } from './config/proxy.js'
 import { verifyToken } from './utils/jwt.js'
 import logger from './utils/logger.js'
 
@@ -75,20 +77,6 @@ function cleanupRateLimitRecords(): void {
   }
 }
 
-/**
- * 获取客户端真实 IP 地址
- * @description 优先从代理头获取，支持 X-Forwarded-For 和 X-Real-IP
- * @param req HTTP 请求对象
- * @returns 客户端 IP 地址
- */
-function getClientIp(req: IncomingMessage): string {
-  const forwarded = req.headers['x-forwarded-for']
-  if (typeof forwarded === 'string') {
-    return forwarded.split(',')[0].trim()
-  }
-  return req.headers['x-real-ip'] as string || req.socket.remoteAddress || 'unknown'
-}
-
 export function startWebSocket(server: HttpServer): void {
   wss = new WebSocketServer({
     server,
@@ -100,7 +88,7 @@ export function startWebSocket(server: HttpServer): void {
   const rateLimitCleanup = setInterval(cleanupRateLimitRecords, 5 * 60 * 1000)
 
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
-    const clientIp = getClientIp(req)
+    const clientIp = proxyAddr(req, trustProxy) || 'unknown'
 
     // 连接速率限制检查
     if (!checkRateLimit(clientIp)) {

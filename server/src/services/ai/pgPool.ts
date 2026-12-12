@@ -16,8 +16,8 @@ export const pgPool = new Pool({
   connectionTimeoutMillis: 5000,
 })
 
-pgPool.on('error', (err) => {
-  console.error('[pgPool] Unexpected error on idle client', err)
+pgPool.on('error', () => {
+  console.error('[pgPool] Unexpected error on idle client')
 })
 
 /**

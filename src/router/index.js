@@ -9,6 +9,7 @@
 
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
+import { applyRouteMetadata } from '../config/routeMetadata.js'
 import { trackEvent } from '../services/analyticsService.js'
 
 /**
@@ -183,14 +184,39 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
+    const isDirectory = ['/projects', '/members'].includes(to.path)
+    // Let history restore the reader's place, including a manual scroll after opening a record.
     if (savedPosition) {
-      return savedPosition
+      if (!isDirectory) return savedPosition
+      // Restore focus only when the linked record is still in the restored viewport.
+      const linked = to.hash && document.getElementById(to.hash.slice(1))
+      if (linked && linked.hasAttribute('tabindex')) {
+        const y = linked.getBoundingClientRect().top + window.scrollY - savedPosition.top
+        if (y >= 0 && y < window.innerHeight) linked.focus({ preventScroll: true })
+      }
+      return { ...savedPosition, behavior: 'instant' }
     }
-    if (to.hash) {
-      return { el: to.hash, behavior: 'smooth' }
+
+    // Selecting another filter or clearing a stale fragment shouldn't move a focused control.
+    if (to.path === from.path && ['/projects', '/members'].includes(to.path) &&
+      (!to.hash || to.hash === from.hash) && to.fullPath !== from.fullPath) {
+      return false
     }
-    return { top: 0, behavior: 'smooth' }
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.body?.classList.contains('reduce-motion')
+      ? 'instant'
+      : 'smooth'
+    if (!to.hash) return { top: 0, behavior }
+    if (!isDirectory) return { el: to.hash, behavior }
+
+    // Vue Router calls this after nextTick. Resolve by ID, not a selector built from user input.
+    const target = document.getElementById(to.hash.slice(1)) ??
+      (to.path === '/projects' ? document.getElementById('logs-heading') : null)
+    if (!target) return { top: 0, behavior }
+    if (target.hasAttribute('tabindex')) target.focus({ preventScroll: true })
+    const header = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0
+    // Do not fly across the whole list on a deep link. The whole record is the destination.
+    return { el: target, top: header + 16, behavior: 'instant' }
   }
 })
 
@@ -200,17 +226,15 @@ const router = createRouter({
  *              认证状态通过 Pinia auth store 获取，Token 由 httpOnly cookie 管理。
  */
 router.beforeEach(async (to) => {
-  const title = /** @type {string|undefined} */ (to.meta.title)
-  if (title) {
-    document.title = title
-  }
+  applyRouteMetadata(to.path || to.fullPath)
 
   const authStore = useAuthStore()
 
   // 等待登录态恢复完成再判定权限：main.js 启动时调用的 initializeAuth 是异步的，
   // 若守卫不等待，用户刷新页面或直接访问 /admin/* 时 user 仍为 null，
   // 会被误判为未登录而踢到登录页（TD-25）。initializeAuth 内部有 initialized 幂等保护。
-  if (!authStore.initialized) {
+  const needsIdentity = to.meta.requiresAuth || to.meta.requiresAdmin || to.meta.guestOnly
+  if (needsIdentity && !authStore.initialized) {
     await authStore.initializeAuth()
   }
 
@@ -236,7 +260,7 @@ router.beforeEach(async (to) => {
  */
 router.afterEach((to) => {
   trackEvent('page_view', {
-    path: to.fullPath,
+    path: to.matched?.at(-1)?.path || to.path,
     name: to.name || undefined,
   })
 })

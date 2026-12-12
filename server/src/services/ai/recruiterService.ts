@@ -37,75 +37,45 @@ export class RecruiterService {
     return { sessionId, welcome: WELCOME_MESSAGE }
   }
 
-  async chat(sessionId: string, userMessage: string): Promise<ChatResult> {
+  private async prepareQuery(sessionId: string, question: string, signal?: AbortSignal) {
+    signal?.throwIfAborted()
     const session = await this.sessionStore.getSession(sessionId)
+    signal?.throwIfAborted()
     if (!session) throw new Error(`Session not found: ${sessionId}`)
 
-    // 追加用户消息
-    const updatedSession = await this.sessionStore.appendMessage(sessionId, {
-      role: 'user',
-      content: userMessage,
-    })
-
-    // 提取画像
-    const newProfile = this.profileEngine.extract(session.profile, userMessage)
-    if (JSON.stringify(newProfile) !== JSON.stringify(session.profile)) {
-      await this.sessionStore.updateProfile(sessionId, newProfile)
-    }
-
-    // RAG 检索 + LLM 回答
-    const ragResult = await this.ragService.query({
-      question: userMessage,
-      history: updatedSession.messages.slice(-12),
-      guild: { guildName: process.env.GUILD_NAME || 'Star Citizen 战队' },
-    })
-
-    // 追加 AI 回复
-    await this.sessionStore.appendMessage(sessionId, {
-      role: 'assistant',
-      content: ragResult.content,
-    })
-
+    // history 只含此前已完成的对话；本轮问题由 buildPrompt 追加一次。
     return {
-      content: ragResult.content,
-      sources: ragResult.sources,
-      profile: newProfile,
-      turnCount: updatedSession.turnCount,
+      signal,
+      question,
+      history: session.messages.slice(-12),
+      guild: { guildName: process.env.GUILD_NAME || 'Star Citizen 战队' },
     }
   }
 
-  async *chatStream(sessionId: string, userMessage: string): AsyncGenerator<string, void, unknown> {
-    const session = await this.sessionStore.getSession(sessionId)
-    if (!session) throw new Error(`Session not found: ${sessionId}`)
+  private saveTurn(sessionId: string, question: string, answer: string, signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    if (!answer.trim()) throw new Error('Empty recruiter response')
+    return this.sessionStore.appendTurn(sessionId, question, answer,
+      profile => this.profileEngine.extract(profile, question), signal)
+  }
 
-    // 追加用户消息
-    const updatedSession = await this.sessionStore.appendMessage(sessionId, {
-      role: 'user',
-      content: userMessage,
-    })
+  async chat(sessionId: string, userMessage: string): Promise<ChatResult> {
+    const query = await this.prepareQuery(sessionId, userMessage)
+    const { content, sources } = await this.ragService.query(query)
+    const { profile, turnCount } = await this.saveTurn(sessionId, userMessage, content)
+    return { content, sources, profile, turnCount }
+  }
 
-    // 提取画像
-    const newProfile = this.profileEngine.extract(session.profile, userMessage)
-    if (JSON.stringify(newProfile) !== JSON.stringify(session.profile)) {
-      await this.sessionStore.updateProfile(sessionId, newProfile)
-    }
-
-    // 流式 RAG
+  async *chatStream(sessionId: string, userMessage: string, signal?: AbortSignal): AsyncGenerator<string, void, unknown> {
+    const query = await this.prepareQuery(sessionId, userMessage, signal)
     let fullContent = ''
-    for await (const token of this.ragService.queryStream({
-      question: userMessage,
-      history: updatedSession.messages.slice(-12),
-      guild: { guildName: process.env.GUILD_NAME || 'Star Citizen 战队' },
-    })) {
+    for await (const token of this.ragService.queryStream(query)) {
+      signal?.throwIfAborted()
       fullContent += token
       yield token
     }
 
-    // 流结束后追加完整 AI 回复
-    await this.sessionStore.appendMessage(sessionId, {
-      role: 'assistant',
-      content: fullContent,
-    })
+    await this.saveTurn(sessionId, userMessage, fullContent, signal)
   }
 
   async getSuggestions(sessionId: string): Promise<{ suggestions: string[] }> {

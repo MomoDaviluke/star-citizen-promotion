@@ -235,7 +235,7 @@ describe('Metrics Middleware', () => {
       expect(res.statusCode).toBe(403)
     })
 
-    it('应该通过 X-Forwarded-For 获取真实 IP', async () => {
+    it('指标授权只使用 Express 已解析的地址', async () => {
       mockNodeEnv = 'production'
       mockMetricsEnabled = true
       mockMetricsAllowedIps = ['203.0.113.1']
@@ -248,8 +248,7 @@ describe('Metrics Middleware', () => {
 
       await metricsEndpoint(req as any, res as any)
 
-      // 应该使用 X-Forwarded-For 的第一个 IP
-      expect(res.statusCode).not.toBe(403)
+      expect(res.statusCode).toBe(403)
     })
   })
 

@@ -22,16 +22,13 @@ services:
         condition: service_healthy
     environment:
       - NODE_ENV=production
-      # JWT_SECRET 在 config 模块加载时校验，migrate 脚本虽不使用 JWT，
-      # 但需透传以避免 config 模块抛出 FATAL 错误
-      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - DB_HOST=${DB_HOST:-mysql}
+      - DB_SERVER_PUBLIC_KEY=${DB_SERVER_PUBLIC_KEY:-}
       - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${DB_USER:-app_user}
       - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
-    # 执行迁移脚本后退出
-    command: ["node", "dist/database/migrate.js"]
+    command: ["npm", "run", "db:migrate"]
     restart: "no"
     logging:
       driver: json-file
@@ -65,6 +62,7 @@ services:
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-30d}
       - DB_HOST=${DB_HOST:-mysql}
+      - DB_SERVER_PUBLIC_KEY=${DB_SERVER_PUBLIC_KEY:-}
       - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${DB_USER:-app_user}
       - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}
@@ -75,6 +73,7 @@ services:
       - RATE_LIMIT_MAX=${RATE_LIMIT_MAX:-100}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://localhost}
       - FRONTEND_URL=${FRONTEND_URL:-https://localhost}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
       - METRICS_ENABLED=${METRICS_ENABLED:-true}
       - METRICS_ALLOWED_IPS=${METRICS_ALLOWED_IPS:-127.0.0.1,::1}
       - WS_PORT=${WS_PORT:-3003}
@@ -82,16 +81,20 @@ services:
       - LOG_FILE_ENABLED=${LOG_FILE_ENABLED:-true}
       - LOG_FILE_ERROR=/app/logs/error.log
       - LOG_FILE_COMBINED=/app/logs/combined.log
-      # AI 集成
-      - DOUBAO_API_KEY=${DOUBAO_API_KEY:-}
-      - DOUBAO_BASE_URL=${DOUBAO_BASE_URL:-https://ark.cn-beijing.volces.com/api/v3}
-      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
-      - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      # AI 槽位：API_KEY 和 BASE_URL 同时存在才启用；模型默认值由后端统一决定。
+      - LLM_CHAT_API_KEY=${LLM_CHAT_API_KEY:-}
+      - LLM_CHAT_BASE_URL=${LLM_CHAT_BASE_URL:-}
+      - LLM_CHAT_MODEL=${LLM_CHAT_MODEL:-}
+      - LLM_CHAT_STREAM_MODEL=${LLM_CHAT_STREAM_MODEL:-}
+      - LLM_EMBED_API_KEY=${LLM_EMBED_API_KEY:-}
+      - LLM_EMBED_BASE_URL=${LLM_EMBED_BASE_URL:-}
+      - LLM_EMBEDDING_MODEL=${LLM_EMBEDDING_MODEL:-}
+      - LLM_FALLBACK_API_KEY=${LLM_FALLBACK_API_KEY:-}
+      - LLM_FALLBACK_BASE_URL=${LLM_FALLBACK_BASE_URL:-}
+      - LLM_FALLBACK_MODEL=${LLM_FALLBACK_MODEL:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
-      - LLM_CHAT_MODEL=${LLM_CHAT_MODEL:-doubao-pro-32k-241215}
-      - LLM_CHAT_STREAM_MODEL=${LLM_CHAT_STREAM_MODEL:-deepseek-chat}
-      - LLM_EMBEDDING_MODEL=${LLM_EMBEDDING_MODEL:-doubao-embedding-text-240715}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
       - EMBEDDING_DIM=${EMBEDDING_DIM:-1024}
       - PGVECTOR_URL=postgres://${PG_USER:-app_user}:${PG_PASSWORD}@postgres:5432/${PG_DB:-star_citizen_ai}
       - REDIS_URL=redis://redis:6379

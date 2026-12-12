@@ -13,21 +13,37 @@ import { validate } from '../middleware/validator.js'
 import {
   getApplications,
   getApplicationById,
-  getApplicationByEmail,
+  getApplicationByReceipt,
   submitApplication,
   updateApplicationStatus,
   deleteApplication
 } from '../services/applicationService.js'
 
 const router = Router()
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store')
+  next()
+})
 
-router.get('/', authenticate, requireAdmin, paginate(50, 200), async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.get('/', authenticate, requireAdmin, paginate(50, 200), listApplications)
+// 搜索词可能含申请人邮箱，避免写进访问日志中的 URL。
+router.post('/search', authenticate, requireAdmin, paginate(50, 200, 'body'), listApplications)
+
+async function listApplications(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const { status } = req.query as { status?: string }
+    const status = req.method === 'POST' ? req.body?.status : req.query.status
+    const search = req.method === 'POST' ? req.body?.search : undefined
+    if (status !== undefined && (typeof status !== 'string' || !['pending', 'approved', 'rejected', ''].includes(status))) {
+      throw ApiError.badRequest('申请状态无效')
+    }
+    if (search !== undefined && (typeof search !== 'string' || search.length > 100)) {
+      throw ApiError.badRequest('搜索词最多 100 个字符')
+    }
     const { limit, offset } = (req as PaginatedRequest).pagination
 
-    const result = await getApplications({ status, limit, offset })
+    const result = await getApplications({ status, search: search?.trim(), limit, offset })
 
+    res.set('Cache-Control', 'no-store')
     res.json({
       success: true,
       data: result.applications,
@@ -36,7 +52,7 @@ router.get('/', authenticate, requireAdmin, paginate(50, 200), async (req: Authe
   } catch (error) {
     next(error)
   }
-})
+}
 
 router.get(
   '/:id',
@@ -44,14 +60,11 @@ router.get(
   optionalAuth,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
+      res.set('Cache-Control', 'private, no-store')
+      if (!req.user) throw ApiError.unauthorized('请先登录后查看申请')
+      if (req.user.role !== 'admin') throw ApiError.forbidden('请使用申请回执查询进度')
       const application = await getApplicationById(req.params.id as string)
       if (!application) throw ApiError.notFound('申请不存在')
-
-      if (req.user?.role !== 'admin' && application.email !== req.user?.email) {
-        if (!req.user) throw ApiError.unauthorized('请先登录后查看申请')
-        throw ApiError.forbidden('无权查看此申请')
-      }
-
       res.json({ success: true, data: application })
     } catch (error) {
       next(error)
@@ -59,39 +72,34 @@ router.get(
   }
 )
 
-/**
- * 按邮箱查询申请状态
- * @description 供申请人自助查询入队申请进度，无需登录
- *              返回该邮箱最近一条申请（避免泄露历史申请列表）
- */
-router.get(
-  '/by-email/:email',
-  validate([
-    param('email').isEmail().withMessage('请输入有效的邮箱地址').normalizeEmail()
-  ]),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const application = await getApplicationByEmail(req.params.email as string)
-      if (!application) {
-        res.json({ success: true, data: null, message: '未找到该邮箱对应的申请记录' })
-        return
-      }
-      res.json({ success: true, data: application })
-    } catch (error) {
-      next(error)
+// Old clients get the same instructions regardless of whether that address applied.
+router.get('/by-email/:email', (_req: Request, res: Response) => {
+  res.status(410).json({ success: false, error: '已改用申请回执。没有回执请联系招募组，无需重新提交。' })
+})
+
+router.post('/status', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const receipt = req.body?.receipt
+    if (typeof receipt !== 'string' || !/^[0-9a-f]{64}$/.test(receipt)) {
+      throw ApiError.badRequest('请输入完整的 64 位申请回执')
     }
+    const application = await getApplicationByReceipt(receipt)
+    const data = application ? { status: application.status, created_at: application.created_at } : null
+    res.json({ success: true, data })
+  } catch (error) {
+    next(error)
   }
-)
+})
 
 router.post(
   '/',
   optionalAuth,
   validate([
     body('name').trim().notEmpty().withMessage('姓名不能为空').isLength({ max: 50 }).withMessage('姓名长度不能超过 50 个字符'),
-    body('email').trim().isEmail().withMessage('请输入有效的邮箱地址').normalizeEmail(),
+    body('email').isString().bail().trim().isEmail().withMessage('请输入有效的邮箱地址').normalizeEmail().isLength({ max: 100 }).withMessage('邮箱长度不能超过 100 个字符'),
     body('discord').optional().trim().isLength({ max: 50 }),
     body('experience').optional().trim().isLength({ max: 500 }).withMessage('经验描述不能超过 500 个字符'),
-    body('availability').optional().trim().isLength({ max: 200 }),
+    body('availability').optional().trim().isLength({ max: 50 }).withMessage('可用时间不能超过 50 个字符'),
     body('reason').optional().trim().isLength({ max: 500 }).withMessage('加入原因不能超过 500 个字符')
   ]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -100,7 +108,10 @@ router.post(
       res.status(201).json({
         success: true,
         message: '申请提交成功，我们将尽快审核',
-        data: { id: newApplication.id, status: newApplication.status, createdAt: newApplication.createdAt }
+        data: {
+          id: newApplication.id, status: newApplication.status,
+          createdAt: newApplication.created_at, receipt: newApplication.receipt
+        }
       })
     } catch (error) {
       next(error)

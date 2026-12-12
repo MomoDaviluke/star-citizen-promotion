@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto'
 import { aiConfig } from '../../config/ai.js'
-import { routeWithFallback, type ProviderRegistry } from './providers/index.js'
+import { routeWithFallback, routeStreamWithFallback, type ProviderRegistry } from './providers/index.js'
 import type { ChatMessage, ChatOpts, ChatResponse } from './providers/types.js'
 
 export interface CacheAdapter {
@@ -21,15 +21,18 @@ export class LlmService {
   ) {}
 
   async chat(messages: ChatMessage[], opts: ChatOpts = {}): Promise<ChatResponse> {
+    opts.signal?.throwIfAborted()
     const cacheKey = this.cacheKey(messages, opts)
     // 尝试缓存
     const cached = await this.cache.get<ChatResponse>(cacheKey).catch(() => null)
+    opts.signal?.throwIfAborted()
     if (cached) return cached
 
     // 调用 provider(带降级)
     const chain = [aiConfig.routing.chat.primary, ...aiConfig.routing.chat.fallback]
-    const result = await routeWithFallback(this.registry, chain, (provider) =>
-      provider.chat(messages, { ...opts, model: opts.model || aiConfig.models.chat })
+    const result = await routeWithFallback(this.registry, chain, (provider, signal) =>
+      provider.chat(messages, { ...opts, signal, model: this.modelFor(provider.name, opts.model || aiConfig.models.chat) }),
+      opts.signal
     )
 
     // 写入缓存(失败不影响主流程)
@@ -41,10 +44,20 @@ export class LlmService {
   async *chatStream(messages: ChatMessage[], opts: ChatOpts = {}): AsyncGenerator<string, void, unknown> {
     // 流式不缓存(无法缓存 stream)
     const chain = [aiConfig.routing.chatStream.primary, ...aiConfig.routing.chatStream.fallback]
-    const generator = await routeWithFallback(this.registry, chain, (provider) =>
-      Promise.resolve(provider.chatStream(messages, { ...opts, model: opts.model || aiConfig.models.chatStream }))
+    yield* routeStreamWithFallback(this.registry, chain, (provider, signal) =>
+      provider.chatStream(messages, {
+        ...opts,
+        signal,
+        model: this.modelFor(provider.name, opts.model || aiConfig.models.chatStream),
+      }),
+      opts.signal
     )
-    yield* generator
+  }
+
+  private modelFor(name: string, primary: string): string | undefined {
+    // Anthropic 不接受主服务的 OpenAI 兼容模型名，缺省由原生 provider 决定。
+    if (name === 'claude') return aiConfig.providers.claude.model
+    return aiConfig.providers[name]?.model || primary
   }
 
   private cacheKey(messages: ChatMessage[], opts: ChatOpts): string {

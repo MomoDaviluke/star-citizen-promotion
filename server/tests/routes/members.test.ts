@@ -142,6 +142,25 @@ describe('POST /api/members', () => {
     app = createApp()
   })
 
+  it.each(['inactive', 'retired'])('允许创建状态为 %s 的成员', async status => {
+    mockCreateMember.mockResolvedValueOnce({ id: 'saved', status })
+    const res = await request(app).post('/api/members').set('Authorization', 'Bearer valid-token')
+      .send({ name: 'Nova', role: '后勤', status })
+    expect(res.status).toBe(201)
+    expect(mockCreateMember).toHaveBeenCalledWith(expect.objectContaining({ status }))
+  })
+
+  it('创建与更新拒绝不属于该名册的状态', async () => {
+    const payload = { name: 'Nova', role: '后勤', status: 'kia' }
+    for (const method of ['post', 'put'] as const) {
+      const req = method === 'post' ? request(app).post('/api/members') : request(app).put('/api/members/1')
+      const res = await req.set('Authorization', 'Bearer valid-token').send(payload)
+      expect(res.status).toBe(400)
+    }
+    expect(mockCreateMember).not.toHaveBeenCalled()
+    expect(mockUpdateMember).not.toHaveBeenCalled()
+  })
+
   it('管理员应能创建成员', async () => {
     mockCreateMember.mockResolvedValueOnce({
       id: 'm2', name: '新成员', role: 'pilot'

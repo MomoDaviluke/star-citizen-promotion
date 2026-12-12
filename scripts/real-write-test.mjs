@@ -7,7 +7,11 @@
  * @example node scripts/real-write-test.mjs http://localhost:3101
  */
 
-const BASE = process.argv[2] || 'http://localhost:3101'
+const base = new URL(process.argv[2] || 'http://localhost:3101')
+if (process.env.DISPOSABLE_MYSQL !== 'yes' || !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) {
+  throw new Error('This write test requires DISPOSABLE_MYSQL=yes and an isolated local test backend')
+}
+const BASE = base.origin
 
 const results = []
 
@@ -78,7 +82,7 @@ async function main() {
   }
 
   // ── 3. 申请提交：写入 applications 表 ───────────────────────
-  let appId = null
+  let receipt = null
   try {
     const app = await request('/api/v1/applications', {
       method: 'POST',
@@ -90,22 +94,24 @@ async function main() {
         reason: '验证真实环境申请链路'
       })
     })
-    const ok = app.status === 201 && app.body?.data?.status === 'pending'
-    appId = app.body?.data?.id ?? null
+    receipt = app.body?.data?.receipt ?? null
+    const ok = app.status === 201 && app.body?.data?.status === 'pending' && /^[0-9a-f]{64}$/.test(receipt || '')
     check('申请提交写入 applications 表', ok,
-      `status=${app.status} appId=${appId ?? 'n/a'} status=${app.body?.data?.status ?? 'n/a'}`)
+      `status=${app.status} saved=${ok}`)
   } catch (err) {
     check('申请提交写入 applications 表', false, `请求失败: ${err.message}`)
   }
 
   // ── 4. 申请状态读回（写→读数据一致） ───────────────────────
   try {
-    const query = await request(`/api/v1/applications/by-email/${encodeURIComponent(email)}`)
-    const ok = query.status === 200
-      && query.body?.data?.id === appId
-      && query.body?.data?.status === 'pending'
-    check('申请状态读回数据一致', ok,
-      `status=${query.status} idMatch=${query.body?.data?.id === appId} status=${query.body?.data?.status ?? 'n/a'}`)
+    const query = await request('/api/v1/applications/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ receipt })
+    })
+    const ok = query.status === 200 && query.body?.data?.status === 'pending'
+      && !('email' in query.body.data) && !('receipt' in query.body.data)
+    check('凭私密回执读取申请状态', ok, `status=${query.status}`)
   } catch (err) {
     check('申请状态读回数据一致', false, `请求失败: ${err.message}`)
   }

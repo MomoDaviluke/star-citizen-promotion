@@ -5,7 +5,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { defineComponent } from 'vue'
-import { mount } from '@vue/test-utils'
+import { trackEvent } from '@/services/analyticsService'
+
+vi.mock('@/services/analyticsService', () => ({ trackEvent: vi.fn() }))
+import { mount, flushPromises } from '@vue/test-utils'
 import { useAiRecruiter } from '@/composables/useAiRecruiter'
 
 /** 宿主组件：让 composable 在真实 setup() 上下文运行（注册 onUnmounted 生命周期钩子） */
@@ -47,6 +50,7 @@ describe('useAiRecruiter', () => {
   let api
 
   beforeEach(() => {
+    vi.mocked(trackEvent).mockClear()
     wrapper = mount(Host)
     api = wrapper.vm.recruiter
   })
@@ -57,6 +61,44 @@ describe('useAiRecruiter', () => {
   })
 
   describe('initSession', () => {
+    it.each([
+      [false, { sessionId: 'bad', welcome: '错误响应' }],
+      [true, { error: '服务未启用' }],
+      [true, { sessionId: '  ', welcome: '无效会话' }],
+    ])('拒绝无效会话并可重新建立（HTTP ok=%s, body=%o）', async (ok, body) => {
+      const request = vi.fn()
+        .mockResolvedValueOnce({ ok, json: async () => body })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sessionId: 'valid', welcome: '欢迎' }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: [] }) })
+      vi.stubGlobal('fetch', request)
+      await api.initSession()
+      expect(api.error.value).toBeTruthy()
+      expect(api.messages.value).toEqual([])
+      expect(api.sessionId.value).toBeNull()
+      expect(request).toHaveBeenCalledTimes(1)
+      await api.initSession()
+      expect(api.error.value).toBeNull()
+      expect(api.sessionId.value).toBe('valid')
+    })
+
+    it('关闭中止建会话，旧响应不能覆盖重开的会话', async () => {
+      let resolveOld
+      const lateResponse = new Promise((resolve) => { resolveOld = resolve })
+      const request = vi.fn()
+        .mockReturnValueOnce(lateResponse)
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sessionId: 'new', welcome: '新' }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: [] }) })
+      vi.stubGlobal('fetch', request)
+      const old = api.initSession()
+      api.cancel()
+      expect(request.mock.calls[0][1].signal.aborted).toBe(true)
+      await api.initSession()
+      resolveOld({ ok: true, json: async () => ({ sessionId: 'old', welcome: '旧' }) })
+      await old
+      expect(api.sessionId.value).toBe('new')
+      expect(api.messages.value).toEqual([{ role: 'assistant', content: '新' }])
+    })
+
     it('成功后设置 sessionId、写入欢迎语并加载快捷建议', async () => {
       vi.stubGlobal('fetch', vi.fn(async (url) => {
         if (String(url).includes('/suggest')) {
@@ -67,10 +109,14 @@ describe('useAiRecruiter', () => {
 
       await api.initSession()
 
+      await flushPromises()
       expect(api.sessionId.value).toBe('sess-1')
       expect(api.messages.value).toHaveLength(1)
       expect(api.messages.value[0]).toMatchObject({ role: 'assistant', content: '欢迎加入' })
       expect(api.suggestions.value).toEqual(['玩法偏好', '提交申请'])
+      expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/recruiter\/suggest$/), expect.objectContaining({
+        method: 'POST', body: JSON.stringify({ sessionId: 'sess-1' })
+      }))
     })
 
     it('网络失败时设置连接错误', async () => {
@@ -108,6 +154,25 @@ describe('useAiRecruiter', () => {
       vi.clearAllMocks()
     })
 
+    it('空白内容不发请求也不记尝试', async () => {
+      expect(await api.sendMessage('  ')).toBe(false)
+      expect(fetch).not.toHaveBeenCalled()
+      expect(trackEvent).not.toHaveBeenCalled()
+    })
+
+    it('只统计实际发送：重试分开计数，失败与成功互斥，不携带对话和会话信息', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 503 })
+      const first = api.sendMessage('私密内容')
+      expect(trackEvent.mock.calls).toEqual([['recruiter_chat_attempt']])
+      expect(await api.sendMessage('流式中的重复发送')).toBe(false)
+      expect(await first).toBe(false)
+      expect(await api.sendMessage('私密内容')).toBe(true)
+      expect(trackEvent.mock.calls).toEqual([
+        ['recruiter_chat_attempt'], ['recruiter_chat_fail'],
+        ['recruiter_chat_attempt'], ['recruiter_chat_turn', { messageLength: 4, totalMessages: 3 }],
+      ])
+    })
+
     it('正常流式：追加用户消息并累计 assistant 内容', async () => {
       await api.sendMessage('我偏好 PVP')
 
@@ -116,6 +181,25 @@ describe('useAiRecruiter', () => {
       expect(api.messages.value[1]).toMatchObject({ role: 'user', content: '我偏好 PVP' })
       expect(api.messages.value[2].content).toBe('你好')
       expect(api.isStreaming.value).toBe(false)
+    })
+
+    it('拆分的 error 事件保留已到达内容，不再接收后续数据', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(createSSEChunks([
+        'event: token\ndata: {"content":"前半"}\n\nevent: error\n',
+        'data: {"error":"回答已中断"}\n\nevent: token\ndata: {"content":"错"}\n\n',
+      ]))
+      expect(await api.sendMessage('问题')).toBe(false)
+      expect(api.error.value).toBe('回答已中断')
+      expect(api.messages.value.at(-1).content).toBe('前半')
+      expect(api.isStreaming.value).toBe(false)
+    })
+
+    it('无 done 的 EOF 不是成功，错误后可重新发送', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(createSSEChunks(['event: token\ndata: {"content":"部分"}\n\n']))
+      expect(await api.sendMessage('问题')).toBe(false)
+      expect(api.error.value).toContain('中断')
+      expect(await api.sendMessage('问题')).toBe(true)
+      expect(api.error.value).toBeNull()
     })
 
     it('收到 profile 事件时同步画像与轮次', async () => {
@@ -132,6 +216,7 @@ describe('useAiRecruiter', () => {
       await api.sendMessage('hello')
 
       expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+      expect(trackEvent).not.toHaveBeenCalled()
     })
 
     it('流式进行中再次发送被忽略', async () => {
@@ -140,6 +225,7 @@ describe('useAiRecruiter', () => {
       await api.sendMessage('hello')
 
       expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+      expect(trackEvent).not.toHaveBeenCalled()
     })
 
     it('HTTP 非 2xx 时按通讯中断处理并移除空消息', async () => {

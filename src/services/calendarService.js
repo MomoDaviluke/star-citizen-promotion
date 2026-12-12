@@ -73,6 +73,7 @@ function toCamelEvents(events) {
 /**
  * 获取活动列表
  * @param {Object} [params] - 查询参数
+ * @param {number} [params.page] - 页码
  * @param {string} [params.startDate] - 开始日期
  * @param {string} [params.endDate] - 结束日期
  * @param {string} [params.status] - 状态筛选
@@ -219,10 +220,7 @@ async function leaveEvent(eventId) {
 async function exportCalendar(eventId) {
   try {
     const url = eventId ? `${BASE_URL}/${eventId}/ics` : `${BASE_URL}/export`
-    const response = await httpClient.get(url, {
-      responseType: 'blob'
-    })
-    return response.data
+    return await httpClient.getBlob(url)
   } catch (error) {
     const err = /** @type {any} */ (error)
     logger.error('导出日历失败:', err.response?.data || err.message)

@@ -24,10 +24,11 @@ export interface PaginatedRequest extends Request {
  * @param maxLimit - 最大每页条数
  * @returns Express 中间件函数
  */
-export function paginate(defaultLimit = 20, maxLimit = 100) {
+export function paginate(defaultLimit = 20, maxLimit = 100, source: 'query' | 'body' = 'query') {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    const page = Math.max(1, parseInt(req.query.page as string, 10) || 1)
-    const limit = Math.min(maxLimit, Math.max(1, parseInt(req.query.limit as string, 10) || defaultLimit))
+    const params = req[source] ?? {}
+    const page = Math.max(1, parseInt(params.page, 10) || 1)
+    const limit = Math.min(maxLimit, Math.max(1, parseInt(params.limit, 10) || defaultLimit))
     const offset = (page - 1) * limit
 
     ;(req as PaginatedRequest).pagination = {

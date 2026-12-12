@@ -34,9 +34,9 @@ router.post(
         throw ApiError.forbidden('确认密码错误，操作被拒绝')
       }
 
-      logger.warn(`[SECURITY] 管理员 ${req.user!.id} 正在执行数据库重置操作`)
+      logger.warn(`[SECURITY] 管理员 ${req.user!.id} 正在执行数据库初始化检查`)
       await initDatabase()
-      res.json({ success: true, message: '数据库重置成功' })
+      res.json({ success: true, message: '数据库初始化检查已完成' })
     } catch (error) {
       next(error)
     }
@@ -59,7 +59,7 @@ router.post(
 
       logger.warn(`[SECURITY] 管理员 ${req.user!.id} 正在执行缓存清除操作`)
       const clearedCount = clearAllCache()
-      res.json({ success: true, message: '缓存已清除', cleared: clearedCount })
+      res.json({ success: true, message: '当前服务进程的 HTTP 缓存已清除', cleared: clearedCount })
     } catch (error) {
       next(error)
     }

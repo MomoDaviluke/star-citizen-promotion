@@ -170,10 +170,10 @@ describe('真实路由器守卫', () => {
   })
 
   describe('页面标题与埋点', () => {
-    it('导航后 document.title 更新为 meta.title', async () => {
+    it('导航后 document.title 更新为统一路由元数据标题', async () => {
       await router.push('/members') // 先去别处，避免重复导航 no-op
       await router.push('/about')
-      expect(document.title).toBe('团队介绍 - 星际公民团队官网')
+      expect(document.title).toBe('关于第四舰队 | 第四舰队')
     })
 
     it('afterEach 记录 page_view 埋点（含路径与路由名）', async () => {
@@ -185,9 +185,15 @@ describe('真实路由器守卫', () => {
       expect(last[1]).toMatchObject({ path: '/about', name: '团队介绍' })
     })
 
+    it('分析事件不包含 query / hash 或私密字段', async () => {
+      await router.push('/join?ai_profile=PRIVATE_SAMPLE#SECRET')
+      expect(trackEvent).toHaveBeenCalledWith('page_view', expect.objectContaining({ path: '/join' }))
+      expect(JSON.stringify(trackEvent.mock.calls)).not.toMatch(/PRIVATE_SAMPLE|SECRET/)
+    })
+
     it('404 路由也带标题', async () => {
       await router.push('/nowhere-xyz')
-      expect(document.title).toBe('页面未找到 - 星际公民团队官网')
+      expect(document.title).toBe('页面未找到 | 第四舰队')
     })
   })
 
@@ -203,6 +209,18 @@ describe('真实路由器守卫', () => {
       expect(behavior({ hash: '' }, {}, null)).toEqual({ top: 0, behavior: 'smooth' })
       expect(behavior({ hash: '#crew' }, {}, null)).toEqual({ el: '#crew', behavior: 'smooth' })
       expect(behavior({ hash: '' }, {}, { top: 120 })).toEqual({ top: 120 })
+    })
+
+    it('尊重系统减弱动态效果，保留历史位置', () => {
+      const match = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true })
+      try {
+        const behavior = router.options.scrollBehavior
+        expect(behavior({ hash: '' }, {}, null)).toEqual({ top: 0, behavior: 'instant' })
+        expect(behavior({ hash: '#crew' }, {}, null)).toEqual({ el: '#crew', behavior: 'instant' })
+        expect(behavior({ hash: '' }, {}, { top: 120 })).toEqual({ top: 120 })
+      } finally {
+        match.mockRestore()
+      }
     })
   })
 

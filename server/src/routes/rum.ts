@@ -90,15 +90,7 @@ router.post('/', (req: Request, res: Response, _next: NextFunction) => {
   // 写入结构化日志，便于后续通过日志聚合生成 RUM 报表
   logger.info('RUM metric received', {
     count: metrics.length,
-    metrics: metrics.map((m) => ({
-      metric: m.metric,
-      value: m.value,
-      rating: m.rating,
-      url: m.url,
-      userAgent: m.userAgent
-    })),
-    ip: req.ip,
-    userAgent: req.headers['user-agent']
+    metrics: metrics.map(({ metric, value }) => ({ metric, value }))
   })
 
   // 返回 204 No Content，前端无需处理响应体

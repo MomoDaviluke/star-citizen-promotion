@@ -50,11 +50,20 @@ describe('pilotService', () => {
   })
 
   describe('createPilot', () => {
+    it.each(['inactive', 'kia'])('创建时写入所选 %s 状态并回读', async status => {
+      query.mockResolvedValueOnce({ affectedRows: 1 })
+      queryOne.mockResolvedValueOnce({ id: 'saved', status })
+      const saved = await createPilot({ name: 'Gamma', callsign: 'NEW-1', ship: 'F8C', status })
+      expect(query.mock.calls[0][1].at(-1)).toBe(status)
+      expect(saved.status).toBe(status)
+    })
+
     it('应创建新飞行员', async () => {
       query.mockResolvedValueOnce({ affectedRows: 1 })
       queryOne.mockResolvedValueOnce({ id: 'p1', name: 'Gamma', callsign: 'NEW-1' })
 
       const result = await createPilot({ name: 'Gamma', callsign: 'NEW-1', ship: 'F8C' })
+      expect(query.mock.calls[0][1].at(-1)).toBe('active')
 
       expect(result.callsign).toBe('NEW-1')
     })

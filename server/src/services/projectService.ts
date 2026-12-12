@@ -52,7 +52,7 @@ export async function getProjects({ status, limit, offset }: GetProjectsOptions)
     from: 'projects',
     conditions,
     params,
-    orderBy: 'created_at',
+    orderBy: 'created_at DESC, id',
     orderDir: 'DESC',
     limit,
     offset

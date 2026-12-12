@@ -293,7 +293,7 @@
    * ============================================================ */
 
   /* 固定头部实际占位：16px 顶部留白 + 56px 胶囊导航 + 刘海安全区 */
-  --header-h: calc(72px + env(safe-area-inset-top, 0px));
+  --header-h: calc(62px + env(safe-area-inset-top, 0px));
   /* 容器宽度 Token 化：一处修改全局生效（对标 NVIDIA 1320 基准） */
   --container-max: 1320px;
   --container-wide-max: 1560px;
@@ -372,4 +372,16 @@
 html, body, #app {
   transition: background-color var(--duration-slow) var(--ease-out),
               color var(--duration-slow) var(--ease-out);
+}
+
+/* Expedition visual language. Text, surfaces and controls use the same pair in both themes. */
+:root {
+  --exp-paper: #0c141c; --exp-surface: #14212c; --exp-ink: #f1f3f4; --exp-muted: #afbbc6;
+  --exp-line: #35434e; --exp-accent: #b9e2ef; --exp-on-accent: #11232b;
+  --exp-gutter: clamp(1.25rem, 6vw, 6.5rem); --exp-width: 1380px;
+  --exp-sans: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+[data-theme="light"] {
+  --exp-paper: #f5f5f0; --exp-surface: #ffffff; --exp-ink: #14222b; --exp-muted: #475b67;
+  --exp-line: #c1cbca; --exp-accent: #19586d; --exp-on-accent: #fff;
 }

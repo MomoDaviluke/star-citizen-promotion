@@ -13,11 +13,12 @@ import { createStoreHelpers } from '@/utils/storeHelpers'
 
 export const useAuthStore = defineStore('auth', () => {
   // ========== 状态定义 ==========
-  /** @type {import('vue').Ref<{ id: string, username: string, role: string, avatar?: string } | null>} */
+  /** @type {import('vue').Ref<{ id: string, username: string, role: string, email?: string, avatar?: string | null } | null>} */
   const user = ref(null)
   const loading = ref(false)
   const error = ref(null)
   const initialized = ref(false)
+  let initialization = null
 
   const { withLoading } = createStoreHelpers(loading, error)
 
@@ -37,32 +38,40 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function initializeAuth() {
     if (initialized.value) return
+    initialization ??= restoreProfile()
+    return initialization
+  }
 
+  async function restoreProfile() {
     loading.value = true
     try {
       const response = await authService.getProfile()
-      user.value = response.data
+      // 启动中的 /me 不能覆盖更晚发起、已完成的注册或登录。
+      if (!initialized.value) user.value = response.data
     } catch {
-      user.value = null
+      if (!initialized.value) user.value = null
     } finally {
       loading.value = false
       initialized.value = true
     }
   }
 
-  /** 用户登录 */
-  async function login(credentials) {
+  /** 登录和注册都会建立 Cookie 会话；这里只保存服务已解包的用户信息。 */
+  function establishSession(request, errorMessage) {
     return withLoading(async () => {
-      // authService.login 已通过 response.data 解包，返回 { token, user }
-      const response = await authService.login(credentials)
+      const response = await request()
       user.value = response.user
+      initialized.value = true
       return response
-    }, '登录失败')
+    }, errorMessage)
   }
 
-  /** 用户注册 */
-  async function register(userData) {
-    return withLoading(() => authService.register(userData), '注册失败')
+  function login(credentials) {
+    return establishSession(() => authService.login(credentials), '登录失败')
+  }
+
+  function register(userData) {
+    return establishSession(() => authService.register(userData), '注册失败')
   }
 
   /** 用户登出 — 调用后端清除 httpOnly cookie */

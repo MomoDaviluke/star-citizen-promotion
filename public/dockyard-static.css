@@ -1,0 +1,47 @@
+body:has(.journal-static) {
+  margin: 0;
+  background: #19201d;
+  color: #f5f1e6;
+  font-family: system-ui, 'Microsoft YaHei', sans-serif;
+}
+.journal-static {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  align-items: center;
+  gap: 6vw;
+  min-height: 100svh;
+  box-sizing: border-box;
+  padding: 5vw;
+}
+.journal-static h1 {
+  font:
+    600 clamp(2.8rem, 5.5vw, 6rem)/1.15 SimSun,
+    serif;
+  margin: 0.3em 0;
+}
+.journal-static p {
+  line-height: 1.75;
+}
+.journal-static figure {
+  margin: 0;
+}
+.journal-static img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.journal-static figcaption {
+  margin-top: 0.5rem;
+  color: #bec5b5;
+  font-size: 0.8rem;
+}
+@media (max-width: 760px) {
+  .journal-static {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    padding: 1.35rem;
+    gap: 1.5rem;
+  }
+}

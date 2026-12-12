@@ -203,7 +203,7 @@ describe('notFoundHandler', () => {
   beforeEach(() => {
     req = {
       method: 'GET',
-      url: '/api/nonexistent'
+      url: '/api/nonexistent?email=qa@example.invalid'
     }
     res = {
       status: jest.fn().mockReturnThis(),
@@ -217,7 +217,7 @@ describe('notFoundHandler', () => {
     expect(res.status).toHaveBeenCalledWith(404)
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      error: '路由 GET /api/nonexistent 不存在',
+      error: '路由 GET 不存在',
       timestamp: expect.any(String)
     })
   })

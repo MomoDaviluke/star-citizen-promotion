@@ -1,495 +1,633 @@
-<!--
-  @file Hero 区组件
-  @description 全屏沉浸式 Hero — 标题、副标题、行动按钮、背景元素
-  @module components/home/HeroSection
--->
 <template>
-  <section ref="sectionRef" class="hero-section">
-    <StarfieldBg class="hero-section__starfield" quality="medium" :parallax="false" />
-
-    <StarMapGrid class="hero-section__grid" />
-
-    <div ref="shipRef" class="hero-section__ship" aria-hidden="true">
-      <img src="/images/sc/sc-matte-painting.jpg" alt="" class="hero-section__ship-img" />
-      <div class="hero-section__ship-glow"></div>
-      <div class="hero-section__ship-scan"></div>
-      <!-- HUD 目标标注：连接船图与界面，强化"追踪锁定"叙事 -->
-      <div class="hero-section__ship-tag">
-        <span class="hero-section__ship-tag-line"></span>
-        <span class="hero-section__ship-tag-box">
-          <span class="hero-section__ship-tag-id">TGT-04 // FLAGSHIP</span>
-          <span class="hero-section__ship-tag-data">SECTOR 7G · VEL 210 · HDG 047</span>
-        </span>
-      </div>
-    </div>
-
-    <div class="hero-section__content">
-      <div class="hero-section__badge">
-        <StatusPulse variant="online" label="RECRUITING NOW" />
-      </div>
-
-      <h1 ref="titleRef" class="hero-section__title">
-        <span class="hero-section__title-line">STELLAR</span>
-        <span class="hero-section__title-line hero-section__title-line--accent">NEXUS</span>
+  <section class="hero-section journal-cover" data-flight-skip aria-labelledby="voyage-title">
+    <div class="journal-cover__copy">
+      <p class="journal-cover__identity">
+        <svg width="30" height="16" viewBox="0 0 30 16" fill="currentColor" aria-hidden="true">
+          <path d="M0 16 8 0h5L5 16zm9 0L17 0h5l-8 16zm9 0L26 0h4l-8 16z" />
+        </svg>
+        <strong>第四舰队</strong>
+        <span aria-hidden="true">/</span>
+        《星际公民》玩家组织
+      </p>
+      <h1 id="voyage-title">
+        下一次出航，
+        <br />
+        <em>
+          一起飞
+          <span>。</span>
+        </em>
       </h1>
-
-      <TechDivider class="hero-section__divider" />
-
-      <p ref="taglineRef" class="hero-section__tagline">EXPLORE · FIGHT · CONQUER</p>
-
-      <slot name="data-panel"></slot>
-
-      <div ref="actionsRef" class="hero-section__actions">
-        <BaseButton variant="cta" size="lg" class="hero-section__cta" @click="router.push('/join')">
-          START APPLICATION
-        </BaseButton>
-        <BaseButton variant="outline" size="lg" @click="router.push('/fleet')">
-          EXPLORE FLEET
-        </BaseButton>
+      <p class="journal-cover__intro">看看舰船与活动，找一群一起飞的队友。</p>
+      <div class="journal-cover__actions">
+        <RouterLink to="/join" class="journal-action journal-action--solid">
+          申请加入
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path d="M3 12h17m-7-7 7 7-7 7" />
+          </svg>
+        </RouterLink>
+        <RouterLink to="/projects" class="journal-action journal-action--outline">
+          看看舰队活动
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="m4 16 12-12M5 4h11v11" />
+          </svg>
+        </RouterLink>
       </div>
     </div>
-
-    <!-- 滚动指示器：引导用户向下探索 -->
-    <div class="hero-section__scroll-indicator" aria-hidden="true">
-      <span class="hero-section__scroll-text">SCROLL</span>
-      <span class="hero-section__scroll-line"></span>
-    </div>
-
-    <HudCorner position="top-left" size="lg" class="hero-section__corner hero-section__corner--tl" />
-    <HudCorner position="bottom-right" size="lg" class="hero-section__corner hero-section__corner--br" />
+    <figure class="journal-photo" :class="{ 'is-briefing': briefing }">
+      <div ref="aperture" class="scene-aperture">
+        <picture
+          v-for="id in frames"
+          :key="id"
+          :aria-hidden="id !== index ? 'true' : undefined"
+          :class="{
+            'is-opening': opening && id === index && !direction,
+            'is-incoming': id !== index,
+            'is-ready': id === pending?.id && pending.ready
+          }"
+        >
+          <source media="(max-width: 760px)" :srcset="scenes[id].mobile" />
+          <img
+            :src="scenes[id].image"
+            :srcset="scenes[id].sources"
+            width="1920"
+            height="1080"
+            sizes="(max-width:760px) 100vw, 76vw"
+            :alt="id === index ? (briefing ? briefingAlt : scenes[id].alt) : ''"
+            decoding="async"
+            fetchpriority="high"
+            @load="onPhotoLoaded(id, $event.target)"
+            @error="rejectFrame(id)"
+          />
+        </picture>
+        <FlightWindow v-if="showWindow" @ready="briefing = true" />
+      </div>
+      <svg class="orbit" viewBox="0 0 760 620" fill="none" stroke="currentColor" aria-hidden="true">
+        <g transform="rotate(-26 390 310)">
+          <ellipse
+            cx="390"
+            cy="310"
+            rx="382"
+            ry="236"
+            stroke-opacity=".36"
+            stroke-dasharray="280 24 470 600 150 44"
+          />
+          <ellipse
+            cx="390"
+            cy="310"
+            rx="398"
+            ry="252"
+            stroke-opacity=".52"
+            stroke-dasharray="1 10"
+          />
+          <path d="M75 444l-6 5m26 12-7 7m28 8-4 5m391-396 2-7m24 13 3-9m27 16 2-6" />
+          <circle cx="390" cy="546" r="3" fill="currentColor" />
+          <circle cx="390" cy="546" r="8" opacity=".65" />
+        </g>
+      </svg>
+      <figcaption>
+        <a href="#crew-activities" class="log-link">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            aria-hidden="true"
+          >
+            <path d="m3 4 6 6 6-6m-12 5 6 6 6-6" />
+          </svg>
+          航行志
+          <span lang="en" aria-hidden="true">FLIGHT LOG</span>
+        </a>
+        <span class="journal-photo__rail" aria-hidden="true"></span>
+        <span class="scene-info" aria-live="polite" aria-atomic="true" :aria-busy="!!pending">
+          <span class="scene-index">
+            {{ ordinal(index + 1) }}
+            <span>/ {{ ordinal(scenes.length) }}</span>
+          </span>
+          <span
+            :key="index"
+            class="scene-name"
+            :class="{
+              'from-next': direction === 1,
+              'from-previous': direction === -1
+            }"
+          >
+            {{ scene.title }}
+            <small>
+              {{
+                failed
+                  ? '加载失败，请重试'
+                  : briefing
+                    ? '出航简报 · 场景演绎'
+                    : '《星际公民》场景配图'
+              }}
+            </small>
+          </span>
+        </span>
+        <span class="scene-controls">
+          <button type="button" aria-label="上一张场景" @click="move(-1)">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m13 3-7 7 7 7" />
+            </svg>
+          </button>
+          <button type="button" aria-label="下一张场景" @click="move(1)">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m7 3 7 7-7 7" />
+            </svg>
+          </button>
+        </span>
+      </figcaption>
+    </figure>
   </section>
 </template>
 
+<script>
+// Tab-local, in memory only: navigating back to Home must not restart the opening.
+let introSeen = false
+</script>
+
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
-import gsap from 'gsap'
-import { StarMapGrid, StatusPulse, TechDivider, HudCorner } from '../hud/index.js'
-import BaseButton from '../common/BaseButton.vue'
-import StarfieldBg from '../effects/StarfieldBg.vue'
+import { computed, nextTick, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import FlightWindow from './FlightWindow.vue'
 
-const router = useRouter()
+// Only request the next responsive picture after a manual action.
+const scenes = [
+  {
+    title: '轨道晨曦',
+    image: '/images/sc/expedition-1920.webp',
+    mobile: '/images/sc/expedition-mobile.webp',
+    sources: '/images/sc/expedition-1056.webp 1056w, /images/sc/expedition-1920.webp 1920w',
+    alt: '阳光越过星球边缘，照亮深空中一艘大型舰船的甲板。'
+  },
+  {
+    title: '港区远眺',
+    image: '/images/voyage/port-wide.webp',
+    mobile: '/images/voyage/port-mobile.webp',
+    sources: '/images/voyage/port-medium.webp 780w, /images/voyage/port-wide.webp 1180w',
+    alt: '飞行员站在舱门旁，望向停机坪、港区和远处悬停的舰船。'
+  },
+  {
+    title: '机库暮光',
+    image: '/images/dockyard/hangar-wide.webp',
+    mobile: '/images/dockyard/hangar-mobile.webp',
+    sources: '/images/dockyard/hangar-medium.webp 1000w, /images/dockyard/hangar-wide.webp 1672w',
+    alt: '夕阳从敞开的机库照入，舰船停泊在四号泊位。'
+  }
+]
+const aperture = ref(null)
+const index = ref(0)
+const pending = ref(null)
+const failed = ref(false)
+const direction = ref(0)
+const scene = computed(() => scenes[index.value])
+const frames = computed(() => (pending.value ? [index.value, pending.value.id] : [index.value]))
+const ordinal = value => String(value).padStart(2, '0')
+const briefingAlt = '从轨道日出的舰影退入舷窗，三名队友围桌查看出航简报。场景演绎，非活动实拍。'
+const showWindow = ref(false)
+const briefing = ref(false)
+const opening = !introSeen
+introSeen = true
+let untouched = true
 
-// 入场动画 ref
-const titleRef = ref(null)
-const taglineRef = ref(null)
-const actionsRef = ref(null)
-const sectionRef = ref(null)
-const shipRef = ref(null)
-let ctx = null
-// 鼠标响应监听器（不属于 GSAP 动画资源，手动管理清理）
-let pointerCleanup = null
+function onPhotoLoaded(id, image) {
+  if (pending.value?.id === id) return reveal(id, image)
+  // The first, high-priority image is useful by itself, even if this enhancement fails.
+  if (id !== 0 || !untouched || !opening) return
+  untouched = false
+  if (
+    window.matchMedia?.('(prefers-reduced-motion: no-preference)')?.matches &&
+    !document.body.classList.contains('reduce-motion') &&
+    !navigator.connection?.saveData
+  )
+    showWindow.value = true
+}
 
-onMounted(() => {
-  const section = sectionRef.value
-  // prefers-reduced-motion 降级：跳过动画，保持内容可见
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+function move(delta) {
+  untouched = false
+  // A pending gallery request must not remove an already-visible cabin. This
+  // also prevents a late-loading cabin from appearing on top of a manual shot.
+  if (!briefing.value) showWindow.value = false
+  failed.value = false
+  const from = pending.value?.id ?? index.value
+  const id = (from + delta + scenes.length) % scenes.length
+  pending.value = id === index.value ? null : { id, delta, ready: false }
+}
 
-  // 防御性检查：确保关键 ref 已挂载，避免 GSAP 找不到目标抛出错误
-  if (!section || !titleRef.value || !taglineRef.value || !actionsRef.value) return
+function rejectFrame(id) {
+  if (id !== pending.value?.id) return
+  pending.value = null
+  failed.value = true
+}
 
-  const ship = shipRef.value
-  const shipImg = section.querySelector('.hero-section__ship-img')
-  const grid = section.querySelector('.hero-section__grid')
-
-  ctx = gsap.context(() => {
-    /* ── 1. 入场主时间轴：7 幕分幕编排（总时长约 2.4s） ── */
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-
-    // 幕 1：星图网格淡入
-    tl.fromTo(grid, { opacity: 0 }, { opacity: 1, duration: 1.2 }, 0)
-
-    // 幕 2：舰船图 clip-path 揭示 + 轻微右移入场
-    if (ship) {
-      tl.fromTo(ship,
-        { clipPath: 'inset(0 100% 0 0)', x: 40, opacity: 0.3 },
-        { clipPath: 'inset(0 0% 0 0)', x: 0, opacity: 0.7, duration: 1.4, ease: 'power2.inOut' }, 0.2)
-    }
-
-    // 幕 3：badge 扫描线显现（scaleX 0→1，左锚点展开）
-    tl.from('.hero-section__badge',
-      { scaleX: 0, opacity: 0, transformOrigin: 'left center', duration: 0.5 }, 0.9)
-
-    // 幕 4：标题逐行滑入（保留既有节奏）
-    tl.from(titleRef.value.querySelectorAll('.hero-section__title-line'),
-      { y: 60, opacity: 0, duration: 1, stagger: 0.15 }, 1.1)
-
-    // 幕 5：分隔线展开 + 副标题滑入
-    tl.from('.hero-section__divider',
-      { scaleX: 0, opacity: 0, transformOrigin: 'left center', duration: 0.5 }, '-=0.5')
-      .from(taglineRef.value,
-        { y: 30, opacity: 0, duration: 0.6 }, '-=0.3')
-
-    // 幕 6：数据面板淡入（slot 内 HeroDataPanel 自带数值递增）
-    tl.from('.hero-data-panel',
-      { y: 20, opacity: 0, duration: 0.5 }, '-=0.2')
-
-    // 幕 7：按钮组交错出现
-    tl.from(actionsRef.value.children,
-      { y: 20, opacity: 0, duration: 0.5, stagger: 0.1 }, '-=0.3')
-
-    /* ── 2. 滚动视差：船图容器随滚动下移 + 缩放 + 淡出 ──
-     * 仅作用于 ship 容器（y/scale/opacity）；鼠标响应作用于内层 img 与网格，
-     * 分层避免与视差抢占同一属性 */
-    if (ship) {
-      gsap.fromTo(ship,
-        { y: 0, scale: 1, opacity: 0.7 },
-        {
-          y: 120, scale: 0.92, opacity: 0.3, ease: 'none',
-          scrollTrigger: {
-            trigger: section,
-            start: 'top top',
-            end: 'bottom top',
-            scrub: 1
-          }
-        })
-    }
-
-    /* ── 3. 鼠标响应（仅 ≥1025px 桌面档）：quickTo 内建 rAF 节流 ── */
-    if (window.matchMedia('(min-width: 1025px)').matches && shipImg && grid) {
-      const imgX = gsap.quickTo(shipImg, 'x', { duration: 0.6, ease: 'power3.out' })
-      const imgY = gsap.quickTo(shipImg, 'y', { duration: 0.6, ease: 'power3.out' })
-      const gridX = gsap.quickTo(grid, 'x', { duration: 0.8, ease: 'power3.out' })
-      const gridY = gsap.quickTo(grid, 'y', { duration: 0.8, ease: 'power3.out' })
-
-      const onMove = (e) => {
-        // 归一化指针位置到 -0.5 ~ 0.5
-        const nx = e.clientX / window.innerWidth - 0.5
-        const ny = e.clientY / window.innerHeight - 0.5
-        imgX(nx * -16) // 船图反向微移，幅度 ≤16px
-        imgY(ny * -10)
-        gridX(nx * -8) // 网格反向幅度减半，形成前后景纵深
-        gridY(ny * -5)
-      }
-      const onLeave = () => {
-        imgX(0)
-        imgY(0)
-        gridX(0)
-        gridY(0)
-      }
-      section.addEventListener('pointermove', onMove)
-      section.addEventListener('pointerleave', onLeave)
-      // 手动管理清理（context fn 执行期间 ctx 尚未赋值，不能用 ctx.add）
-      pointerCleanup = () => {
-        section.removeEventListener('pointermove', onMove)
-        section.removeEventListener('pointerleave', onLeave)
-      }
-    }
-  }, section)
-})
-
-onUnmounted(() => {
-  pointerCleanup?.()
-  ctx?.revert()
-})
+// Leave the last decoded frame and its caption intact until the requested photo is ready.
+// A later click supersedes the request, not the visible photo or the focused button.
+async function reveal(id, image) {
+  const request = pending.value
+  if (request?.id !== id || request.ready) return
+  const current = () => request === pending.value && aperture.value?.contains(image)
+  try {
+    await image.decode?.()
+  } catch {
+    if (current() && !image.naturalWidth) rejectFrame(id)
+  }
+  if (!current()) return
+  request.ready = true
+  await nextTick()
+  if (!current()) return
+  // Reduced motion has no animation. Changing preference cancels one already in flight.
+  const fade = image.parentElement.getAnimations?.()[0]
+  if (fade) await fade.finished.catch(() => {})
+  if (!current()) return
+  showWindow.value = false
+  briefing.value = false
+  direction.value = request.delta
+  index.value = id
+  pending.value = null
+}
 </script>
 
 <style scoped>
-.hero-section {
+.journal-cover {
   position: relative;
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 0 var(--space-8);
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: center;
   overflow: hidden;
+  min-height: clamp(36rem, min(52vw, 88svh), 54rem);
+  background: radial-gradient(ellipse at 12% 0, #102939 0%, transparent 48%), var(--journal-night);
+  border-bottom: 1px solid var(--journal-rule);
 }
-
-/* 底部渐变过渡：衔接下一 section，消除硬切边缘 */
-.hero-section::after {
+.journal-cover::before {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 140px;
-  background: linear-gradient(180deg, transparent, var(--color-bg, #050508));
+  inset: 0;
+  background-image: radial-gradient(circle, #94c9e04a 0.7px, transparent 1px);
+  background-size: 30px 30px;
+  mask-image: linear-gradient(155deg, #000, transparent 50%);
+}
+.journal-cover__copy,
+.journal-photo {
+  width: var(--journal-width);
+  margin: auto;
+}
+.journal-cover__copy {
+  position: relative;
+  z-index: 1;
+  padding-block: clamp(4rem, 7vw, 8rem) clamp(2.7rem, 5vw, 6rem);
+}
+.journal-cover__identity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--journal-muted);
+  font-size: 0.86rem;
+  font-weight: 500;
+  letter-spacing: 0.11em;
+  margin: 0 0 1.5rem;
+}
+.journal-cover__identity :is(strong, svg) {
+  color: var(--journal-cyan);
+}
+.journal-cover__identity span {
+  margin-inline: 0.1rem -0.25rem;
+  color: #7996ab;
+}
+h1 {
+  font: 750 clamp(3.25rem, 5.85vw, 6rem)/1.13 var(--exp-sans);
+  letter-spacing: -0.04em;
+  color: var(--journal-ice);
+  margin: 0;
+}
+h1 em {
+  font-size: 1.12em;
+  font-style: normal;
+  color: var(--journal-cyan);
+}
+h1 span {
+  color: var(--journal-amber);
+}
+.journal-cover__intro {
+  font: 400 clamp(0.96rem, 1.32vw, 1.18rem)/1.75 var(--exp-sans);
+  letter-spacing: 0.05em;
+  margin: clamp(1.05rem, 1.7vw, 1.75rem) 0 0;
+  color: var(--journal-muted);
+}
+.journal-cover__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  margin-top: clamp(1.35rem, 2.6vw, 2.5rem);
+}
+.scene-aperture {
+  display: block;
+  position: absolute;
+  inset: 0 0 0 24%;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 30%);
+}
+.scene-aperture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   z-index: 2;
   pointer-events: none;
-}
-
-/* 星域粒子背景：限定在 hero 区（覆盖组件默认 fixed） */
-.hero-section__starfield {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-
-.hero-section__grid {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-
-/* 船图全屏铺满作背景层 */
-.hero-section__ship {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-  opacity: 0.65;
-}
-
-.hero-section__ship-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 40%;
-  display: block;
-  /* 色调统一：压向冷蓝，与 UI 主题色系一致，消除"贴图感" */
-  filter: grayscale(0.4) contrast(1.15) brightness(0.7) saturate(1.3) hue-rotate(-10deg);
-}
-
-.hero-section__ship-glow {
-  position: absolute;
-  inset: 0;
   background:
-    radial-gradient(ellipse at center 40%, rgba(74, 158, 255, 0.15) 0%, transparent 60%),
-    linear-gradient(180deg, rgba(5, 5, 8, 0.5) 0%, transparent 40%, transparent 60%, rgba(5, 5, 8, 0.6) 100%);
+    linear-gradient(0deg, var(--journal-night), #060f1a77 20%, transparent 45%),
+    linear-gradient(90deg, #060f1acc, transparent 34%);
 }
-
-/* 扫描光束：周期性掠过船体，强化传感器扫描叙事 */
-.hero-section__ship-scan {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 28%;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(74, 158, 255, 0.04) 30%,
-    rgba(74, 158, 255, 0.1) 50%,
-    rgba(74, 158, 255, 0.04) 70%,
-    transparent 100%);
-  animation: hero-ship-scan 6s linear infinite;
-  pointer-events: none;
-}
-
-@keyframes hero-ship-scan {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(460%); }
-}
-
-/* HUD 目标标注：锁定框风格，连接船图与界面数据层 */
-.hero-section__ship-tag {
-  position: absolute;
-  top: 20%;
-  right: 15%;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2, 8px);
-  pointer-events: none;
-}
-
-.hero-section__ship-tag-line {
-  width: 1px;
-  height: 42px;
-  background: linear-gradient(180deg, rgba(74, 158, 255, 0.7), rgba(74, 158, 255, 0.1));
-  transform: rotate(32deg);
-  transform-origin: top center;
-}
-
-.hero-section__ship-tag-box {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2, 8px) var(--space-3, 12px);
-  border: 1px solid rgba(74, 158, 255, 0.35);
-  background: rgba(5, 10, 20, 0.55);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-}
-
-.hero-section__ship-tag-id {
-  font-family: var(--font-data);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: var(--color-accent, #4a9eff);
-  white-space: nowrap;
-}
-
-.hero-section__ship-tag-data {
-  font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--color-text-label, #b8b8cc);
-  opacity: 0.75;
-  white-space: nowrap;
-}
-
-/* 文字内容居中覆盖在船图之上，偏上定位 */
-.hero-section__content {
-  position: relative;
-  z-index: 3;
-  text-align: center;
-  max-width: 900px;
-  margin: 0 auto;
-  padding-top: 18vh;
-}
-
-.hero-section__badge {
-  margin-bottom: var(--space-5);
-  display: flex;
-  justify-content: center;
-}
-
-.hero-section__title {
-  font-family: var(--font-display);
-  font-weight: 700;
-  line-height: 0.9;
-  letter-spacing: 0.08em;
-  margin: 0 0 var(--space-4);
-}
-
-.hero-section__title-line {
+picture {
   display: block;
-  /* 6vw 而非 8vw：窄窗口下标题随宽度温和收缩，避免挤压 Hero 一屏内容 */
-  font-size: clamp(2.75rem, 6vw, 6rem);
-  color: var(--color-text-heading);
-}
-
-.hero-section__title-line--accent {
-  color: var(--color-accent);
-  text-shadow: var(--glow-accent);
-}
-
-.hero-section__divider {
-  width: 120px;
-  margin: 0 auto var(--space-5);
-}
-
-.hero-section__tagline {
-  font-family: var(--font-data);
-  font-size: var(--text-lg);
-  letter-spacing: 0.2em;
-  color: var(--color-text-label);
-  margin-bottom: var(--space-6);
-}
-
-.hero-section__actions {
-  display: flex;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-/* 主 CTA 脉冲呼吸动画：增强视觉吸引力 */
-.hero-section__cta {
-  animation: cta-pulse 3s ease-in-out infinite;
-}
-
-@keyframes cta-pulse {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(255, 179, 0, 0.3), 0 0 0 0 rgba(255, 179, 0, 0.15);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(255, 179, 0, 0.5), 0 0 0 8px rgba(255, 179, 0, 0);
-  }
-}
-
-/* 滚动指示器：底部居中，引导用户向下 */
-.hero-section__scroll-indicator {
   position: absolute;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  z-index: 3;
-  opacity: 0.5;
+  inset: 0;
 }
-
-.hero-section__scroll-text {
-  font-family: var(--font-data);
-  font-size: var(--text-xs);
-  letter-spacing: 0.3em;
-  color: var(--color-text-label);
+.is-incoming {
+  z-index: 1;
+  opacity: 0;
 }
-
-.hero-section__scroll-line {
-  width: 1px;
-  height: 40px;
-  background: linear-gradient(180deg, var(--color-accent), transparent);
-  position: relative;
-  overflow: hidden;
+.is-incoming.is-ready {
+  opacity: 1;
 }
-
-.hero-section__scroll-line::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
+img {
+  display: block;
+  height: 100%;
   width: 100%;
-  height: 12px;
-  background: var(--color-accent);
-  animation: scroll-drop 2s ease-in-out infinite;
+  object-fit: cover;
+  object-position: 47% 48%;
 }
-
-@keyframes scroll-drop {
-  0% { transform: translateY(-12px); opacity: 0; }
-  50% { opacity: 1; }
-  100% { transform: translateY(40px); opacity: 0; }
+.orbit {
+  position: absolute;
+  right: -3%;
+  top: -5%;
+  width: 57%;
+  height: 96%;
+  color: #b4ecfd;
+  opacity: 0.7;
+  pointer-events: none;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-section__cta {
-    animation: none;
+.is-briefing .orbit {
+  opacity: 0;
+}
+figcaption,
+.log-link,
+.scene-controls,
+.scene-controls button,
+.scene-info {
+  display: flex;
+  align-items: center;
+}
+figcaption {
+  position: relative;
+  gap: clamp(1.2rem, 2.25vw, 2.65rem);
+  padding-block: 1rem clamp(1.8rem, 3.15vw, 3.3rem);
+}
+.log-link {
+  gap: 0.75rem;
+  min-height: 46px;
+  color: var(--journal-ice);
+  text-decoration: none;
+  font-size: 0.82rem;
+  letter-spacing: 0.1em;
+}
+.log-link :is(svg, span) {
+  color: var(--journal-cyan);
+}
+.log-link span {
+  font: 0.7rem/1.3 var(--journal-mono);
+  letter-spacing: 0.18em;
+}
+.log-link:hover {
+  color: var(--journal-cyan);
+}
+.journal-photo__rail {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--journal-cyan) 1.8rem, var(--journal-rule) 1.8rem);
+}
+.scene-info {
+  gap: 1.2rem;
+}
+.scene-index {
+  font: 500 1.3rem/1 var(--journal-mono);
+  color: var(--journal-cyan);
+}
+.scene-index span {
+  margin-left: 0.35rem;
+  font-size: 0.8rem;
+  color: #a1baca;
+}
+.scene-name {
+  font-size: 0.9rem;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+}
+.scene-name small {
+  display: block;
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  color: #a1baca;
+  margin: 0.18rem 0 0 -0.45em;
+}
+.scene-controls {
+  gap: 0.45rem;
+}
+.scene-controls button {
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  background: #071724c9;
+  border: 1px solid #4b687a;
+  transition:
+    background-color 180ms,
+    border-color 180ms;
+}
+.scene-controls svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  width: 19px;
+}
+.scene-controls button:is(:hover, :focus-visible) {
+  color: var(--journal-cyan);
+  background: #133244;
+  border-color: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body.reduce-motion .scene-controls button {
+    transition: none;
   }
-  .hero-section__scroll-line::after {
-    animation: none;
-    opacity: 0.5;
+  body:not(.reduce-motion) .is-opening img {
+    animation: approach 2.9s cubic-bezier(0.2, 0.58, 0.2, 1) both;
   }
-  .hero-section__ship-scan {
-    animation: none;
+  body:not(.reduce-motion) .is-briefing .orbit {
+    transition: opacity 700ms 560ms;
+  }
+  body:not(.reduce-motion) .is-incoming.is-ready {
+    animation: dissolve 300ms cubic-bezier(0.32, 0, 0.24, 1);
+  }
+  body:not(.reduce-motion) .scene-name:is(.from-next, .from-previous) {
+    animation: caption-arrival 190ms ease-out;
+  }
+  .scene-name.from-previous {
+    --cue-offset: -6px;
+  }
+}
+@keyframes approach {
+  from {
+    transform: scale(1.075) translate(-1.1%, 0.6%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes dissolve {
+  from {
     opacity: 0;
   }
-}
-
-.hero-section__corner {
-  position: absolute;
-  z-index: 3;
-}
-
-.hero-section__corner--tl { top: 2rem; left: 2rem; }
-.hero-section__corner--br { bottom: 2rem; right: 2rem; }
-
-@media (max-width: 1024px) {
-  .hero-section {
-    padding: var(--space-16) var(--space-5);
+  to {
+    opacity: 1;
   }
-  .hero-section__ship {
-    opacity: 0.45;
+}
+@keyframes caption-arrival {
+  from {
+    transform: translateX(var(--cue-offset, 6px));
+    opacity: 0.75;
   }
-  /* 移动/平板端隐藏 HUD 标注：船图为弱化背景，标注无锚点意义 */
-  .hero-section__ship-tag {
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (max-width: 1000px) {
+  h1 {
+    font-size: 5.9vw;
+  }
+  .journal-cover__intro {
+    max-width: 12em;
+  }
+  .journal-cover__actions {
+    gap: 0.55rem;
+  }
+  .journal-cover__actions a {
+    padding-inline: 0.85rem;
+  }
+}
+@media (max-width: 760px) {
+  .journal-cover {
+    --photo-height: clamp(16rem, 75vw, 24rem);
+    min-height: 0;
+    background: var(--journal-night);
+  }
+  .scene-aperture {
+    inset: 0 0 auto;
+    height: var(--photo-height);
+    mask-image: linear-gradient(180deg, #000 54%, transparent 100%);
+  }
+  .scene-aperture::after {
+    background: linear-gradient(0deg, var(--journal-night), transparent 40%);
+  }
+  .orbit {
+    inset: 0 0 auto auto;
+    width: 82%;
+    height: var(--photo-height);
+  }
+  .journal-cover__copy {
+    padding-block: calc(var(--photo-height) - 2.6rem) 1.7rem;
+  }
+  .journal-cover__identity {
+    font-size: 0.75rem;
+    gap: 0.45rem;
+    margin-bottom: 0.72rem;
+    letter-spacing: 0.05em;
+  }
+  .journal-cover__identity svg {
+    width: 22px;
+  }
+  h1 {
+    font-size: clamp(2.6rem, 11.6vw, 4rem);
+    line-height: 1.14;
+  }
+  .journal-cover__intro {
+    margin-top: 0.85rem;
+    max-width: unset;
+    font-size: 0.91rem;
+    letter-spacing: 0.01em;
+  }
+  .journal-cover__actions {
+    margin-top: 1.2rem;
+    gap: 0.7rem;
+  }
+  .journal-cover__actions a {
+    padding-inline: clamp(0.68rem, 3.2vw, 1.3rem);
+  }
+  .log-link,
+  .journal-photo__rail {
     display: none;
   }
-  .hero-section__content {
-    max-width: 100%;
-    /* 10vh 而非 14vh：矮窗口下内容更靠上，减少溢出一屏需滚动才能看全 */
-    padding-top: 10vh;
+  figcaption {
+    border-top: 1px solid var(--journal-rule);
+    padding-block: 0.85rem 1.1rem;
+    gap: 0.55rem;
+    justify-content: flex-start;
+    column-gap: clamp(1rem, 5vw, 1.8rem);
   }
-  .hero-section__scroll-indicator {
-    display: none;
+  /* Keep the fixed recruiter clear of the gallery controls on short phones. */
+  .scene-controls {
+    order: -1;
+  }
+  .scene-info {
+    gap: 0.65rem;
+  }
+  .scene-index {
+    font-size: 1rem;
+  }
+  .scene-controls button {
+    width: 44px;
+    height: 44px;
   }
 }
-
-/* 窄窗船图缓解裁切：竖长视口下 cover 仅露 ~33% 宽度，
-   改为 75% 高度带显示更多船体，底部由 ship-glow 渐变与 ::after 过渡衔接 */
-@media (max-width: 768px) {
-  .hero-section__ship-img {
-    height: 75%;
+@media (max-width: 400px) {
+  .scene-index span {
+    display: block;
+    margin: 0.2rem 0 0;
   }
 }
-
-/* 超宽屏：hero 主标题与船图随容器扩张，保持电影级比例 */
-@media (min-width: 1920px) {
-  .hero-section__title-line {
-    font-size: clamp(2.75rem, 6vw, 7rem);
+@media (max-width: 355px) {
+  .journal-cover__actions {
+    gap: 0.4rem;
+  }
+  .journal-cover__actions a {
+    font-size: 0.85rem;
+    gap: 0.4rem;
+  }
+  .scene-info {
+    gap: 0.45rem;
+  }
+  .scene-name small {
+    font-size: 0.6rem;
+  }
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  figcaption {
+    padding-right: max(0px, calc(9rem - var(--exp-gutter)));
   }
 }
 </style>

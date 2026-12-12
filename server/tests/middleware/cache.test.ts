@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
+import { EventEmitter } from 'node:events'
 
 // Mock logger
 jest.mock('../../src/utils/logger.js', () => ({
@@ -27,7 +28,7 @@ function createMockReq(overrides: Record<string, unknown> = {}) {
 
 function createMockRes() {
   const headers: Record<string, string> = {}
-  const res = {
+  const res = Object.assign(new EventEmitter(), {
     statusCode: 200,
     headers,
     _body: null as unknown,
@@ -50,7 +51,7 @@ function createMockRes() {
       res.statusCode = code
       return res
     },
-  }
+  })
   return res
 }
 
@@ -156,6 +157,33 @@ describe('cacheMiddleware', () => {
   })
 
   describe('缓存命中', () => {
+    it.each([404, 503, 200])('不缓存失败响应 %i', code => {
+      const res = createMockRes()
+      middleware(createMockReq() as any, res as any, jest.fn())
+      res.status(code).json({ success: false })
+      expect(getCacheStats().size).toBe(0)
+    })
+
+    it('版本与兼容路径共享键，查询值中的分隔符不与独立参数冲突', () => {
+      const read = (path: string, query: string) => {
+        const res = createMockRes()
+        middleware(createMockReq({ path, url: path + '?' + query }) as any, res as any, jest.fn())
+        return res
+      }
+      read('/api/v1/members', 'a=1&b=2').json({ success: true, data: [] })
+      expect(read('/api/members', 'b=2&a=1').headers['X-Cache']).toBe('HIT')
+      expect(read('/api/members', 'a=1%26b%3D2').headers['X-Cache']).toBeUndefined()
+    })
+
+    it('读请求晚于写操作完成时不回填旧数据', () => {
+      const stale = createMockRes()
+      middleware(createMockReq() as any, stale as any, jest.fn())
+      const write = createMockRes()
+      cacheInvalidationMiddleware(createMockReq({ method: 'PUT', path: '/api/v1/members/id' }) as any, write as any, jest.fn())
+      write.emit('finish')
+      stale.json({ success: true })
+      expect(getCacheStats().size).toBe(0)
+    })
     it('命中时应返回 X-Cache: HIT', () => {
       const req1 = createMockReq({ method: 'GET', path: '/api/members' })
       const res1 = createMockRes()
@@ -164,7 +192,7 @@ describe('cacheMiddleware', () => {
       // 执行 next 回调以触发 res.json 拦截
       const nextCallback = next1.mock.calls[0]?.[0]
       if (typeof nextCallback === 'function') nextCallback()
-      res1.json({ data: [{ id: 1 }] })
+      res1.json({ success: true, data: [{ id: 1 }] })
 
       const req2 = createMockReq({ method: 'GET', path: '/api/members' })
       const res2 = createMockRes()
@@ -181,7 +209,7 @@ describe('cacheMiddleware', () => {
       middleware(req1 as any, res1 as any, next1)
       const nextCallback = next1.mock.calls[0]?.[0]
       if (typeof nextCallback === 'function') nextCallback()
-      res1.json({ data: [{ id: 1 }] })
+      res1.json({ success: true, data: [{ id: 1 }] })
 
       const etag = res1.headers['ETag']
 
@@ -208,11 +236,11 @@ describe('cacheMiddleware', () => {
       expect(next).toHaveBeenCalled()
 
       // 模拟后续中间件返回
-      res.json({ data: [] })
+      res.json({ success: true, data: [] })
 
       const entry = memoryCache.get('GET:/api/members')
       expect(entry).toBeDefined()
-      expect(JSON.parse(entry!.body)).toEqual({ data: [] })
+      expect(JSON.parse(entry!.body)).toEqual({ success: true, data: [] })
       expect(res.headers['X-Cache']).toBe('MISS')
     })
   })
@@ -233,6 +261,8 @@ describe('cacheInvalidationMiddleware', () => {
     cacheInvalidationMiddleware(req as any, res as any, next)
 
     expect(next).toHaveBeenCalled()
+    expect(memoryCache.get('GET:/api/members')).toBeDefined()
+    res.emit('finish')
     expect(memoryCache.get('GET:/api/members')).toBeUndefined()
   })
 
@@ -255,9 +285,9 @@ describe('setCacheRules', () => {
     clearAllCache()
   })
 
-  it('应支持自定义缓存规则', () => {
+  it('私有规则不进入共享缓存', () => {
     setCacheRules([
-      { path: '/api/custom', ttl: 120, maxAge: 60, public: false }
+      { path: '/api/custom', ttl: 120, public: false }
     ])
 
     const middleware = cacheMiddleware()
@@ -268,8 +298,8 @@ describe('setCacheRules', () => {
     middleware(req as any, res as any, next)
     expect(next).toHaveBeenCalled()
 
-    res.json({ result: 'ok' })
+    res.json({ success: true })
     const entry = memoryCache.get('GET:/api/custom')
-    expect(entry).toBeDefined()
+    expect(entry).toBeUndefined()
   })
 })

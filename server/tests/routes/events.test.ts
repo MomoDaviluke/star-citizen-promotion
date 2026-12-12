@@ -28,6 +28,10 @@ jest.unstable_mockModule('../../src/services/eventService.js', () => ({
 }))
 
 jest.unstable_mockModule('../../src/middleware/auth.js', () => ({
+  optionalAuth: (req: any, _res: any, next: any) => {
+    if (req.headers.authorization) req.user = { id: 'user-1', role: 'member' }
+    next()
+  },
   authenticate: (req: any, _res: any, next: any) => {
     if (!req.headers.authorization) return next({ statusCode: 401, message: '缺少认证令牌' })
     req.user = { id: 'user-1', role: 'admin' }
@@ -81,6 +85,19 @@ describe('GET /api/events', () => {
     expect(res.body.pagination.total).toBe(1)
   })
 
+  it.each([true, false])('列表仅给出人数和本人状态，登录=%s', async loggedIn => {
+    mockGetEvents.mockResolvedValueOnce({
+      events: [{ id: 'e1', creator_id: 'user-2', participants: ['user-1', 'user-2'] }],
+      pagination: { total: 1 }
+    })
+    const req = request(app).get('/api/events')
+    if (loggedIn) req.set('Authorization', 'Bearer test')
+    const res = await req
+    expect(res.body.data[0]).toMatchObject({ participantCount: 2, joined: loggedIn })
+    expect(res.text).not.toContain('user-')
+    expect(res.headers['cache-control']).toContain('no-store')
+  })
+
   it('应支持日期范围筛选', async () => {
     mockGetEvents.mockResolvedValueOnce({ events: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } })
 
@@ -99,6 +116,13 @@ describe('GET /api/events/export', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     app = createApp()
+  })
+
+  it('超出 100 条时响应头只含可编码字符', async () => {
+    mockGetEvents.mockResolvedValueOnce({ events: Array(100).fill({ id: '1' }), pagination: { total: 101, hasMore: true } })
+    const res = await request(app).get('/api/events/export')
+    expect(res.status).toBe(200)
+    expect(res.headers['x-export-limit']).toBe('100')
   })
 
   it('应导出 ICS 日历文件', async () => {

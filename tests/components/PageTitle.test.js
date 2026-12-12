@@ -18,7 +18,7 @@ describe('PageTitle 组件', () => {
 
     expect(wrapper.find('h1').text()).toBe('测试标题')
     expect(wrapper.find('p.subtitle').text()).toBe('测试副标题')
-    expect(wrapper.find('p.kicker').text()).toBe('UEE TRANSMISSION')
+    expect(wrapper.get('header').find('h1').exists()).toBe(true)
   })
 
   it('副标题应为可选', () => {
@@ -32,25 +32,14 @@ describe('PageTitle 组件', () => {
     expect(wrapper.find('p.subtitle').text()).toBe('')
   })
 
-  it('应包含装饰元素', () => {
+  it('应只呈现一个标题', () => {
     const wrapper = mount(PageTitle, {
       props: {
         title: '测试标题'
       }
     })
 
-    expect(wrapper.find('.title-decoration').exists()).toBe(true)
-    expect(wrapper.find('.deco-line').exists()).toBe(true)
-    expect(wrapper.find('.deco-dot').exists()).toBe(true)
-  })
-
-  it('应包含底部装饰元素', () => {
-    const wrapper = mount(PageTitle, {
-      props: {
-        title: '测试标题'
-      }
-    })
-
-    expect(wrapper.find('.title-decoration-bottom').exists()).toBe(true)
+    expect(wrapper.findAll('h1')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('UEE TRANSMISSION')
   })
 })

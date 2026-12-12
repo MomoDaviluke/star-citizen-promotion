@@ -12,7 +12,7 @@ export const PROJECT_STATUS_MAP = {
   active: '进行中',
   planning: '计划中',
   completed: '已完成',
-  paused: '已暂停'
+  cancelled: '已取消'
 }
 
 /**
@@ -20,7 +20,14 @@ export const PROJECT_STATUS_MAP = {
  */
 export const MEMBER_STATUS_MAP = {
   active: '活跃',
-  inactive: '非活跃'
+  inactive: '非活跃',
+  retired: '已退役'
+}
+
+export const PILOT_STATUS_MAP = {
+  active: '活跃',
+  inactive: '非活跃',
+  kia: 'KIA'
 }
 
 /**

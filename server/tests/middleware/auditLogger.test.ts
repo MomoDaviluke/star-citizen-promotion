@@ -103,6 +103,42 @@ describe('auditLogger', () => {
   })
 
   describe('审计日志写入', () => {
+    it.each(['/api', '/api/v1'])('挂载在 %s 的同一项写操作应只登记一次且不保存申请正文', async (prefix) => {
+      // Express presents a mount-relative URL to middleware. A later child
+      // router changes it again before the response is sent.
+      req.url = '/applications?view=summary'
+      req.originalUrl = prefix + req.url
+      req.body = { email: 'applicant@example.test', reason: 'private', note: 'internal' }
+      auditLogger(req, res, next)
+      req.url = '/'
+      await res.json({ success: true, data: { id: 'application-1', email: 'private@example.test' } })
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+      const params = mockQuery.mock.calls[0][1]
+      expect(params[3]).toBe('application')
+      expect(params[4]).toBe('application-1')
+      expect(params[5]).not.toContain('private')
+      const details = JSON.parse(params[5])
+      expect(details.path).toBe('/api/applications')
+      expect(details).not.toHaveProperty('body')
+    })
+
+    it.each([
+      ['auth/login', 'login', 'user'], ['auth/logout', 'logout', 'user'],
+      ['auth/register', 'register', 'user'], ['auth/refresh', 'refresh', 'user'],
+      ['events', 'create', 'event'], ['events/abc/join', 'join', 'event'],
+      ['events/abc/leave', 'leave', 'event'], ['fleet', 'create', 'ship'],
+      ['settings', 'update', 'setting'], ['admin/clear-cache', 'clear_cache', 'admin'],
+      ['admin/reset-db', 'reset_db', 'admin']
+    ])('区分 %s 的操作和资源，失败时不采信响应 ID', async (path, action, entity) => {
+      req.url = '/api/v1/' + path
+      if (path === 'settings') req.method = 'PUT'
+      res.statusCode = 403
+      auditLogger(req, res, next)
+      await res.json({ success: false, data: { id: 'untrusted' } })
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+      expect(mockQuery.mock.calls[0][1].slice(2, 5)).toEqual([action, entity, null])
+    })
+
     it('成功响应应写入审计日志', async () => {
       auditLogger(req, res, next)
       const wrappedJson = res.json
@@ -133,28 +169,40 @@ describe('auditLogger', () => {
   })
 
   describe('敏感信息脱敏', () => {
-    it('密码字段应被脱敏', async () => {
+    it('认证审计不保留用户名或密码字段', async () => {
       req.body = { username: 'test', password: 'secret123' }
       req.url = '/api/auth'
       auditLogger(req, res, next)
       const wrappedJson = res.json
       await wrappedJson({ success: true })
       const detailsJson = JSON.parse(mockQuery.mock.calls[0][1][5])
-      expect(detailsJson.body.password).toBe('[REDACTED]')
-      expect(detailsJson.body.username).toBe('test')
+      expect(detailsJson).not.toHaveProperty('body')
     })
 
-    it('token 字段应被脱敏', async () => {
+    it('普通写操作也不保留用户提供的字段', async () => {
       req.body = { name: 'test', token: 'bearer-xxx' }
       auditLogger(req, res, next)
       const wrappedJson = res.json
       await wrappedJson({ success: true })
       const detailsJson = JSON.parse(mockQuery.mock.calls[0][1][5])
-      expect(detailsJson.body.token).toBe('[REDACTED]')
+      expect(detailsJson).not.toHaveProperty('body')
     })
   })
 
   describe('实体类型识别', () => {
+    it('混合大小写的路径使用同一个资源分组并保留原始实体标识', async () => {
+      const id = 'ABCD1234-1234-ABCD-1234-ABCD1234ABCD'
+      req.originalUrl = '/API/V1/MeMbErS/' + id
+      req.route = { path: '/:id' }
+      auditLogger(req, res, next)
+      await res.json({ success: true })
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+      const params = mockQuery.mock.calls[0][1]
+      expect(params[3]).toBe('member')
+      expect(params[4]).toBe(id)
+      expect(JSON.parse(params[5]).path).toBe('/api/members/:id')
+    })
+
     it('members 路径应识别为 member', async () => {
       req.url = '/api/members'
       auditLogger(req, res, next)

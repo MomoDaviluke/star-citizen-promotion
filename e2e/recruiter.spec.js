@@ -20,6 +20,7 @@ const CHAT_SSE_BODY = [
   'event: done',
   'data: {}',
   '',
+  '',
 ].join('\n')
 
 test.describe('AI 招募官完整链路', () => {
@@ -32,12 +33,15 @@ test.describe('AI 招募官完整链路', () => {
       }
     })
 
+    await page.route('**/api/**', (route) => route.fulfill({ status: 503, json: { error: '仅测试 AI 接口' } }))
     await page.route('**/api/v1/ai/recruiter/session', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: SESSION_BODY })
     )
-    await page.route('**/api/v1/ai/recruiter/suggest*', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: SUGGEST_BODY })
-    )
+    await page.route('**/api/v1/ai/recruiter/suggest', route => {
+      expect(route.request().method()).toBe('POST')
+      expect(route.request().postDataJSON()).toMatchObject({ sessionId: 'e2e-session-1' })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: SUGGEST_BODY })
+    })
     await page.route('**/api/v1/ai/recruiter/chat', (route) =>
       route.fulfill({ status: 200, contentType: 'text/event-stream', body: CHAT_SSE_BODY })
     )
@@ -45,6 +49,51 @@ test.describe('AI 招募官完整链路', () => {
     await page.route('**/api/v1/analytics', (route) =>
       route.fulfill({ status: 204, body: '' })
     )
+  })
+
+  test('移动终端保留足够的点按区和对话空间，键盘弹出不遮挡输入', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto('/')
+    const launch = page.locator('.recruiter-trigger')
+    await launch.click()
+    const dialog = page.getByRole('dialog', { name: 'AI 招募官终端' })
+    await expect(dialog.locator('.suggestion-bubble').first()).toBeVisible()
+    await expect(dialog).toHaveJSProperty('open', true)
+    expect(await dialog.evaluate(el => el.matches(':modal') && el.contains(document.activeElement))).toBe(true)
+    for (const [width, height] of [[320, 568], [768, 1024], [812, 375], [915, 412], [375, 812]]) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(async () => (await dialog.boundingBox()).width).toBeLessThanOrEqual(width)
+      await expect.poll(async () => (await dialog.locator('.chat-area').boundingBox()).height).toBeGreaterThan(120)
+      for (const control of await dialog.locator('input, button').all()) {
+        const rect = await control.boundingBox()
+        expect(rect.width).toBeGreaterThanOrEqual(44)
+        expect(rect.height).toBeGreaterThanOrEqual(44)
+      }
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+
+    const input = dialog.locator('.chat-input')
+    await input.focus()
+    // 模拟键盘仅缩小 visualViewport，layout viewport 高度不变。
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, 'height', { value: 360, configurable: true })
+      Object.defineProperty(window.visualViewport, 'offsetTop', { value: 12, configurable: true })
+      window.visualViewport.dispatchEvent(new Event('resize'))
+    })
+    await expect.poll(async () => {
+      const rect = await input.boundingBox()
+      return rect.y + rect.height
+    }).toBeLessThanOrEqual(372)
+    await expect(input).toHaveCSS('font-size', '16px')
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, 'height', { value: 230, configurable: true })
+      window.visualViewport.dispatchEvent(new Event('resize'))
+    })
+    await expect(dialog.locator('.quick-suggestions')).toBeHidden()
+    await expect.poll(async () => (await dialog.locator('.chat-area').boundingBox()).height).toBeGreaterThan(70)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(launch).toBeFocused()
   })
 
   test('打开终端应初始化会话并渲染欢迎语', async ({ page }) => {
@@ -91,7 +140,7 @@ test.describe('AI 招募官完整链路', () => {
 
     // 点击「提交申请」快捷建议 → 跳转申请页并携带画像
     await page.locator('.suggestion-bubble', { hasText: '提交申请' }).click()
-    await expect(page).toHaveURL(/\/join\?ai_profile=/)
+    await expect(page).toHaveURL(/\/join$/)
 
     // 申请表出现 AI 画像预填 banner
     await expect(page.locator('.ai-prefill-banner')).toBeVisible()
@@ -101,6 +150,66 @@ test.describe('AI 招募官完整链路', () => {
     await expect(experience).toHaveValue(/玩法偏好:PVP 战斗/)
     await expect(experience).toHaveValue(/技能等级:老手/)
     await expect(experience).toHaveValue(/拥有舰船:Anvil Arrow/)
+    await expect(experience).toBeVisible()
+    await page.reload()
+    await expect(page.locator('.ai-prefill-banner')).toHaveCount(0)
+    await expect(page.locator('#join-experience')).toHaveValue('')
+  })
+
+  test('会话 503 和 SSE error 后保留原稿，恢复后可以直接重试', async ({ page }) => {
+    let attempts = 0
+    let chats = 0
+    await page.route('**/api/v1/ai/recruiter/session', (route) =>
+      ++attempts < 3 ? route.fulfill({ status: 503, json: { error: '服务未启用' } }) : route.fallback()
+    )
+    await page.route('**/api/v1/ai/recruiter/chat', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ message: '我想加入', sessionId: 'e2e-session-1' })
+      return ++chats === 1
+        ? route.fulfill({ contentType: 'text/event-stream', body: 'event: error\ndata: {"error":"回答中断"}\n\n' })
+        : route.fallback()
+    })
+    await page.goto('/')
+    await page.locator('.recruiter-trigger').click()
+    const input = page.locator('.chat-input')
+    const alert = page.locator('.error-bar')
+    await expect(alert).toContainText('连接失败')
+    await input.fill('我想加入')
+    await input.press('Enter')
+    await expect.poll(() => attempts).toBe(2)
+    await expect(alert).toContainText('连接失败')
+    await expect(input).toHaveValue('我想加入')
+    expect(chats).toBe(0)
+    await page.locator('.send-btn').click()
+    await expect(alert).toContainText('回答中断')
+    await expect(input).toHaveValue('我想加入')
+    await input.press('Enter')
+    await expect(page.locator('.chat-message--assistant').last()).toContainText('已记录你的偏好')
+    await expect(input).toHaveValue('')
+    await expect(alert).toBeHidden()
+    expect(chats).toBe(2)
+  })
+
+  test('Agent 提前断流保留部分回答，重新发送不带入失败轮次', async ({ page }) => {
+    let attempts = 0
+    await page.route('**/api/v1/ai/agent/chat', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ message: '活动时间', history: [] })
+      const body = ++attempts === 1
+        ? 'event: token\ndata: {"content":"部分回答"}\n\n'
+        : 'event: token\r\ndata: {"content":"完整回答"}\r\n\r\nevent: done\r\ndata: {}\r\n\r\n'
+      return route.fulfill({ contentType: 'text/event-stream', body })
+    })
+    await page.goto('/')
+    await page.locator('.recruiter-trigger').click()
+    await page.getByRole('tab', { name: 'AGENT' }).click()
+    const input = page.locator('.chat-input')
+    await input.fill('活动时间')
+    await input.press('Enter')
+    await expect(page.locator('.error-bar')).toContainText('中断')
+    await expect(page.locator('.chat-message--assistant').last()).toContainText('部分回答')
+    await expect(input).toHaveValue('活动时间')
+    await input.press('Enter')
+    await expect(page.locator('.chat-message--assistant').last()).toContainText('完整回答')
+    await expect(input).toHaveValue('')
   })
 
   test('普通快捷建议按对话消息发送，不跳转', async ({ page }) => {
@@ -118,3 +227,25 @@ test.describe('AI 招募官完整链路', () => {
     expect(page.url()).not.toContain('/join')
   })
 })
+
+for (const [width, height] of [[390, 760], [414, 896]]) {
+  test('招募官行内入口不会截走首页航线或活动链接 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    let sessionCount = 0
+    await page.route('**/api/**', route => {
+      if (route.request().url().endsWith('/ai/recruiter/session')) sessionCount++
+      return route.fulfill({ status: 503, json: { success: false } })
+    })
+    await page.goto('/')
+    const link = width === 390
+      ? page.getByRole('navigation', { name: '本页航线' }).getByRole('link', { name: '加入舰队' })
+      : page.locator('.journal-activity__heading a').first()
+    await expect(link).toBeVisible()
+    const box = await link.boundingBox()
+    // Hit the real target center, not a Playwright-selected alternative point.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page).toHaveURL(width === 390 ? /#enlist$/ : /\/projects$/)
+    expect(sessionCount).toBe(0)
+    await expect(page.locator('dialog[open]')).toHaveCount(0)
+  })
+}

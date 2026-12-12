@@ -4,15 +4,7 @@
  * @module server/config
  */
 
-import dotenv from 'dotenv'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-const envFile = process.env.NODE_ENV === 'production' ? '.env.production' : '.env.development'
-dotenv.config({ path: join(__dirname, '../../', envFile) })
+import './environment.js'
 
 const nodeEnv = process.env.NODE_ENV || 'development'
 
@@ -43,6 +35,7 @@ function getJwtSecret(): string {
 }
 
 export interface DatabaseConfig {
+  serverPublicKey?: string
   host: string
   port: number
   user: string
@@ -122,11 +115,12 @@ export const config: AppConfig = {
   },
 
   database: {
+    serverPublicKey: process.env.DB_SERVER_PUBLIC_KEY?.replace(/\\n/g, '\n') || undefined,
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '3306', 10),
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || (nodeEnv === 'test' ? '' : ''),
-    name: process.env.DB_NAME || 'star_citizen_promotion',
+    name: process.env.DB_NAME || (nodeEnv === 'test' ? 'test_db' : 'star_citizen_promotion'),
     waitForConnections: true,
     connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10),
     queueLimit: 0,

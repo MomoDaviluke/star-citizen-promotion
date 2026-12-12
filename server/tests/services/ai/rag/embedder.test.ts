@@ -19,7 +19,7 @@ describe('Embedder', () => {
   it('embed 应调用主 provider', async () => {
     const result = await embedder.embed('text')
     expect(result).toEqual([0.1, 0.2, 0.3])
-    expect(mockRegistry.embed.embed).toHaveBeenCalledWith(['text'])
+    expect(mockRegistry.embed.embed).toHaveBeenCalledWith(['text'], expect.any(AbortSignal))
   })
 
   it('embedBatch 应批量调用', async () => {

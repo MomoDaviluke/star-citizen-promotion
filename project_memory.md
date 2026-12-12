@@ -1,10 +1,14 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-08-31
-> **当前版本**: v1.9.0
-> **当前阶段**: 前端 Agent 模式（MCP 工具调用可视化）+ MCP 外部客户端接入文档 + README 全面美化（对照 JD 补缺陷第二轮收官）
+> **最后更新**: 2026-12-13（V6「穿过舷窗」候选版同步为主仓库唯一开发基底）
+> **当前版本**: v1.9.0（V6 发布候选基线）
+> **当前阶段**: V6 唯一基底已收口至主仓库 `star-citizen-promotion`（含「穿过舷窗」前端、私密回执申请流、15 条 E2E 与 15 条迁移）。两端 typecheck/单测/构建全绿（前端 723 / 后端 822）。下一步按用户选择推进 V6 前端细节精修或上线前收尾（Docker 冷构建、退出/改密会话服务端撤销、隔离预发布演练）；仍未提交或部署。
 
----
+## 知识库（可复用长期记忆入口）
+
+**仓库层** `docs/knowledge/`：00 总览与权威口径（含缺陷表 **D-1~D-25** + 高频命令 + 权威文件裁决序）｜01 模块地图行号索引｜02+02b 后端双视角｜03+03b AI/MCP 双视角｜04 前端架构｜05 测试与运维｜06 决策与教训档案｜99 本次会话交付记录。
+**记忆层**（Mnemon Documents，跨会话直接复用）：`Stellar Nexus 00/01/02/02b/03/04/05` 七分册，与仓库层一一对应且已同步 2026-10-20 二次复核修正。⚠️ **02 与 02b 是同一主题的两半**（主册止于第 7 节，补全册自第 8 节起），两册并读才完整。
+冲突裁决：**代码 > 知识库 > 旧文档**；各文档末"存疑清单"先读再用。⚠️ 二次复核已实证知识库自身 6 处失真（jest 阈值标签映射、rum/analytics 无 inline 限流、id VARCHAR 口径、前端静态计数口径、D-14/D-18 定性、D-6/D-10 表述），全部回代码修正完毕。
 
 ## 项目概况
 
@@ -12,10 +16,10 @@
 - **架构**: Vue 3 + Vite 8 前端 / Express 4 + TypeScript 后端（三层 Routes→Services→DB）
 - **存储**: MySQL 8.0（主库，11 张表）+ PostgreSQL/pgvector（AI 向量库）+ Redis（LLM 缓存）
 - **AI**: 多 Provider 降级链（豆包/DeepSeek/Anthropic，无 key 自动 disabled 不阻断启动）+ RAG（pgvector）+ MCP 工具调用（v1.8.0，ReAct Agent 循环 + 3 个实时数据工具）
-- **测试**: 后端 64 套件 / 721 tests；前端 616 tests（2026-08-31 实测）；前端覆盖率门禁 65 四项统一（实测 69.35~70.41）；后端覆盖率语句 84.22%（MCP 模块 97.85%）
+- **测试**: 2026-12-12 隔离副本，前端 56 个文件 / 643 条通过，后端 64 个套件 / 727 条通过，语句覆盖率分别为 85.17% 和 84.31%。启用 API 的 Chromium 套件 64 过、1 败，见 R27。
 - **安全**: JWT httpOnly cookie + helmet + 速率限制 + metrics IP 白名单
 
-## 当前进度（2026-08-30 实测）
+## 当前进度（2026-12-12 复核）
 
 - [x] v1.6.2 上线前评审修复（js-yaml CVE、覆盖率门禁、版本对齐）
 - [x] 本地连通性全链路实测通过（见下方验证记录）
@@ -43,7 +47,17 @@
 - [x] **v1.8.0 MCP 全链路（2026-08-31，对照 AI 全栈岗位 JD 补缺陷）**：`server/src/mcp/` 协议层（JSON-RPC 2.0 + initialize/tools/list/tools/call + InProcessTransport）+ 3 个 Service 层只读工具（query_fleet/get_fleet_stats/query_events）+ ReAct Agent 循环（两阶段生成：决策轮 300 tokens 非流式 → 最终轮流式；tool_call/tool_result 文本协议；降级链三层兜底）+ 新端点 POST /api/v1/mcp 与 POST /api/v1/ai/agent/chat（SSE）。+65 用例（721 总），MCP 模块覆盖率 97.85%。curl 实测：initialize 握手 / tools/list / tools/call 真实查库（4 艘舰船）/ 未知工具 -32602 / Agent 无 key 优雅 error 事件
 - [x] **v1.8.0 Docker 部署验证（2026-08-31）**：compose config 默认 + production profile 双通过；backend 生产镜像多阶段构建成功（2m28s）；3306 与本机原生 MySQL 冲突故不做全栈 up（构建即部署证据）
 - [x] **v1.9.0 前端 Agent 模式 + MCP 外部接入（2026-08-31）**：useMcpAgent composable（SSE 五事件解析 + tool 角色消息模型 + history 组装回传）+ RecruiterTerminal 对话/AGENT 双模式 + ChatStream 工具轨迹 HUD 气泡 + docs/guides/MCP_CLIENT_SETUP.md（Claude Desktop/Cursor 接入）。+22 用例（前端 616→638，50 套件，合计 1359）；修复两处 activeStreaming 绑定遗漏。README 全面美化（MCP badge/亮点前置/一键验证/文档表）。版本 1.8.0→1.9.0，SSH 推送远程
-- [ ] 正式上线部署 M2（nginx + certbot production profile 未启用；**模块矩阵中唯一未完成 P0**，卡在服务器权限）
+- [x] [全栈评审](docs/reports/FULLSTACK_REVIEW_2026-12-12.md)完成，基线为 bffa266 加现有工作区，包含未跟踪的前端依赖文件。未修业务代码。
+- [x] R01、R02 默认生产构建真实提交、查询及失败回归通过，两端 npm 生产审计为 0。仅代表当前锁文件及本次审计结果。
+- [x] R06 构建输入白名单与镜像占位检查、R07 共享刷新和初始化、本地 R27 首页中断与交付产物回归通过。GitHub Actions 尚未远程执行。
+- [x] R08–R11 同邮箱 8 次并发仅成功 1 次，25 小时后可重提。UTC 和上海时区进程均通过入库时间、跨页搜索与审核回读。修复统计和站点设置回读。数据库新连接与驱动统一为 +08:00，未改历史时间。
+- [x] R12、R13、R22 创建与改期按秒保存，验证部分改期、清空结束时间、取消编辑、报名和删除确认。实际展示 101 条活动，导出 100 条时不标记截断，101 条时标记截断。
+- [x] R14–R16 成功公开读取按规范路径缓存，写成功后清理。已验兼容路径连续 404、设置回读、连接池排队与归还、指标端点及面板、回报与审计筛选翻页。
+- [x] R23 日历隐藏创建人和参与者标识，仅附人数和本人状态。公开设置限站点名称、描述和联系邮箱，功能开关只读。访客、成员、管理员均已实测。
+- [ ] R03 申请详情已隔离审核字段。旧邮箱查询和 AI 会话 URL 仍需处理。R04 尚未更改令牌兼容策略。
+- [ ] R20 已校准初始化和本进程 HTTP 缓存按钮说明。Knex 库发布前运行 `server` 下的 `npm run db:migrate` 补齐审核备注列。启动建表和 Knex 尚未统一。
+- [ ] R05 受信代理、R24 审计分类与对象 ID 已修，待预发布验证真实代理来源、限流和各角色操作。部署前按拓扑填写 TRUSTED_PROXIES，默认不信任转发头。
+- [ ] 正式上线部署 M2，待发布阻断解决并具备服务器权限后验证反代、证书与备份恢复。
 
 ## 本地运行环境拓扑（实测验证 2026-08-29）
 
@@ -99,6 +113,9 @@ npm run dev
 
 | 日期 | 决策 | 理由 |
 |------|------|------|
+| 2026-12-13 | 将桌面 V6「穿过舷窗」发布候选版（`stellar-nexus-release-candidate`）同步收口为主仓库 `star-citizen-promotion` 唯一开发基底，并写入 `AGENTS.md` | 消除双目录分叉与误基于旧版开发的问题；保留 Git 历史与本地环境配置，同时继承 V6 前端、私密回执申请流与轻量化 PWA 预缓存（1.41 MB）。 |
+| 2026-12-12 | 按规范化邮箱摘要获取 MySQL 命名锁，事务结束后在原连接释放 | 串行检查滚动 24 小时窗口。适用于共用同一 MySQL 写实例的服务。 |
+| 2026-12-12 | 仅明确公开的成功 GET 进入共享缓存，活动按查看者返回并禁用缓存 | 避免复用错误状态和个人报名状态。 |
 | 2026-08 (v1.6.x) | knexfile 工厂函数化 | 修复三环境配置共享引用污染（TD-11） |
 | 2026-08 (v1.6.1) | Service update 用 affectedRows 判 404 | 移除冗余前置 SELECT，3 次查询降 2 次（TD-7） |
 | 2026-08-24 | server js-yaml override 4.3.1 | 修复 CVE-2026-59870 高危 |
@@ -149,10 +166,46 @@ npm run dev
 - ENG-08: `window.addEventListener` 注册在 setup 顶层却无 `onUnmounted` 摘除 —— 组件卸载后旧闭包仍持有已失效的 ref，反复进出页面会持续累积监听器（AdminLayout ESC 监听即此模式）。SPA 后台布局这类"会重复挂载销毁"的组件必须成对写注册/摘除，测试可用 `vi.spyOn(window,'removeEventListener')` 断言摘除被调用
 - QUAL-22: 覆盖率提升要**先排序再动手**，别凭感觉挑文件。用 `coverage-final.json` 按"函数未覆盖数"降序排 Top 榜，优先攻击 0% 覆盖的整文件——AdminLayout(15) + ShipDetail(22) 两个文件的补测就换来函数覆盖 +4.62%（63.38→68.00），同样的用例量若撒在散点文件上收益接近零。排查后应把"明确不追"的文件（如 planet/rendering 36 个）从分母预期里剔除，避免误判天花板
 
+## Lessons Learned（2026-10-20 知识库审计批次）
+
+- QUAL-23: 单测用假对象绕过真实中间件语义=掩盖缺陷——auditLogger 测试手造 `req.url='/api/members'`，而 Express 实际已剥挂载前缀→生产审计从未写库且全绿。测中间件必须走真实 app 挂载链路
+- QUAL-24: "测试全绿"声明必须绑定 Node 版本（DBG-24 延伸：CI Node20 免疫、本地 Node≥25 挂）
+- QUAL-25: 错误被吞+静默降级组合是排查黑洞——embed 失败仍计 success、写 embedding=NULL 被检索永久跳过；降级路径要可观测（日志/metrics/health 三选一）
+- SEC-13: AI/MCP 全部端点无鉴权（agent/chat 6/min 是 LLM 成本唯一闸）；MCP 工具加任何**写**能力前必须先上鉴权
+- SEC-14: paginatedQuery 的 orderBy 直拼 SQL 无工具层校验——调用方必须自建列名白名单映射（fleetService:53-57 为正确示范）
+- ARCH-02: MCP 工具 handler 必须走 deps 注入 Service 层，禁触 DB；对 Server 零抛出（catch 转 toolErrorResult）
+- ARCH-03: 双前缀 /api 与 /api/v1 是活契约（Deprecation/Sunset 90d 头）；cache/audit 匹配字面量停在 /api/*→v1 缓存全失+审计不写（D-1/D-2，修复基准 req.originalUrl）
+- ARCH-04: cache 与 audit 猴补丁 res.json 的叠加层次=安装顺序契约（index.ts :221 vs :329）
+- ENG-09: `LIMIT ? OFFSET ?` 必须 query() 非 execute()（mysql2 预处理报 Incorrect arguments）；事务 conn.execute 不带 LIMIT 才安全；normalizeParams(ISO→Date) 只走 query 入口
+- ENG-10: DDL 双轨 schema.ts×knex migrations 无自动同步——加表两处同改；init.ts 建表不写 knex_migrations，status 可与实库分叉
+- DBG-26: 配置项可能是死的——requestTimeoutMs/embeddingDim/models.embedding 定义后全链零消费；接线新 env 前先 grep 验证消费点
+- DBG-27: 同一语义两处字面量必漂移——SSE 截断 500 vs 回填 2000 不同源；protocolVersion 常量 vs client 写死字面量
+- PM-05: 单人项目 git 重建史（旧历史在远程 backup/pre-rebuild-20260728）——"全绿/已推送"声明必核远程 HEAD
+
+**已知问题**以 2026-12-12 [全栈评审](docs/reports/FULLSTACK_REVIEW_2026-12-12.md)为当前复核依据。旧 D-1 至 D-25 详见 docs/knowledge/00-overview.md §10 和 §10b。D-20 的限流已移入共享认证路由，D-2 和 D-23 的审计零写入结论已失效。代理地址、缓存和审计覆盖范围见 R05、R14、R24。未复测的历史条目仍保留待核。
+
+## Lessons Learned（2026-12-12 全栈评审）
+
+- QUAL-31: 迁移后必须实际审核一份申请。旧 Knex 建表缺少 `applications.note`，即使不填备注也会导致更新失败。补列前检查列是否存在，回滚时保留已有备注。
+- QUAL-30: 同秒创建的记录按时间和 ID 共同排序。搜索防抖期间锁定翻页，防止延时请求把第二页覆盖成第一页。
+- SEC-31: 账号邮箱匹配不能证明邮箱所有权。申请详情对普通账号只返回 ID、状态和提交时间，审核备注仅管理员可见。
+- QUAL-29: Google Fonts 样式表阻塞页面 load 会造成多页导航超时。改为 load 后加载并用不响应的字体请求回归。页面断言应等待目标元素出现。
+- SEC-30: mysql2 升级后，MySQL 8 的 caching_sha2_password 在无 TLS 冷连接时需可信公钥。CI 从本次服务容器读取 DB_SERVER_PUBLIC_KEY，迁移、种子和运行连接池共用配置。
+- QUAL-28: 招募成功需在同一份待发布产物上核对真实 POST、落库和进度回读。仅断言成功面板会放过模拟提交，E2E 单独注入构建开关也会掩盖发布差异。
+
 ## Change Log
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-13 | **V6 基底收口**：将原桌面 `stellar-nexus-release-candidate` 的 524 个 V6 源码/资产/配置/测试文件完整同步至主仓库 `star-citizen-promotion`（完整保留 `.git`、`.env*`、`AGENTS.md`、`docs/`、`project_memory.md` 与 `dependabot.yml`），并将「唯一 V6 基底」约定写入 `AGENTS.md` 与长期记忆。主仓库实测验证全绿：前端 `typecheck` 通过、Vitest 60 文件 / 723 项通过、`npm run build` 通过（PWA 预缓存 81 项 / 1413.55 KiB）；后端 `typecheck` 通过、Jest 69 套件 / 822 项通过、`tsc` 构建通过。未执行 git 提交、推送或部署。 |
+| 2026-12-12 | R21/R25/R26：区分后台维护与公开精选，统一成员和飞行员创建/更新状态，后台写后回读；AI 并发会话原子保存完整轮次、首问不重复；聊天统计区分尝试、成功、失败和取消，不发送聊天内容。隔离合并后前端 694、后端 801、Chromium 72 通过，两端构建和类型检查通过。隔离 MySQL 8 执行 13 条迁移并实测状态写入回读；另实测 Redis 7 并发与本地 Express 统计接收。完整 Docker 镜像和真实模型预发布联调仍待验收；未提交、推送或部署。 |
+| 2026-12-12 | R17–R19：AI 对话失败保留草稿、可重试和取消，模型超时在首段输出前切换备用、输出后中断提示；注册后同步会话，头像可保留或明确移除，个人资料与改密失败可见。隔离合并后前端 676、后端 779、Chromium 69 通过，两端构建与类型检查通过。通过本地替身验证模型超时和断连；未接真实模型或数据库，未推送或部署。 |
+| 2026-12-12 | 第二批修复申请、管理页、日历、缓存和监控，更新 API 文档。新增 Knex 补列迁移及 CI 真实申请回归脚本。隔离 MySQL 8 空库执行 13 条迁移，重复运行无待执行项，已有列保留 2 条测试备注。Node 24.15.0 下前端 657、后端 760、Chromium 69 全通过，另通过 1 条临时三角色浏览器联调。两端构建和类型检查通过，lint 警告前端 225、后端 25。未运行远程 CI 或部署。 |
+| 2026-12-12 | 首批修复及代理、会话并发、审计改动。隔离安装验证前端 649、后端 740、Chromium 69 全通过。临时 MySQL 8 验证真实申请与审计关联。镜像复测通过临时 Dockerfile 挂载校验过的 npm 离线缓存，生产容器健康检查通过。未部署。 |
+| 2026-12-12 | 新增 [全栈评审](docs/reports/FULLSTACK_REVIEW_2026-12-12.md)，记录 30 项发现、证据和验收条件。临时 MySQL 8、Redis 7 与本地预览服务已停止。未部署，未改业务代码。 |
+| 2026-10-20 | **知识库全量覆盖对账**（docs/knowledge/ 9 份 vs 仓库实物逐文件逐数字交叉核验）：①文件级——server/src 82 个 .ts、src 115 文件、50+64 测试文件、9 spec、13 表、12+1 迁移逐一与知识库提及比对，缺口补齐（01 新增视图 15+8 逐名、planet 7 文件逐名、文档层补 testing-integration/EXECUTION_PLAN 三件套/guides 全量状态标注）；②数字级——638 = 静态 `it(`/`test(` 声明 617 + 5 处 `it.each` 展开 21（python 逐文件精确核算闭合，00 §3 与 05 §1 补双口径注）；721/64 套件/50 套件/9 spec/13 表/12 迁移 实测全吻合；01 修正"22 条路由"为 **21 条命名路由**（grep `name: '` 实测；04 路由表 22 path 行含无 name 的 /admin 父 redirect+catch-all，口径已统一）；③docs 23 份逐文件版本头核验回填 00 §2 失真清单（23=非存档类全量，postman-exploration.md 与 superpowers/specs/ 两份历史存档快照未列入；补 METRICS.md 07-25 最陈旧且 /metrics 示例已证伪、EXECUTION_PLAN.md 被取代、API/CONFIG/DEVELOPMENT/SECURITY/TECH_STACK 全随 v1.6.2 批次冻结、TODO 头滞后正文最新、README 幽灵文件与端口 3000 残留首次点名）。**结论：知识库统计完整** |
+| 2026-10-20 | **知识库二次深度复核 + 记忆层建设（本批次）**：①**多源交叉校对**——两个互不可见的子代理独立勘察（19 条缺陷逐条回代码 + 15 项核心数字/契约核验），lead 逐条回源码仲裁，共修正 **6 处知识库表述失真**（jest 阈值 70 属 functions 非 branches；rum/analytics 文件内 **0 处 inline 限流**；"13 表 id 全 VARCHAR(36)" 口径过宽，settings 用 `key` VARCHAR(100)、event_participants 复合 PK；前端静态 `it(` 精确 617 + 5 处 it.each 展开 21 = 638；**E2E 三口径 47/61/183，README"60"两头不对**；`VITE_SERVER_PORT` 属根目录 .env* 非 server/）+ **修正 6 条缺陷定性**（D-1 限定生产流量 100% 未缓存；D-6 改为判据三分裂 + db:seed 撞 PK 硬失败；D-9 改为 AGENT 模式零有效埋点；**D-14 升级为 WS_PORT 整体死配置**——websocket.ts:93-97 实证 WS 恒挂主 HTTP 端口；D-18 方向反转为 web-vitals v5 无 onFID 的死枚举 + Offline.vue 孤儿；D-19 实测 5 键 + dockerignore 致 VITE_* 全回退）。②**新增缺陷 D-20~D-25**（D-20 `/api/v1/auth/*` 严格限流全失效=登录爆破防护失效 **P0**；D-21 伪造 XFF 绕 /metrics IP 白名单；D-22 无 trust proxy 致限流桶塌陷+审计 IP 失真；D-23 activity_logs 零写入者；D-24 DDL 双轨索引名实测分叉 + knex seeds 目录不存在；D-25 config 死三元 + test 双重后门）。③**新增教训** SEC-15/16、ARCH-05、QUAL-26/27、DBG-28、ENG-11/12、ENV-02、PM-06/07；新增技术债 **TD-39~TD-44**。④**记忆层落盘**——Mnemon Documents 7 分册（00 总览含 D-1~D-25 / 01 后端 / 02 AI-MCP 主册 §1-7 / 02b 补全册 §8-15 / 03 前端 / 04 测试运维 / 05 决策教训，合计 219 KB，已核验落盘），与仓库 `docs/knowledge/` 9 份一一映射。⑤修正回写 docs/knowledge/00/01/02/05 + 本文件。**全程只读勘察 + 文档/记忆写入，未改动任何源码** |
+| 2026-10-20 | **知识库建设（docs/knowledge/ 9 份，其中 02b/03b 为压缩纪要）+ 深度缺陷审计**：00 总览（权威口径+D-1~D-19 缺陷表）/01 模块地图/02+02b 后端双视角/03+03b AI-MCP 双视角/04 前端/05 测试运维/06 决策教训档案。新增实证缺陷 12 项（D-8 LLM 无超时、D-9 agent_chat_turn 埋点必 400、D-10 pre-commit 子 shell+ERE 前瞻双失效、D-11 nginx 无限流+nosiff 拼写、D-12 /metrics 不经 nginx、D-13 certbot 续期半自动 hook 空、D-14 WS_PORT 3003 漂移、D-15 压测栈全网卡、D-16 E2E 47 vs 60 口径差、D-17 ripple 无 unmounted、D-18 FID 未采集+theme_color 不一致+离线回退实为 index.html、D-19 .env.production 无 Sentry+占位域名）。新增教训 QUAL-23/24/25、SEC-13/14、ARCH-02/03/04、ENG-09/10、DBG-26/27、PM-05；新增技术债 TD-31~38。全程只读勘察+文档写入，未改动源码 |
 | 2026-08-31 | **v1.9.0 前端 Agent 模式收官**：useMcpAgent（SSE 五事件解析 + tool 角色消息 + history 回传 12 条）；RecruiterTerminal 对话/AGENT 双模式（修 activeStreaming 两处绑定遗漏）；ChatStream 工具轨迹气泡；MCP_CLIENT_SETUP.md（Claude Desktop/Cursor 接入）；README 全面美化（MCP badge/亮点前置/一键验证/文档表）。+22 用例前端 616→638（50 套件），合计 1359。验证：前端 638/638、后端 721/721、typecheck/lint 0、build 通过。SSH push 远程 main |
 | 2026-08-31 | **v1.8.0 MCP 全链路**：新增 `server/src/mcp/`（types/tools/mcpServer/mcpClient）+ `services/ai/mcpAgentService.ts` + `routes/mcp.ts`；ai.ts 加 /agent/chat SSE 端点；index.ts 装配。+65 用例（后端 656→721），typecheck/lint 0 错误，MCP 模块覆盖率 97.85%。curl 实测全链路通过；Docker compose 双 profile 校验 + backend 镜像构建成功。版本号 1.7.2→1.8.0，README/CHANGELOG 同步 |
 | 2026-08-31 | **v1.7.2 技术债收尾**：M4 第三批补测（AdminLayout 12 用例 + ShipDetail 12 用例，前端 592→616，覆盖率门禁 60→65，实测四项 68.00~70.41）；修复 AdminLayout window keydown 监听器泄漏（未摘除 + 闭包持有已销毁 ref）；清理 ShipDetail 未使用解构；文档状态同步（TODO.md / EXECUTION_PLAN_TECHDEBT.md 版本与实测数字刷新，M1/M3 标完成、M5/M6 标搁置）。验证：前端 616/616、后端 656/656、lint/typecheck 0 errors、build 通过 |

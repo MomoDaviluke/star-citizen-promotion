@@ -60,6 +60,14 @@ describe('useCalendarStore', () => {
   })
 
   describe('fetchEvents', () => {
+    it('继续拉取下一页，包含第 51 条活动', async () => {
+      const store = useCalendarStore()
+      calendarService.getEvents.mockResolvedValueOnce({ data: Array.from({ length: 50 }, (_, id) => ({ id })), pagination: { hasMore: true } })
+        .mockResolvedValueOnce({ data: [{ id: 50 }], pagination: { hasMore: false } })
+      await store.fetchEvents({ startDate: '2026-12-01' })
+      expect(store.events).toHaveLength(51)
+      expect(calendarService.getEvents).toHaveBeenLastCalledWith({ startDate: '2026-12-01', page: 2 })
+    })
     it('应该获取活动列表并更新状态', async () => {
       const store = useCalendarStore()
       calendarService.getEvents.mockResolvedValue({ data: mockEvents })
@@ -411,16 +419,16 @@ describe('useCalendarStore', () => {
       expect(before - store.currentDate.getTime()).toBe(7 * 86400000)
     })
 
-    it('goNext/goPrev 列表视图 ±1 天', () => {
+    it('列表按月切换，月底不跳过二月', () => {
       const store = useCalendarStore()
       store.viewMode = 'list'
-      const before = store.currentDate.getTime()
+      store.currentDate = new Date(2026, 0, 31)
 
       store.goNext()
-      expect(store.currentDate.getTime() - before).toBe(86400000)
+      expect(store.currentDate.getMonth()).toBe(1)
 
       store.goPrev()
-      expect(store.currentDate.getTime()).toBe(before)
+      expect(store.currentDate.getMonth()).toBe(0)
     })
   })
 

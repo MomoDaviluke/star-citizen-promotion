@@ -61,7 +61,7 @@ export function useWebVitals(options = {}) {
       value: metric.value,
       rating: metric.rating,
       navigationType: metric.navigationType || 'navigate',
-      url: typeof window !== 'undefined' ? window.location.href : '',
+      url: typeof window !== 'undefined' ? window.location.pathname : '',
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
       timestamp: Date.now()
     }

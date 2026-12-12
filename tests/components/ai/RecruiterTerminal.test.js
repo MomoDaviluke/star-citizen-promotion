@@ -1,3 +1,4 @@
+import { consumeJoinProfile } from '@/services/joinProfile'
 /**
  * @file RecruiterTerminal 组件测试
  * @description 覆盖终端容器：开合、全屏、消息发送、快捷建议跳转、错误展示、会话初始化
@@ -35,22 +36,26 @@ describe('RecruiterTerminal 组件', () => {
 
   beforeEach(() => {
     mockApi = {
+      sessionId: ref('ready'),
+      isConnecting: ref(false),
+      cancel: vi.fn(),
       messages: ref([]),
       profile: reactive({ playStyle: [], timeCommit: '', shipPref: [], skillLevel: '' }),
       suggestions: ref([]),
       isStreaming: ref(false),
       error: ref(null),
       initSession: vi.fn().mockResolvedValue(undefined),
-      sendMessage: vi.fn().mockResolvedValue(undefined),
+      sendMessage: vi.fn().mockResolvedValue(true),
       reset: vi.fn(),
     }
     vi.mocked(useAiRecruiter).mockReturnValue(mockApi)
     mockAgent = {
+      cancel: vi.fn(),
       messages: ref([]),
       isStreaming: ref(false),
       error: ref(null),
       toolCallCount: ref(0),
-      sendMessage: vi.fn().mockResolvedValue(undefined),
+      sendMessage: vi.fn().mockResolvedValue(true),
       reset: vi.fn(),
     }
     vi.mocked(useMcpAgent).mockReturnValue(mockAgent)
@@ -59,10 +64,17 @@ describe('RecruiterTerminal 组件', () => {
     vi.clearAllMocks()
   })
 
-  it('isOpen=false 时终端主体不渲染，但挂载仍初始化会话', async () => {
+  it('关闭状态不创建会话，首次打开才初始化，重开沿用原会话', async () => {
+    mockApi.sessionId.value = null
+    mockApi.initSession.mockImplementationOnce(async () => { mockApi.sessionId.value = 'ready' })
     const wrapper = mount(RecruiterTerminal, { props: { isOpen: false } })
     await flushPromises()
     expect(wrapper.find('.recruiter-terminal').exists()).toBe(false)
+    expect(mockApi.initSession).not.toHaveBeenCalled()
+    await wrapper.setProps({ isOpen: true })
+    expect(mockApi.initSession).toHaveBeenCalledTimes(1)
+    await wrapper.setProps({ isOpen: false })
+    await wrapper.setProps({ isOpen: true })
     expect(mockApi.initSession).toHaveBeenCalledTimes(1)
   })
 
@@ -102,17 +114,89 @@ describe('RecruiterTerminal 组件', () => {
     wrapper.unmount()
   })
 
-  it('输入消息按回车发送并清空输入框、埋点轮次', async () => {
+  it('输入消息按回车发送并清空输入框，组件不重复上报流式请求', async () => {
     const wrapper = mount(RecruiterTerminal, { props: { isOpen: true } })
     const input = wrapper.find('.chat-input')
     await input.setValue('我想加入舰队')
-    await input.trigger('keyup.enter')
+    await input.trigger('keydown.enter')
+    await flushPromises()
     expect(mockApi.sendMessage).toHaveBeenCalledWith('我想加入舰队')
     expect(input.element.value).toBe('')
-    expect(trackEvent).toHaveBeenCalledWith('recruiter_chat_turn', {
-      messageLength: 6,
-      totalMessages: 0,
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+
+  it('建会话未就绪时保留输入，失败后同一草稿可重试', async () => {
+    mockApi.sessionId.value = null
+    mockApi.isConnecting.value = true
+    const wrapper = mount(RecruiterTerminal, { props: { isOpen: true } })
+    const input = wrapper.find('.chat-input')
+    await input.setValue('保留的草稿')
+    await input.trigger('keydown.enter')
+    expect(mockApi.sendMessage).not.toHaveBeenCalled()
+    expect(input.element.value).toBe('保留的草稿')
+    mockApi.isConnecting.value = false
+    mockApi.error.value = '连接失败'
+    await input.trigger('keydown.enter')
+    await flushPromises()
+    expect(mockApi.sendMessage).not.toHaveBeenCalled()
+    expect(input.element.value).toBe('保留的草稿')
+    expect(trackEvent).not.toHaveBeenCalled()
+    mockApi.initSession.mockImplementationOnce(async () => {
+      mockApi.sessionId.value = 'reconnected'
+      mockApi.error.value = null
     })
+    await input.trigger('keydown.enter')
+    await flushPromises()
+    expect(mockApi.sendMessage).toHaveBeenCalledWith('保留的草稿')
+    expect(input.element.value).toBe('')
+  })
+
+  it('对话失败不清空输入或记录成功轮次，关闭时取消请求', async () => {
+    mockApi.sendMessage.mockResolvedValueOnce(false)
+    const wrapper = mount(RecruiterTerminal, { props: { isOpen: true } })
+    const input = wrapper.find('.chat-input')
+    await input.setValue('重试这条')
+    await input.trigger('keydown.enter')
+    await flushPromises()
+    expect(input.element.value).toBe('重试这条')
+    expect(trackEvent).not.toHaveBeenCalled()
+    await wrapper.setProps({ isOpen: false })
+    expect(mockApi.cancel).toHaveBeenCalled()
+    expect(mockAgent.cancel).toHaveBeenCalled()
+  })
+
+  it('中文输入法选词时的回车和 Escape 不发送、不关闭；确认后单次发送', async () => {
+    const wrapper = mount(RecruiterTerminal, { props: { isOpen: true } })
+    const input = wrapper.get('.chat-input')
+    await input.setValue('加入舰队')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    await input.trigger('keydown', { key: 'Enter', keyCode: 229 })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }))
+    expect(wrapper.emitted('close')).toBeUndefined()
+    expect(mockApi.sendMessage).not.toHaveBeenCalled()
+    expect(input.element.value).toBe('加入舰队')
+    await input.trigger('keydown.enter')
+    expect(mockApi.sendMessage).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('对话与 AGENT 支持方向键切换，流式传输期间锁定模式', async () => {
+    const wrapper = mount(RecruiterTerminal, { props: { isOpen: true }, attachTo: document.body })
+    const [chat, agent] = wrapper.findAll('[role=tab]')
+    await chat.trigger('keydown', { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(agent.element)
+    expect(agent.attributes('aria-selected')).toBe('true')
+    expect(chat.attributes('tabindex')).toBe('-1')
+    mockAgent.isStreaming.value = true
+    await wrapper.vm.$nextTick()
+    await agent.trigger('keydown', { key: 'ArrowLeft' })
+    expect(agent.attributes('aria-selected')).toBe('true')
+    mockAgent.isStreaming.value = false
+    await wrapper.vm.$nextTick()
+    await agent.trigger('keydown', { key: 'Home' })
+    expect(document.activeElement).toBe(chat.element)
+    expect(chat.attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
   })
 
   it('点击发送按钮发送消息', async () => {
@@ -125,7 +209,7 @@ describe('RecruiterTerminal 组件', () => {
 
   it('空输入时不发送', async () => {
     const wrapper = mount(RecruiterTerminal, { props: { isOpen: true } })
-    await wrapper.find('.chat-input').trigger('keyup.enter')
+    await wrapper.find('.chat-input').trigger('keydown.enter')
     expect(mockApi.sendMessage).not.toHaveBeenCalled()
   })
 
@@ -147,9 +231,9 @@ describe('RecruiterTerminal 组件', () => {
     await flushPromises()
 
     expect(pushMock).toHaveBeenCalledTimes(1)
-    const url = pushMock.mock.calls[0][0]
-    expect(url.startsWith('/join?ai_profile=')).toBe(true)
-    const decoded = JSON.parse(decodeURIComponent(url.replace('/join?ai_profile=', '')))
+    expect(pushMock).toHaveBeenCalledWith('/join')
+    const decoded = consumeJoinProfile()
+    expect(consumeJoinProfile()).toBeNull()
     expect(decoded.playStyle).toEqual(['pvp'])
     expect(decoded.timeCommit).toBe('每晚')
     expect(trackEvent).toHaveBeenCalledWith('recruiter_profile_prefill', { via: 'suggestion' })
@@ -191,18 +275,19 @@ describe('RecruiterTerminal 组件', () => {
       expect(wrapper.find('.chat-input').attributes('placeholder')).toContain('Agent')
     })
 
-    it('AGENT 模式发送消息走 agent.sendMessage 并埋点 agent_chat_turn', async () => {
+    it('AGENT 模式只调用 agent.sendMessage，组件不重复上报', async () => {
       const wrapper = mount(RecruiterTerminal, { props: { isOpen: true } })
       const agentBtn = wrapper.findAll('.mode-switch__btn').find((b) => b.text() === 'AGENT')
       await agentBtn.trigger('click')
 
       const input = wrapper.find('.chat-input')
       await input.setValue('舰队有几艘船？')
-      await input.trigger('keyup.enter')
+      await input.trigger('keydown.enter')
+      await flushPromises()
 
       expect(mockAgent.sendMessage).toHaveBeenCalledWith('舰队有几艘船？')
       expect(mockApi.sendMessage).not.toHaveBeenCalled()
-      expect(trackEvent).toHaveBeenCalledWith('agent_chat_turn', { messageLength: 7 })
+      expect(trackEvent).not.toHaveBeenCalled()
     })
 
     it('AGENT 模式渲染 agent 消息流（含工具轨迹）', async () => {

@@ -1,0 +1,180 @@
+/* Common marks, paper and blueprint surfaces. Each chapter owns its contrast pair. */
+.voyage-home {
+  --journal-width: min(calc(100% - 2 * var(--exp-gutter)), var(--exp-width));
+  --journal-night: #060f1a;
+  --journal-paper: #e1eff2;
+  --journal-steel: #304b73;
+  --journal-ice: #eaf7ff;
+  --journal-cyan: #77edff;
+  --journal-amber: #ffbc69;
+  --journal-ground: #091521;
+  --journal-ink: var(--journal-ice);
+  --journal-muted: #aec4d3;
+  --journal-rule: #2b4557;
+  --journal-accent: var(--journal-cyan);
+  --journal-signal: var(--journal-amber);
+  --journal-mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace;
+  font-family: var(--exp-sans);
+  color: var(--journal-ink);
+  background: var(--journal-ground);
+}
+
+[data-theme='light'] .voyage-home {
+  --journal-ground: #edf5f7;
+  --journal-ink: #0b2432;
+  --journal-muted: #3a5969;
+  --journal-rule: #abc4cc;
+  --journal-accent: #00617a;
+  --journal-signal: #974b09;
+}
+
+.voyage-home .journal-cover {
+  --journal-ink: var(--journal-ice);
+  --journal-accent: var(--journal-cyan);
+  --journal-muted: #c5d7e3;
+  --journal-rule: #3c5568;
+  --journal-signal: var(--journal-amber);
+  color: var(--journal-ink);
+}
+
+.voyage-home .journal-action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 46px;
+  gap: 0.9rem;
+  font: 600 0.92rem/1.4 var(--exp-sans);
+  letter-spacing: 0.035em;
+  text-decoration: none;
+  text-shadow: none;
+  white-space: nowrap;
+  transition:
+    color 180ms,
+    background-color 180ms,
+    border-color 180ms;
+}
+
+.voyage-home .journal-action--solid,
+.voyage-home .journal-action--outline {
+  min-height: 52px;
+  padding: 0.8rem clamp(1.1rem, 1.75vw, 2rem);
+}
+.voyage-home .journal-action--solid {
+  color: #021c28;
+  background: var(--journal-cyan);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.7rem), calc(100% - 0.7rem) 100%, 0 100%);
+}
+.voyage-home .journal-action--solid:hover {
+  background: #c0f9ff;
+}
+.voyage-home .journal-action--outline {
+  color: var(--journal-ice);
+  border: 1px solid #7c9eaf;
+  background: #081724b3;
+}
+.voyage-home .journal-action--outline:hover {
+  background: #163848;
+  border-color: var(--journal-cyan);
+}
+.voyage-home .journal-action--line {
+  color: var(--journal-ink);
+  border-bottom: 1px solid var(--journal-rule);
+}
+.voyage-home .journal-action--line > span {
+  color: var(--journal-accent);
+}
+.voyage-home .journal-action--line:hover {
+  color: var(--journal-accent);
+  border-color: currentColor;
+}
+.voyage-home .journal-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.82rem;
+  font: 600 0.82rem/1.5 var(--exp-sans);
+  letter-spacing: 0.15em;
+  color: var(--journal-accent);
+  margin: 0 0 0.8rem;
+}
+.voyage-home .journal-kicker b {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  font: 500 0.84rem/1 var(--journal-mono);
+  color: var(--journal-signal);
+}
+.voyage-home .journal-kicker b::after {
+  content: '';
+  display: block;
+  width: 1.7rem;
+  height: 1px;
+  background: currentColor;
+}
+.voyage-home .journal-kicker small {
+  font: 400 0.7rem/1.35 var(--journal-mono);
+  color: var(--journal-muted);
+  letter-spacing: 0.14em;
+}
+.voyage-home .journal-plate {
+  position: relative;
+  overflow: hidden;
+  background: var(--journal-night);
+}
+.voyage-home .journal-plate::after {
+  content: '';
+  position: absolute;
+  inset: 0.85rem;
+  pointer-events: none;
+  color: #d4f8fcaa;
+  background:
+    linear-gradient(currentColor 0 0) left top / 1rem 1px,
+    linear-gradient(currentColor 0 0) left top / 1px 1rem,
+    linear-gradient(currentColor 0 0) right bottom / 1rem 1px,
+    linear-gradient(currentColor 0 0) right bottom / 1px 1rem;
+  background-repeat: no-repeat;
+}
+.voyage-home :is(a, button, summary):focus-visible {
+  outline: 3px solid var(--journal-accent);
+  outline-offset: 4px;
+}
+.voyage-home .journal-action--solid:focus-visible {
+  outline: 3px solid #06191f;
+  outline-offset: -6px;
+  background: #ebffff;
+}
+/* An explicit chapter jump marks the destination without hiding or moving its content. */
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .voyage-home :where(#crew-activities, #featured-vessel, #enlist):target .journal-kicker b::after {
+    transform-origin: left center;
+    animation: journal-coordinate 320ms cubic-bezier(.2, .7, .3, 1) both;
+  }
+  .voyage-home .journal-action > :is(span, svg) {
+    transition: transform 180ms ease;
+  }
+  .voyage-home .journal-action:hover > :is(span, svg) {
+    transform: translateX(3px);
+  }
+}
+@keyframes journal-coordinate {
+  from { transform: scaleX(.22); }
+  to { transform: scaleX(1); }
+}
+@media (max-width: 760px) {
+  .voyage-home .journal-action {
+    font-size: 0.9rem;
+    gap: 0.65rem;
+  }
+  .voyage-home .journal-action--solid,
+  .voyage-home .journal-action--outline {
+    padding: 0.7rem clamp(0.75rem, 3.5vw, 1.3rem);
+    min-height: 48px;
+  }
+  .voyage-home .journal-kicker {
+    gap: 0.6rem;
+    font-size: 0.78rem;
+    margin-bottom: 0.65rem;
+  }
+  .voyage-home .journal-kicker small {
+    font-size: 0.66rem;
+  }
+}

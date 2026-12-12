@@ -4,6 +4,7 @@
  */
 
 import { ref, reactive, onUnmounted } from 'vue'
+import { useAiStream } from './useAiStream'
 
 /**
  * AI 招募接口基础地址
@@ -17,8 +18,8 @@ const API_BASE = import.meta.env.VITE_AI_API_BASE || ''
 export function useAiRecruiter() {
   /** @type {import('vue').Ref<string|null>} */
   const sessionId = ref(null)
-  /** @type {import('vue').Ref<Array<{role: string, content: string}>>} */
-  const messages = ref([])
+  const { messages, isStreaming, error, send, cancel: cancelStream } = useAiStream('recruiter')
+  const isConnecting = ref(false)
   const profile = reactive({
     playStyle: [],
     timeCommit: '',
@@ -28,116 +29,90 @@ export function useAiRecruiter() {
   const turnCount = ref(0)
   /** @type {import('vue').Ref<string[]>} */
   const suggestions = ref([])
-  const isStreaming = ref(false)
-  /** @type {import('vue').Ref<string|null>} */
-  const error = ref(null)
-
-  let eventSource = null
+  /** @type {AbortController|null} */
+  let connecting = null
+  /** @type {AbortController|null} */
+  let suggesting = null
 
   async function initSession() {
+    if (sessionId.value || isConnecting.value) return
     error.value = null
+    isConnecting.value = true
+    const controller = new AbortController()
+    connecting = controller
+    const timeout = setTimeout(() => controller.abort(), 15000)
     try {
       const res = await fetch(`${API_BASE}/api/v1/ai/recruiter/session`, {
         method: 'POST',
         credentials: 'include',
+        signal: controller.signal,
       })
+      if (!res.ok) throw new Error('session unavailable')
       const data = await res.json()
+      controller.signal.throwIfAborted()
+      if (typeof data?.sessionId !== 'string' || !data.sessionId.trim() || typeof data.welcome !== 'string') {
+        throw new Error('invalid session')
+      }
       sessionId.value = data.sessionId
       messages.value.push({ role: 'assistant', content: data.welcome })
-      await loadSuggestions()
-    } catch (err) {
-      error.value = '连接失败,请稍后重试'
+      void loadSuggestions()
+    } catch {
+      if (connecting === controller) error.value = '连接失败,请稍后重试'
+    } finally {
+      clearTimeout(timeout)
+      if (connecting === controller) {
+        connecting = null
+        isConnecting.value = false
+      }
     }
   }
 
   async function sendMessage(text) {
-    if (!sessionId.value || isStreaming.value) return
-
-    error.value = null
-    isStreaming.value = true
-    messages.value.push({ role: 'user', content: text })
-
-    // 追加空的 assistant 消息用于流式填充
-    const assistantMsg = reactive({ role: 'assistant', content: '' })
-    messages.value.push(assistantMsg)
-
-    try {
-      const response = await fetch(`${API_BASE}/api/v1/ai/recruiter/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: sessionId.value, message: text }),
-        credentials: 'include',
-      })
-
-      // 非 2xx 或无流式响应体时按通讯中断处理
-      if (!response.ok || !response.body) {
-        throw new Error(`chat failed: ${response.status}`)
+    if (!sessionId.value || isStreaming.value) return false
+    const payload = { sessionId: sessionId.value, message: text }
+    return send(`${API_BASE}/api/v1/ai/recruiter/chat`, payload, (event, data) => {
+      if ((event === 'metadata' || event === 'profile') && data.profile) {
+        Object.assign(profile, data.profile)
+        turnCount.value = data.turnCount || 0
+        void loadSuggestions()
       }
-
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() || ''
-
-        let eventType = ''
-        for (const line of lines) {
-          if (line.startsWith('event: ')) {
-            eventType = line.slice(7).trim()
-            continue
-          }
-          if (line.startsWith('data: ')) {
-            const dataStr = line.slice(6)
-            try {
-              const data = JSON.parse(dataStr)
-              if (data.content !== undefined && eventType !== 'metadata' && eventType !== 'done') {
-                assistantMsg.content += data.content
-              } else if (data.profile) {
-                Object.assign(profile, data.profile)
-                turnCount.value = data.turnCount || 0
-                await loadSuggestions()
-              }
-            } catch {
-              // 忽略解析错误
-            }
-          }
-        }
-      }
-    } catch (err) {
-      error.value = '通讯中断,请重试'
-      // 移除空的 assistant 消息
-      if (assistantMsg.content === '') {
-        messages.value = messages.value.slice(0, -1)
-      }
-    } finally {
-      isStreaming.value = false
-    }
+    })
   }
 
   async function loadSuggestions() {
     if (!sessionId.value) return
+    suggesting?.abort()
+    const controller = new AbortController()
+    suggesting = controller
     try {
-      const res = await fetch(`${API_BASE}/api/v1/ai/recruiter/suggest?sessionId=${sessionId.value}`, {
+      const res = await fetch(`${API_BASE}/api/v1/ai/recruiter/suggest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: sessionId.value }),
         credentials: 'include',
+        signal: controller.signal,
       })
+      if (!res.ok) return
       const data = await res.json()
-      suggestions.value = data.suggestions || []
+      if (!controller.signal.aborted && Array.isArray(data.suggestions)) suggestions.value = data.suggestions
     } catch {
-      // 静默失败
+      // 快捷建议不可用不阻塞对话。
+    } finally {
+      if (suggesting === controller) suggesting = null
     }
   }
 
+  function cancel() {
+    connecting?.abort()
+    connecting = null
+    isConnecting.value = false
+    suggesting?.abort()
+    suggesting = null
+    cancelStream()
+  }
+
   function reset() {
-    if (eventSource) {
-      eventSource.close()
-      eventSource = null
-    }
+    cancel()
     sessionId.value = null
     messages.value = []
     profile.playStyle = []
@@ -161,6 +136,8 @@ export function useAiRecruiter() {
     turnCount,
     suggestions,
     isStreaming,
+    isConnecting,
+    cancel,
     error,
     initSession,
     sendMessage,

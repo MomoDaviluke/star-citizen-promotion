@@ -1,0 +1,36 @@
+/* Optical materials for the public dock. These dark art-directed sets keep one
+   exposure regardless of the surrounding site's reading theme. */
+.cinema-deck {
+  --deck-abyss: #071119;
+  --deck-ground: #0a1821;
+  --deck-card: #122631;
+  --deck-ice: #e5f2f7;
+  --deck-muted: #a9c0ca;
+  --deck-line: #34505d;
+  --deck-accent: #a4d8e9;
+  --deck-edge: #71afcb;
+  --exp-ink: var(--deck-ice);
+  --exp-muted: var(--deck-muted);
+  --exp-line: var(--deck-line);
+  --exp-accent: var(--deck-accent);
+  --exp-paper: var(--deck-abyss);
+  --exp-surface: var(--deck-card);
+  --exp-on-accent: #0a202b;
+  color: var(--deck-ice);
+  background: var(--deck-abyss);
+}
+.optical-horizon {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.optical-horizon::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 65% 44% at 77% 35%, #28495475, transparent 80%),
+    linear-gradient(170deg, #08141c, #0e202a 58%, #071119);
+}

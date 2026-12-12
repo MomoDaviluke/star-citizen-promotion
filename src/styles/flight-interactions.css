@@ -1,0 +1,34 @@
+/* Motion layer for form, navigation and gallery feedback. Controls never begin hidden. */
+@media (prefers-reduced-motion: no-preference) {
+  .site-header .site-header__link--active::after {
+    transform-origin: left center; animation: flight-lock-on 300ms ease-out both;
+  }
+  [data-flight-surface=account] .form-group:focus-within > label {
+    animation: flight-field-lock 270ms ease-out both;
+  }
+  [data-flight-surface=account] :is(.success-panel,.result-card,.not-found-card) {
+    animation: flight-confirm 430ms cubic-bezier(.16,.8,.22,1);
+  }
+  [data-flight-surface=public] .projects-page .filter-btn--active {
+    animation: flight-confirm 280ms ease-out;
+  }
+  .home .enlist > span, .home .link-arrow > span, .hero-section__actions a > span {
+    display: inline-block; transition: transform 230ms cubic-bezier(.18,.8,.25,1);
+  }
+  .home .enlist:is(:hover,:focus-visible) > span, .hero-section__actions a:is(:hover,:focus-visible) > span { transform: translate(3px,-2px); }
+  .home .link-arrow:is(:hover,:focus-visible) > span { transform: translateX(4px); }
+  @media(max-width:760px){
+    .site-header .site-header__nav--open { animation: flight-menu-in 220ms ease-out; }
+  }
+}
+@keyframes flight-lock-on { from {scale:.4 1;}to{scale:1;} }
+@keyframes flight-field-lock { from {translate:3px 0;opacity:.83;}to{translate:0 0;opacity:1;} }
+@keyframes flight-confirm { from {translate:0 5px;opacity:.86;}to{translate:0 0;opacity:1;} }
+@keyframes flight-menu-in { from {translate:0 -5px;opacity:.86;}to{translate:0 0;opacity:1;} }
+/* Remove delayed CSS keyframes as well as duration. A 0.01ms duration with a delay
+   can keep an old decorative layer alive in a motion-reduced view. */
+@media(prefers-reduced-motion:reduce) {
+  html .app-shell *,html .app-shell *::before,html .app-shell *::after {
+    animation: none !important; transition: none !important; scroll-behavior:auto !important;
+  }
+}

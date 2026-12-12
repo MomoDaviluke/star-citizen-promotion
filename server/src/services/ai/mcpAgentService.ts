@@ -205,8 +205,10 @@ export class McpAgentService {
    * 流式对话（SSE 场景）
    * 事件序列：若干 tool_call 事件（如发生）→ 若干 token 事件
    */
-  async *chatStream(userMessage: string, history: ChatMessage[] = []): AsyncGenerator<AgentStreamEvent, void, unknown> {
+  async *chatStream(userMessage: string, history: ChatMessage[] = [], signal?: AbortSignal): AsyncGenerator<AgentStreamEvent, void, unknown> {
+    signal?.throwIfAborted()
     const tools = await this.listAvailableTools()
+    signal?.throwIfAborted()
     const messages: ChatMessage[] = [
       { role: 'system', content: this.buildSystemPrompt(tools) },
       ...history,
@@ -214,24 +216,27 @@ export class McpAgentService {
     ]
 
     if (tools.length === 0) {
-      yield* this.streamEmit(messages)
+      yield* this.streamEmit(messages, signal)
       return
     }
 
     for (let i = 0; i < this.maxToolRounds; i++) {
       const decision = await this.deps.llm.chat(messages, {
+        signal,
         maxTokens: DECISION_MAX_TOKENS,
         temperature: 0,
         routingHint: 'quality',
       })
 
+      signal?.throwIfAborted()
       const parsed = this.parseToolCall(decision.content)
       if (!parsed) {
-        yield* this.streamEmit(messages)
+        yield* this.streamEmit(messages, signal)
         return
       }
 
       const { trace, resultText } = await this.executeTool(parsed)
+      signal?.throwIfAborted()
       yield { type: 'tool_call', toolCall: trace }
 
       messages.push({ role: 'assistant', content: decision.content })
@@ -241,7 +246,7 @@ export class McpAgentService {
       })
     }
 
-    yield* this.streamEmit(messages)
+    yield* this.streamEmit(messages, signal)
   }
 
   /** 执行单个工具调用并构造轨迹（任何异常都收敛为 isError 文本） */
@@ -277,8 +282,8 @@ export class McpAgentService {
   }
 
   /** 把流式输出逐 token 转为 AgentStreamEvent */
-  private async *streamEmit(messages: ChatMessage[]): AsyncGenerator<AgentStreamEvent, void, unknown> {
-    for await (const token of this.deps.llm.chatStream(messages)) {
+  private async *streamEmit(messages: ChatMessage[], signal?: AbortSignal): AsyncGenerator<AgentStreamEvent, void, unknown> {
+    for await (const token of this.deps.llm.chatStream(messages, { signal })) {
       yield { type: 'token', content: token }
     }
   }

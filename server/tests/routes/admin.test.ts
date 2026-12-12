@@ -88,7 +88,7 @@ describe('POST /api/admin/reset-db', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
-    expect(res.body.message).toBe('数据库重置成功')
+    expect(res.body.message).toBe('数据库初始化检查已完成')
     expect(mockInitDatabase).toHaveBeenCalled()
   })
 
@@ -141,7 +141,7 @@ describe('POST /api/admin/clear-cache', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
-    expect(res.body.message).toBe('缓存已清除')
+    expect(res.body.message).toBe('当前服务进程的 HTTP 缓存已清除')
   })
 
   it('无令牌应返回 401', async () => {

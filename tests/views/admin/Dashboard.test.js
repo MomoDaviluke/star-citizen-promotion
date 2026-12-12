@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
+import { dataService } from '@/services/dataService.js'
 import { createRouter, createWebHistory } from 'vue-router'
 
 const mockRouter = createRouter({
@@ -30,6 +31,16 @@ describe('Dashboard 视图', () => {
   it('应能正确导入组件', async () => {
     const { default: Dashboard } = await import('@/views/admin/Dashboard.vue')
     expect(Dashboard).toBeDefined()
+  })
+
+  it('统计用真实 summary 和待审总数，隐藏无来源的趋势', async () => {
+    dataService.getStats.mockResolvedValueOnce({ summary: { activeMembers: 8, activeProjects: 0, activePilots: 3 } })
+    dataService.getApplications.mockResolvedValueOnce({ success: true, data: [], pagination: { total: 22 } })
+    const { default: Dashboard } = await import('@/views/admin/Dashboard.vue')
+    const wrapper = mount(Dashboard, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(wrapper.findAll('.stat-value').map(el => el.text())).toEqual(['8', '0', '22', '3'])
+    expect(wrapper.find('.stat-trend').exists()).toBe(false)
   })
 
   it('应正确渲染', async () => {

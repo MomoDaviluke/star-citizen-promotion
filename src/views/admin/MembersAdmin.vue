@@ -6,15 +6,17 @@
 
 <template>
   <div class="members-admin">
+    <ManagedListNotice :error="listError" :loading="loading" @retry="reload()">
+      公开成员页仅展示活跃成员。非活跃和已退役成员仍可在此管理。
+    </ManagedListNotice>
     <div class="toolbar">
       <div class="filter-group">
-        <select v-model="statusFilter" class="filter-select">
+        <select v-model="statusFilter" class="filter-select" aria-label="成员状态">
           <option value="">全部状态</option>
-          <option value="active">活跃</option>
-          <option value="inactive">非活跃</option>
+          <option v-for="(label, value) in MEMBER_STATUS_MAP" :key="value" :value="value">{{ label }}</option>
         </select>
       </div>
-      <button class="btn btn-primary" @click="openCreateModal">添加成员</button>
+      <button class="btn btn-primary" :disabled="loading || !!listError" @click="openCreateModal">添加成员</button>
     </div>
 
     <div class="table-container">
@@ -38,10 +40,10 @@
             <td data-label="角色">{{ member.role }}</td>
             <td data-label="状态">
               <span class="status-badge" :class="`status-${member.status}`">
-                {{ getMemberStatusLabel(member.status) }}
+                {{ MEMBER_STATUS_MAP[member.status] || member.status }}
               </span>
             </td>
-            <td data-label="加入时间">{{ formatDate(member.created_at) }}</td>
+            <td data-label="加入时间">{{ formatDate(member.join_date || member.created_at) }}</td>
             <td data-label="操作">
               <div class="action-buttons">
                 <button class="btn btn-sm" @click="editMember(member)">编辑</button>
@@ -52,40 +54,44 @@
         </tbody>
       </table>
 
-      <div v-if="filteredMembers.length === 0" class="empty-state">
+      <div v-if="!loading && !listError && filteredMembers.length === 0" class="empty-state">
         暂无成员数据
       </div>
     </div>
 
     <div v-if="showModal" class="modal-overlay" @click.self="closeModal">
-      <div class="modal-content">
+      <div
+        class="modal-content"
+        v-dialog-focus
+        role="dialog" aria-modal="true"
+        @keydown.esc.stop="closeModal"
+        aria-labelledby="members-dialog-title"
+      >
         <div class="modal-header">
-          <h3>{{ modalMode === 'edit' ? '编辑成员' : '添加成员' }}</h3>
-          <button class="modal-close" @click="closeModal">&times;</button>
+          <h3 id="members-dialog-title">{{ modalMode === 'edit' ? '编辑成员' : '添加成员' }}</h3>
+          <button class="modal-close" type="button" aria-label="关闭弹窗" @click="closeModal">&times;</button>
         </div>
         <form @submit.prevent="saveForm" class="edit-form">
           <div class="form-group">
-            <label class="form-label">姓名</label>
-            <input v-model="editForm.name" name="name" type="text" class="form-input" required />
+            <label class="form-label" for="members-name">姓名</label>
+            <input id="members-name" v-model="editForm.name" name="name" type="text" class="form-input" required />
           </div>
           <div class="form-group">
-            <label class="form-label">角色</label>
-            <input v-model="editForm.role" name="role" type="text" class="form-input" required />
+            <label class="form-label" for="members-role">角色</label>
+            <input id="members-role" v-model="editForm.role" name="role" type="text" class="form-input" required />
           </div>
           <div class="form-group">
-            <label class="form-label">简介</label>
-            <textarea v-model="editForm.intro" class="form-input form-textarea" rows="3"></textarea>
+            <label class="form-label" for="members-intro">简介</label>
+            <textarea id="members-intro" v-model="editForm.intro" class="form-input form-textarea" rows="3"></textarea>
           </div>
           <div class="form-group">
-            <label class="form-label">头像地址</label>
-            <input v-model="editForm.avatar" type="text" class="form-input" />
+            <label class="form-label" for="members-avatar">头像地址</label>
+            <input id="members-avatar" v-model="editForm.avatar" type="text" class="form-input" />
           </div>
           <div class="form-group">
-            <label class="form-label">状态</label>
-            <select v-model="editForm.status" name="status" class="form-input">
-              <option value="active">活跃</option>
-              <option value="inactive">非活跃</option>
-              <option value="retired">已退役</option>
+            <label class="form-label" for="members-status">状态</label>
+            <select id="members-status" v-model="editForm.status" name="status" class="form-input">
+              <option v-for="(label, value) in MEMBER_STATUS_MAP" :key="value" :value="value">{{ label }}</option>
             </select>
           </div>
           <p v-if="formError" class="form-error">{{ formError }}</p>
@@ -102,6 +108,7 @@
 </template>
 
 <script setup>
+import { vDialogFocus } from './dialogFocus'
 import { createLogger } from '../../utils/logger.js'
 const logger = createLogger('MembersAdmin')
 
@@ -111,13 +118,15 @@ const logger = createLogger('MembersAdmin')
  * @summary 提供完整的成员管理功能，支持按状态筛选和批量操作
  */
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
+import { useManagedList } from '@/composables/useManagedList'
+import ManagedListNotice from '@/components/admin/ManagedListNotice.vue'
 import { dataService } from '@/services'
-import { getMemberStatusLabel } from '@/utils/labelMaps'
+import { MEMBER_STATUS_MAP } from '@/utils/labelMaps'
 
 /** 成员列表数据 */
-const members = ref([])
-/** 状态筛选条件：active(活跃)、inactive(非活跃)或空(全部) */
+const { items: members, loading, listError, reload } = useManagedList(dataService.getMembers)
+/** 状态筛选条件：使用成员状态枚举，空表示全部 */
 const statusFilter = ref('')
 /** 弹窗显隐 */
 const showModal = ref(false)
@@ -141,22 +150,6 @@ const filteredMembers = computed(() => {
   if (!statusFilter.value) return members.value
   return members.value.filter(m => m.status === statusFilter.value)
 })
-
-/**
- * 加载成员数据
- * @description 从数据服务获取所有成员列表
- * @async
- */
-async function loadMembers() {
-  try {
-    const response = await dataService.getMembers()
-    if (response.success) {
-      members.value = response.data
-    }
-  } catch (error) {
-    logger.error('加载成员数据失败:', error)
-  }
-}
 
 /**
  * 打开新增成员弹窗
@@ -213,7 +206,8 @@ async function saveForm() {
         : await dataService.createMember(payload)
     if (response.success) {
       closeModal()
-      await loadMembers()
+      if (statusFilter.value !== payload.status) statusFilter.value = ''
+      await reload(true)
     } else {
       formError.value = response.error || '保存失败'
     }
@@ -253,10 +247,6 @@ function formatDate(dateStr) {
   return new Date(dateStr).toLocaleDateString('zh-CN')
 }
 
-/** 组件挂载时加载成员数据 */
-onMounted(() => {
-  loadMembers()
-})
 </script>
 
 <style scoped>
@@ -275,7 +265,7 @@ onMounted(() => {
 
 .filter-select {
   padding: 0.5rem 0.75rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);
@@ -283,10 +273,10 @@ onMounted(() => {
 }
 
 .table-container {
-  background: rgba(15, 30, 50, 0.6);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .data-table {
@@ -333,6 +323,7 @@ onMounted(() => {
   color: var(--color-status-online);
 }
 
+.status-retired,
 .status-inactive {
   background: rgba(255, 107, 107, 0.15);
   color: var(--color-status-danger);
@@ -371,7 +362,7 @@ onMounted(() => {
 }
 
 .modal-content {
-  background: rgba(15, 30, 50, 0.95);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   padding: 1.5rem;
@@ -421,7 +412,7 @@ onMounted(() => {
 
 .edit-form .form-input {
   padding: 0.6rem 0.75rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);
@@ -473,7 +464,12 @@ onMounted(() => {
   }
 
   .table-container {
-    border-radius: 8px;
+    border: 0;
+    background: transparent;
+  }
+
+  .data-table tr:last-child {
+    margin-bottom: 0;
   }
 
   .data-table thead {
@@ -492,12 +488,12 @@ onMounted(() => {
     margin-bottom: 0.75rem;
     border: 1px solid var(--color-border);
     border-radius: 6px;
-    background: rgba(15, 30, 50, 0.4);
+    background: var(--exp-surface);
   }
 
   .data-table td {
     padding: 0.625rem 0.875rem;
-    border-bottom: 1px solid rgba(95, 169, 255, 0.08);
+    border-bottom: 1px solid var(--color-border);
     text-align: right;
     min-height: 44px;
     display: flex;

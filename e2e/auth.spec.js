@@ -8,7 +8,7 @@
 import { test, expect } from '@playwright/test'
 
 const TEST_USER = {
-  username: `e2e_test_${Date.now()}`,
+  username: `e2e_${Date.now()}`,
   email: `e2e_${Date.now()}@test.com`,
   password: 'E2eTest123!'
 }
@@ -32,7 +32,7 @@ async function mockRegisterSuccess(page) {
       contentType: 'application/json',
       body: JSON.stringify({
         success: true,
-        data: { user: { id: 'u-e2e', username: TEST_USER.username, role: 'member' } }
+        data: { user: { id: 'u-e2e', username: TEST_USER.username, email: TEST_USER.email, role: 'member' } }
       })
     })
   )
@@ -75,12 +75,15 @@ async function mockLoginFailure(page) {
 }
 
 test.describe('注册流程', () => {
-  test('注册成功应跳转到首页', async ({ page }) => {
+  test('注册后无需刷新即可从首页进入个人中心，只改用户名后离开再返回仍显示新名字', async ({ page }) => {
     await mockAnonymous(page)
     await mockRegisterSuccess(page)
 
-    await page.goto('/register')
-    await page.waitForLoadState('domcontentloaded')
+    const nav = page.getByRole('navigation', { name: '主导航' })
+    const footer = page.getByRole('navigation', { name: '页脚导航' })
+    await page.goto('/')
+    await nav.getByRole('link', { name: '登录', exact: true }).click()
+    await page.getByRole('link', { name: '立即注册' }).click()
 
     await page.fill('input[name="username"]', TEST_USER.username)
     await page.fill('input[name="email"]', TEST_USER.email)
@@ -90,6 +93,25 @@ test.describe('注册流程', () => {
 
     // Register.vue 成功后 router.push('/')
     await page.waitForURL(url => url.pathname === '/', { timeout: 10000 })
+    await expect(footer.getByRole('link', { name: '个人中心' })).toBeVisible()
+    await nav.getByRole('link', { name: '个人中心' }).click()
+    await expect(page).toHaveURL(/\/profile$/)
+    const username = page.getByLabel('用户名', { exact: true })
+    await expect(username).toHaveValue(TEST_USER.username)
+    await expect(page.getByLabel('邮箱', { exact: true })).toHaveValue(TEST_USER.email)
+    await page.route('**/api/v1/auth/profile', route => route.fulfill({
+      json: { success: true, data: { id: 'u-e2e', username: 'new_pilot', avatar: null } }
+    }))
+    await username.fill('new_pilot')
+    const save = page.waitForRequest('**/api/v1/auth/profile')
+    await page.getByRole('button', { name: '保存修改' }).click()
+    expect((await save).postDataJSON()).toEqual({ username: 'new_pilot' })
+    await expect(page.locator('.profile-form [role="status"]')).toContainText('已保存')
+    await nav.getByRole('link', { name: '首页', exact: true }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(username).toHaveCount(0)
+    await footer.getByRole('link', { name: '个人中心' }).click()
+    await expect(username).toHaveValue('new_pilot')
   })
 
   test('重复邮箱注册应显示错误消息并停留在注册页', async ({ page }) => {

@@ -29,7 +29,7 @@
         </svg>
       </div>
 
-      <span class="not-found__code font-data">ERROR 404</span>
+      <span class="not-found__code font-data" data-flight-reveal>ERROR 404</span>
       <h1 class="not-found__title">SIGNAL LOST</h1>
       <p class="not-found__subtitle">通讯信号丢失 · 目标坐标未在星图数据库中找到</p>
       <p class="not-found__desc">你访问的页面可能已脱离轨道、被黑洞吞噬，或从未被探索过。建议返回基地重新导航。</p>

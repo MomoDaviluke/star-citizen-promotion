@@ -51,7 +51,7 @@ function getErrorResponse(err) {
  */
 async function getMetrics(params = {}) {
   try {
-    const response = await httpClient.get(`${BASE_URL}/metrics`, { params })
+    const response = await httpClient.get(`${BASE_URL}/metrics`, params)
     return response.data
   } catch (error) {
     const response = getErrorResponse(error)
@@ -70,7 +70,7 @@ async function getMetrics(params = {}) {
  */
 async function getAlerts(params = {}) {
   try {
-    const response = await httpClient.get(`${BASE_URL}/alerts`, { params })
+    const response = await httpClient.get(`${BASE_URL}/alerts`, params)
     return response.data
   } catch (error) {
     const response = getErrorResponse(error)
@@ -103,7 +103,7 @@ async function ackAlert(id) {
  */
 async function getReports(params = {}) {
   try {
-    const response = await httpClient.get(`${BASE_URL}/reports`, { params })
+    const response = await httpClient.get(`${BASE_URL}/reports`, params)
     return response.data
   } catch (error) {
     const response = getErrorResponse(error)
@@ -122,7 +122,7 @@ function collectBrowserInfo() {
   return {
     userAgent: navigator.userAgent || '',
     language: navigator.language || '',
-    url: window.location.href,
+    url: window.location.pathname,
     viewport: `${window.innerWidth}x${window.innerHeight}`,
     reportedAt: new Date().toISOString()
   }

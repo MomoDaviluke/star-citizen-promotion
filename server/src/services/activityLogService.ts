@@ -68,15 +68,13 @@ export async function getActivityLogs({
     FROM activity_logs a
     LEFT JOIN users u ON a.user_id = u.id
     ${whereClause}
-    ORDER BY a.created_at DESC
+    ORDER BY a.created_at DESC, a.id DESC
     LIMIT ? OFFSET ?
   `
   const queryParams = [...params, limit, offset]
   const logs = await query<ActivityLog[]>(sql, queryParams)
 
-  const countSql = conditions.length > 0
-    ? `SELECT COUNT(*) as total FROM activity_logs WHERE ${conditions.join(' AND ')}`
-    : 'SELECT COUNT(*) as total FROM activity_logs'
+  const countSql = `SELECT COUNT(*) as total FROM activity_logs a ${whereClause}`
   const countResult = await queryOne<{ total: number }>(countSql, params)
   const total = countResult?.total ?? 0
 

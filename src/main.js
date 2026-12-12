@@ -22,6 +22,7 @@ import './styles/variables.css'
 import './styles/animations.css'
 // 导入统一动效工具类
 import './styles/motion.css'
+import './styles/flight-interactions.css'
 
 /**
  * 预应用主题
@@ -149,7 +150,7 @@ app.config.errorHandler = (err, instance, info) => {
     stack: error.stack,
     component: instance?.$options?.name || 'Unknown',
     info,
-    url: window.location.href,
+    url: window.location.pathname,
     timestamp: new Date().toISOString()
   }
 
@@ -194,6 +195,14 @@ app.config.warnHandler = import.meta.env.PROD
  *              这是应用启动的最后一步，之后用户即可看到交互界面
  */
 app.mount('#app')
+
+// 外部字体服务不可用时，页面仍应使用本地回退字体完成加载。
+window.addEventListener('load', () => {
+  const fonts = document.createElement('link')
+  fonts.rel = 'stylesheet'
+  fonts.href = 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap'
+  document.head.appendChild(fonts)
+}, { once: true })
 
 /**
  * 注册 PWA Service Worker

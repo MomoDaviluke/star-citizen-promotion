@@ -54,7 +54,7 @@ export async function getPilots({ status, limit, offset }: GetPilotsOptions): Pr
     from: 'pilots',
     conditions,
     params,
-    orderBy: 'missions',
+    orderBy: 'missions DESC, id',
     orderDir: 'DESC',
     limit,
     offset
@@ -83,7 +83,7 @@ export async function createPilot(data: Partial<Pilot>): Promise<Pilot | null> {
   await query(
     `INSERT INTO pilots (id, name, callsign, ship, description, image, missions, kills, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, name, callsign, ship, description ?? null, image ?? null, missions ?? 0, kills ?? 0, 'active']
+    [id, name, callsign, ship, description ?? null, image ?? null, missions ?? 0, kills ?? 0, data.status ?? 'active']
   )
 
   return queryOne<Pilot>('SELECT * FROM pilots WHERE id = ?', [id])

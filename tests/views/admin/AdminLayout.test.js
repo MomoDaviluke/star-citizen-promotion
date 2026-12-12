@@ -26,7 +26,8 @@ const createTestRouter = () =>
         name: 'Admin',
         component: Blank,
         children: [
-          { path: '', name: 'AdminDashboard', component: Blank },
+          { path: '', redirect: '/admin/dashboard' },
+          { path: 'dashboard', name: 'AdminDashboard', component: Blank },
           { path: 'members', name: 'AdminMembers', component: Blank },
           { path: 'monitor', name: 'AdminMonitor', component: Blank }
         ]
@@ -81,6 +82,14 @@ describe('AdminLayout 视图', () => {
     expect(items[6].text()).toContain('系统监控')
   })
 
+  it('概览重定向后标题和当前导航都应命中实际的 dashboard 路径', async () => {
+    const { wrapper, router } = await mountLayout('/admin')
+    expect(router.currentRoute.value.path).toBe('/admin/dashboard')
+    expect(wrapper.get('.page-title').text()).toBe('数据概览')
+    expect(wrapper.get('.nav-item[aria-current="page"]').attributes('href')).toBe('/admin/dashboard')
+    wrapper.unmount()
+  })
+
   it('pageTitle 应根据当前路由命中菜单项标题', async () => {
     const { wrapper } = await mountLayout('/admin/members')
 
@@ -112,6 +121,43 @@ describe('AdminLayout 视图', () => {
 
     await wrapper.find('.sidebar-toggle').trigger('click')
     expect(sidebar.classes()).not.toContain('is-open')
+  })
+
+  it('移动抽屉可键盘往返，关闭后焦点回到触发按钮', async () => {
+    const { wrapper } = await mountLayout()
+    const toggle = wrapper.get('.sidebar-toggle')
+    const close = wrapper.get('.sidebar-close')
+    const back = wrapper.get('.back-link')
+    expect(toggle.attributes('aria-controls')).toBe(wrapper.get('.admin-sidebar').attributes('id'))
+    await toggle.trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(close.element)
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('.admin-sidebar').attributes('aria-modal')).toBe('true')
+    await close.trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(back.element)
+    await back.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(close.element)
+    await close.trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(toggle.element)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('从移动抽屉切换到桌面时应解除遮罩，不阻挡后台操作', async () => {
+    const { wrapper } = await mountLayout()
+    await wrapper.get('.sidebar-toggle').trigger('click')
+    vi.stubGlobal('innerWidth', 861)
+    try {
+      window.dispatchEvent(new Event('resize'))
+      await nextTick()
+      expect(wrapper.find('.sidebar-overlay').exists()).toBe(false)
+      expect(wrapper.get('.sidebar-toggle').attributes('aria-expanded')).toBe('false')
+    } finally {
+      vi.unstubAllGlobals()
+      wrapper.unmount()
+    }
   })
 
   it('侧边栏展开时应渲染移动端遮罩层，点击遮罩关闭侧边栏', async () => {
@@ -174,6 +220,7 @@ describe('AdminLayout 视图', () => {
 
     // 未摘除时旧闭包会持有已销毁组件的 sidebarOpen ref，面板反复进出会持续累积监听
     expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function))
+    expect(removeSpy).toHaveBeenCalledWith('resize', expect.any(Function))
     removeSpy.mockRestore()
   })
 

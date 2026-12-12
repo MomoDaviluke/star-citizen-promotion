@@ -7,8 +7,10 @@
 
 import { Request, Response, NextFunction } from 'express'
 import client from 'prom-client'
+import proxyAddr from 'proxy-addr'
 import { getPoolStatus } from '../database/pool.js'
 import { config } from '../config/index.js'
+import { routeLabel } from './requestLogger.js'
 import logger from '../utils/logger.js'
 
 const register = new client.Registry()
@@ -68,61 +70,13 @@ register.registerMetric(dbIdleConnections)
 register.registerMetric(dbWaitingRequests)
 register.registerMetric(dbConnectionLimit)
 
-/**
- * 获取客户端真实 IP 地址
- * @description 优先从代理头获取，支持 X-Forwarded-For 和 X-Real-IP
- * @param req Express 请求对象
- * @returns 客户端 IP 地址
- */
-function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for']
-  if (typeof forwarded === 'string') {
-    return forwarded.split(',')[0].trim()
-  }
-  return req.headers['x-real-ip'] as string || req.ip || req.socket.remoteAddress || ''
-}
-
-/**
- * 检查 IP 是否在白名单中
- * @description 支持精确匹配和 CIDR 网段匹配（如 10.0.0.0/8）
- * @param clientIp 客户端 IP
- * @param allowedIps 允许的白名单 IP 列表
- * @returns 是否允许访问
- */
-function isIpAllowed(clientIp: string, allowedIps: string[]): boolean {
-  return allowedIps.some(allowedIp => {
-    // 精确匹配
-    if (allowedIp === clientIp) return true
-
-    // CIDR 网段匹配（如 10.0.0.0/8）
-    if (allowedIp.includes('/')) {
-      try {
-        const [subnet, prefixStr] = allowedIp.split('/')
-        const prefix = parseInt(prefixStr, 10)
-        if (isNaN(prefix)) return false
-
-        const ipToLong = (ip: string): number => {
-          return ip.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet, 10), 0) >>> 0
-        }
-
-        const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
-        return (ipToLong(clientIp) & mask) === (ipToLong(subnet) & mask)
-      } catch {
-        return false
-      }
-    }
-
-    return false
-  })
-}
-
 export function metricsMiddleware(req: Request, res: Response, next: NextFunction): void {
   const start = Date.now()
   activeConnections.inc()
 
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000
-    const route = (req as Request & { route?: { path?: string } }).route?.path || req.path
+    const route = routeLabel(req)
 
     httpRequestDuration.observe(
       { method: req.method, route, status_code: res.statusCode.toString() },
@@ -149,8 +103,8 @@ export function metricsEndpoint(req: Request, res: Response): void {
       return
     }
 
-    const clientIp = getClientIp(req)
-    if (!isIpAllowed(clientIp, config.metrics.allowedIps)) {
+    const clientIp = req.ip
+    if (!clientIp || !proxyAddr.compile(config.metrics.allowedIps)(clientIp, 0)) {
       res.status(403).json({ message: 'Forbidden' })
       return
     }

@@ -111,6 +111,31 @@ describe('eventService', () => {
   })
 
   describe('createEvent', () => {
+    it('创建和更新使用 Date 绑定且保留活动状态，允许清空结束时间', async () => {
+      query.mockResolvedValueOnce({ affectedRows: 1 })
+      queryOne.mockResolvedValueOnce(null)
+      const start_time = '2026-12-12T16:00:00.999+08:00'
+      const storedTime = new Date('2026-12-12T08:00:00Z')
+      await createEvent({ title: '测试', start_time, status: 'completed' })
+      expect(query.mock.calls[0][1]).toEqual(expect.arrayContaining([storedTime, 'completed']))
+      const execute = jest.fn().mockResolvedValueOnce([[{ start_time, end_time: null }]])
+        .mockResolvedValueOnce([{ affectedRows: 1 }]).mockResolvedValueOnce([[{ id: 'e1' }]]).mockResolvedValueOnce([[]])
+      transaction.mockImplementationOnce(cb => cb({ execute }))
+      await updateEvent('e1', { start_time, end_time: null })
+      expect(execute.mock.calls[1][1]).toEqual([storedTime, null, 'e1'])
+    })
+
+    it('拒绝无效时间和早于开始时间的结束时间', async () => {
+      await expect(createEvent({ start_time: 'invalid' })).rejects.toMatchObject({ statusCode: 400 })
+      await expect(createEvent({ start_time: '2026-06-01T11:00:00Z', end_time: '2026-06-01T10:00:00Z' }))
+        .rejects.toMatchObject({ statusCode: 400 })
+    })
+
+    it('仅改开始时间也要检查原来的结束时间', async () => {
+      const execute = jest.fn().mockResolvedValueOnce([[{ end_time: '2026-06-01T10:00:00Z' }]])
+      transaction.mockImplementationOnce(cb => cb({ execute }))
+      await expect(updateEvent('e1', { start_time: '2026-06-01T11:00:00Z' })).rejects.toMatchObject({ statusCode: 400 })
+    })
     it('应创建新活动', async () => {
       query.mockResolvedValueOnce({ affectedRows: 1 })
       queryOne.mockResolvedValueOnce({ id: 'e1', title: '新活动', status: 'upcoming' })
@@ -179,21 +204,31 @@ describe('eventService', () => {
   })
 
   describe('joinEvent', () => {
-    it('应加入活动', async () => {
-      queryOne.mockResolvedValueOnce({ id: 'e1', title: '活动' })
-      queryOne.mockResolvedValueOnce(null)
-      query.mockResolvedValueOnce({ affectedRows: 1 })
-      queryOne.mockResolvedValueOnce({ id: 'e1', title: '活动' })
-      query.mockResolvedValueOnce([])
-
+    it.each([0, 1])('首次加入与重复报名均返回同一份参与者清单：affectedRows=%i', async affectedRows => {
+      const execute = jest.fn()
+        .mockResolvedValueOnce([[{ id: 'e1', title: '活动', status: 'upcoming', end_time: null }]])
+        .mockResolvedValueOnce([{ affectedRows }])
+        .mockResolvedValueOnce([[{ user_id: 'user1' }]])
+      transaction.mockImplementationOnce(async cb => cb({ execute }))
       const result = await joinEvent('e1', 'user1')
-
       expect(result.title).toBe('活动')
+      expect(result.participants).toEqual(['user1'])
+      expect(execute.mock.calls[0][0]).toMatch(/FOR UPDATE/)
+      expect(execute.mock.calls[1][0]).toMatch(/ON DUPLICATE KEY UPDATE/)
+    })
+
+    it.each([
+      { status: 'cancelled' }, { status: 'completed' },
+      { status: 'ongoing', end_time: '2020-01-01T00:00:00Z' }
+    ])('关闭或已到期的活动禁止新增报名 %j', async data => {
+      const execute = jest.fn().mockResolvedValueOnce([[data]])
+      transaction.mockImplementationOnce(async cb => cb({ execute }))
+      await expect(joinEvent('e1', 'user1')).rejects.toMatchObject({ statusCode: 409 })
+      expect(execute).toHaveBeenCalledTimes(1)
     })
 
     it('不存在的活动应返回 404', async () => {
-      queryOne.mockResolvedValueOnce(null)
-
+      transaction.mockImplementationOnce(async cb => cb({ execute: jest.fn().mockResolvedValueOnce([[]]) }))
       await expect(joinEvent('e999', 'user1')).rejects.toMatchObject({ statusCode: 404 })
     })
   })

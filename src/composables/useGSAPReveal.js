@@ -17,7 +17,7 @@ gsap.registerPlugin(ScrollTrigger)
  * 检测用户是否偏好减少动画
  * 当用户开启系统"减少动画"设置时，跳过所有滚动动画
  */
-const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * 动画类型默认配置
@@ -46,7 +46,7 @@ export const ANIMATION_CONFIGS = {
  * @returns {ScrollTrigger|null} ScrollTrigger 实例，用于手动控制或清理
  */
 export function initScrollReveal(element, options = {}) {
-  if (!element || prefersReducedMotion) return null
+  if (!element || prefersReducedMotion()) return null
 
   const {
     animation = 'fadeUp',
@@ -67,7 +67,8 @@ export function initScrollReveal(element, options = {}) {
     start,
     toggleActions: once ? 'play none none none' : 'play none none reverse',
     onEnter: () => {
-      gsap.fromTo(element, fromVars, {
+      if (prefersReducedMotion()) return
+      gsap.fromTo(element, { ...fromVars, opacity: .82 }, {
         y: 0, x: 0, opacity: 1, scale: 1,
         duration: fromVars.duration,
         delay,
@@ -93,7 +94,7 @@ export function initScrollReveal(element, options = {}) {
  * @returns {ScrollTrigger|null} ScrollTrigger 实例
  */
 export function initStaggerReveal(container, selector, options = {}) {
-  if (!container || prefersReducedMotion) return null
+  if (!container || prefersReducedMotion()) return null
 
   const {
     animation = 'fadeUp',
@@ -117,7 +118,8 @@ export function initStaggerReveal(container, selector, options = {}) {
     start,
     toggleActions: once ? 'play none none none' : 'play none none reverse',
     onEnter: () => {
-      gsap.fromTo(items, fromVars, {
+      if (prefersReducedMotion()) return
+      gsap.fromTo(items, { ...fromVars, opacity: .82 }, {
         y: 0, x: 0, opacity: 1, scale: 1,
         duration: fromVars.duration,
         stagger,
@@ -143,7 +145,7 @@ export function initStaggerReveal(container, selector, options = {}) {
  * @returns {ScrollTrigger|null} ScrollTrigger 实例
  */
 export function initCountUp(element, options = {}) {
-  if (!element || prefersReducedMotion) return null
+  if (!element || prefersReducedMotion()) return null
 
   const {
     endValue = 100,
@@ -186,7 +188,7 @@ export function initCountUp(element, options = {}) {
  * @returns {ScrollTrigger|null} ScrollTrigger 实例
  */
 export function initBarFill(element, options = {}) {
-  if (!element || prefersReducedMotion) return null
+  if (!element || prefersReducedMotion()) return null
 
   const {
     width = '100%',
@@ -228,7 +230,7 @@ export function initBarFill(element, options = {}) {
  * @returns {ScrollTrigger|null}
  */
 export function initParallax(element, options = {}) {
-  if (!element || prefersReducedMotion) return null
+  if (!element || prefersReducedMotion()) return null
 
   const {
     distance = 80,

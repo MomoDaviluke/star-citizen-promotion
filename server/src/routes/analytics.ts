@@ -7,6 +7,7 @@
 
 import { Router, Request, Response, NextFunction } from 'express'
 import logger from '../utils/logger.js'
+import { CHAT_EVENTS } from '../shared/chatAnalytics.js'
 
 const router = Router()
 
@@ -20,7 +21,7 @@ const ALLOWED_EVENTS = new Set([
   'application_form_start',
   'application_submit_success',
   'application_submit_fail',
-  'recruiter_chat_turn',
+  ...Object.values(CHAT_EVENTS).flatMap((events) => Object.values(events)),
   'recruiter_profile_prefill',
   'external_link_click'
 ])
@@ -66,7 +67,7 @@ function normalizeEvents(body: unknown): Array<Record<string, unknown>> | null {
 }
 
 /**
- * POST /api/analytics
+ * POST /api/v1/analytics
  * @description 接收单条或批量转化事件，白名单校验后写入结构化日志
  */
 router.post('/', (req: Request, res: Response, _next: NextFunction) => {
@@ -100,13 +101,8 @@ router.post('/', (req: Request, res: Response, _next: NextFunction) => {
   // 写入结构化日志，便于日志聚合分析转化漏斗
   logger.info('Analytics event received', {
     count: events.length,
-    events: events.map((evt) => ({
-      event: evt.event,
-      properties: evt.properties,
-      ts: evt.ts
-    })),
-    ip: req.ip,
-    userAgent: req.headers['user-agent']
+    // Client properties, timestamps and headers may contain complete URLs, AI profiles or PII.
+    events: events.map(({ event }) => ({ event }))
   })
 
   // 返回 204 No Content，前端无需处理响应体

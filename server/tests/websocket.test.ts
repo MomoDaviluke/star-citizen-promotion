@@ -510,7 +510,7 @@ describe('WebSocket Server', () => {
   })
 
   describe('IP 解析', () => {
-    it('应该优先使用 X-Forwarded-For 头', () => {
+    it('直连忽略 X-Forwarded-For 头', () => {
       startWebSocket(createMockHttpServer())
       const wss = MockWSServer._instance!
       const ws = new MockWebSocket()
@@ -521,15 +521,14 @@ describe('WebSocket Server', () => {
 
       wss.simulateConnection(ws, req)
 
-      // 应该使用 X-Forwarded-For 的第一个 IP
       // 通过 logger 调用验证
       expect(mockLogger.info).toHaveBeenCalledWith(
         expect.stringContaining('连接'),
-        expect.objectContaining({ ip: '203.0.113.1' })
+        expect.objectContaining({ ip: '10.0.0.1' })
       )
     })
 
-    it('应该回退到 X-Real-IP 头', () => {
+    it('直连忽略 X-Real-IP 头', () => {
       startWebSocket(createMockHttpServer())
       const wss = MockWSServer._instance!
       const ws = new MockWebSocket()
@@ -542,7 +541,7 @@ describe('WebSocket Server', () => {
 
       expect(mockLogger.info).toHaveBeenCalledWith(
         expect.stringContaining('连接'),
-        expect.objectContaining({ ip: '198.51.100.1' })
+        expect.objectContaining({ ip: '10.0.0.1' })
       )
     })
   })

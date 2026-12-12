@@ -69,12 +69,8 @@ test.describe('舰队列表渲染', () => {
     await page.waitForLoadState('domcontentloaded')
 
     const stats = page.locator('.stats-bar__value')
-    const count = await stats.count()
-    expect(count).toBeGreaterThan(0)
-
-    // 首个统计值（舰船总数）应为正数
-    const first = await stats.first().innerText()
-    expect(parseInt(first.trim(), 10)).toBeGreaterThan(0)
+    // Wait for the lazy-loaded route, not just the initial document.
+    await expect(stats.first()).toHaveText(/^[1-9]\d*$/)
   })
 })
 
@@ -157,6 +153,46 @@ test.describe('分类筛选', () => {
   })
 })
 
+for (const [width, reducedMotion] of [[375, 'reduce'], [1440, 'no-preference']]) {
+  test('返回舰队保留本次筛选，不增加历史条目或影响下次访问 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 })
+    await page.emulateMedia({ reducedMotion })
+    await page.route('**/api/**', route => route.fulfill({ status: 204, body: '' }))
+    await page.goto('/fleet?source=home')
+    const filter = page.getByRole('button', { name: '探索', exact: true })
+    await expect(filter).toBeVisible()
+    const entries = await page.evaluate(() => history.length)
+    await filter.click()
+    await waitForGridSettled(page)
+    const expected = await readFilterCount(page)
+    expect(expected).toBeGreaterThan(0)
+    await expect(page).toHaveURL(/\/fleet\?source=home$/)
+    expect(await page.evaluate(() => history.length)).toBe(entries)
+    const card = page.locator('.ship-card').first()
+    const title = await card.locator('.ship-card__name').innerText()
+    await card.click()
+    await expect(page.locator('.ship-hero__name')).toHaveText(title)
+
+    await page.goBack()
+    await expect(filter).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.ship-card')).toHaveCount(expected)
+    await expect(page.locator('.filter-status')).toContainText('探索')
+    await expect(page).toHaveURL(/\/fleet\?source=home$/)
+
+    await page.goForward()
+    await page.locator('.nav-back').click()
+    await expect(page).toHaveURL(/\/fleet\?source=home$/)
+    await expect(filter).toHaveAttribute('aria-pressed', 'true')
+
+    // 从首页直达舰船详情时，“返回舰队”仍应进入全新列表，不能退回首页。
+    await page.goto('/')
+    await page.locator('#featured-vessel a[href="/fleet/400i"]').click()
+    await page.locator('.nav-back').click()
+    await expect(page).toHaveURL(/\/fleet$/)
+    await expect(page.getByRole('button', { name: '全部', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  })
+}
+
 test.describe('舰船详情跳转', () => {
   test('点击舰船卡片应跳转到详情页并显示对应舰船名', async ({ page }) => {
     await page.goto('/fleet')
@@ -192,4 +228,36 @@ test.describe('舰船详情跳转', () => {
     const title = (await page.locator('.ship-hero__name').innerText()).trim()
     expect(title.length).toBeGreaterThan(0)
   })
+})
+
+test('舰船归队动效随系统减少动态效果停用', async ({ page }) => {
+  const filters = page.locator('.filter-btn')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/fleet')
+  await filters.nth(1).click()
+  await waitForGridSettled(page)
+  // 读取首批新挂载卡片的实际 CSS 动画，而不是检查样式文件文本。
+  await filters.first().click()
+  await expect(page.locator('.fleet-arrival-enter-active').first()).toHaveCSS(
+    'animation-name',
+    /fleet-arrival/
+  )
+  await waitForGridSettled(page)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await filters.nth(1).click()
+  await waitForGridSettled(page)
+  await filters.first().click()
+  await waitForGridSettled(page)
+  const stillRunning = await page
+    .locator('.ship-grid')
+    .evaluate(grid =>
+      grid
+        .getAnimations({ subtree: true })
+        .some(
+          animation =>
+            'animationName' in animation && animation.animationName.includes('fleet-arrival')
+        )
+    )
+  expect(stillRunning).toBe(false)
 })

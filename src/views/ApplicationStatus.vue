@@ -1,127 +1,108 @@
-<!--
-  @file 申请状态查询视图组件
-  @description 用户查询入队申请状态
-  @module views/ApplicationStatus
--->
-
 <template>
-  <div class="container-narrow">
-    <PageTitle
-      title="申请状态"
-      subtitle="查询您的入队申请进度"
-    />
-
-  <section class="card query-card">
-    <div class="card-header">
-      <h3>查询申请</h3>
-    </div>
-    <form @submit.prevent="queryApplication" class="query-form">
+  <AccountScene
+    class="query-page"
+    title="申请状态"
+    code="APPLICATION"
+    image="/images/sc/briefing-1280.webp"
+    mobile-image="/images/sc/briefing-640.webp"
+    warm
+  >
+    <h2 id="query-heading">查询申请</h2>
+    <form
+      class="query-form"
+      aria-labelledby="query-heading"
+      :aria-busy="isQuerying"
+      @submit.prevent="queryApplication"
+    >
       <div class="form-group">
-        <label class="form-label">申请邮箱</label>
+        <label for="lookup-receipt">申请回执</label>
         <input
-          v-model="queryEmail"
-          type="email"
-          class="form-input"
-          placeholder="请输入您提交申请时使用的邮箱"
+          id="lookup-receipt"
+          v-model.trim="queryReceipt"
+          autocomplete="off"
+          spellcheck="false"
+          autocapitalize="none"
+          type="password"
+          :readonly="isQuerying"
+          placeholder="粘贴 64 位私密回执"
+          @input="clearResult"
+          :aria-invalid="invalidReceipt ? 'true' : 'false'"
+          aria-describedby="lookup-help"
           required
         />
+        <span id="lookup-help" class="form-hint">请勿分享回执。这里只显示审核状态和提交时间。</span>
       </div>
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary" :disabled="isQuerying">
-          <span v-if="isQuerying" class="btn-spinner" aria-hidden="true"></span>
-          {{ isQuerying ? '查询中...' : '查询状态' }}
-        </button>
-      </div>
+      <button type="submit" class="account-action" :disabled="isQuerying">
+        {{ isQuerying ? '查询中...' : '查询状态' }}
+      </button>
     </form>
-  </section>
 
-  <Transition name="fade">
-    <section v-if="application" class="card result-card">
-      <div class="card-header">
-        <h3>申请详情</h3>
-      </div>
-      <div class="result-content">
-        <div class="status-banner" :class="`status-${application.status}`">
-          <span class="status-icon" v-html="statusIcon"></span>
-          <span class="status-text">{{ statusText }}</span>
-        </div>
-
-        <div class="detail-grid">
-          <div class="detail-item">
-            <span class="detail-label">申请人</span>
-            <span class="detail-value">{{ application.name }}</span>
+    <p v-if="invalidReceipt" class="form-message application-error" role="alert">请输入完整的 64 位回执，只包含数字和小写字母 a 到 f。</p>
+    <p v-if="queryFailed" role="alert" class="form-message application-error">暂时无法查询，请稍后重试。</p>
+    <div aria-live="polite" aria-atomic="true">
+      <section v-if="application" class="result-card" aria-labelledby="result-heading">
+        <h3 id="result-heading">申请详情</h3>
+        <div class="result-content">
+          <div class="status-banner" :class="`status-${application.status}`">
+            <span class="status-icon" aria-hidden="true" v-html="statusIcon"></span>
+            <span class="status-text">{{ statusText }}</span>
           </div>
-          <div class="detail-item">
-            <span class="detail-label">提交时间</span>
-            <span class="detail-value">{{ formatDate(application.created_at) }}</span>
+          <dl class="detail-item">
+            <dt>提交时间</dt>
+            <dd><time :datetime="application.created_at">{{ formatDate(application.created_at) }}</time></dd>
+          </dl>
+          <div v-if="application.status === 'approved'" class="next-steps">
+            <h4>下一步</h4>
+            <p>申请已通过审核，欢迎加入舰队！</p>
+            <DiscordInvite />
           </div>
-          <div class="detail-item" v-if="application.discord">
-            <span class="detail-label">Discord</span>
-            <span class="detail-value">{{ application.discord }}</span>
-          </div>
-          <div class="detail-item" v-if="application.availability">
-            <span class="detail-label">在线时间</span>
-            <span class="detail-value">{{ availabilityLabel }}</span>
-          </div>
-          <div class="detail-item full" v-if="application.experience">
-            <span class="detail-label">游戏经验</span>
-            <p class="detail-text">{{ application.experience }}</p>
-          </div>
-          <div class="detail-item full" v-if="application.reason">
-            <span class="detail-label">加入原因</span>
-            <p class="detail-text">{{ application.reason }}</p>
+          <div v-else-if="application.status === 'rejected'" class="next-steps">
+            <h4>说明</h4>
+            <p>这次申请未通过审核。您可以在一段时间后重新提交。</p>
+            <RouterLink to="/join">重新申请</RouterLink>
           </div>
         </div>
+      </section>
 
-        <div v-if="application.status === 'approved'" class="next-steps">
-          <h4>下一步</h4>
-          <p>恭喜！您的申请已通过审核。请加入我们的 Discord 服务器完成后续流程。</p>
-          <a href="#" class="btn btn-primary">加入 Discord</a>
-        </div>
-
-        <div v-if="application.status === 'rejected'" class="next-steps">
-          <h4>说明</h4>
-          <p>很遗憾，您的申请未能通过审核。您可以在一段时间后重新提交申请。</p>
-          <RouterLink to="/join" class="btn btn-outline">重新申请</RouterLink>
-        </div>
-      </div>
-    </section>
-  </Transition>
-
-  <Transition name="fade">
-    <section v-if="notFound" class="card not-found-card">
-      <div class="not-found-content">
-        <span class="not-found-icon" aria-hidden="true">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-        </span>
+      <section v-else-if="notFound" class="not-found-card" role="status">
         <h3>未找到申请记录</h3>
-        <p>请确认您输入的邮箱地址是否正确，或</p>
-        <RouterLink to="/join" class="btn btn-primary">提交新申请</RouterLink>
-      </div>
-    </section>
-  </Transition>
-  </div>
+        <p>请核对回执是否完整，不要重复提交申请。</p>
+      </section>
+    </div>
+    <p class="receipt-help">早期申请没有回执，或找不到回执？<RouterLink to="/contact">联系招募组</RouterLink>，请勿在公开频道发布邮箱或回执。</p>
+  </AccountScene>
 </template>
 
 <script setup>
 /**
  * 申请状态查询视图组件逻辑
- * @description 提供用户通过邮箱查询入队申请状态的功能
+ * @description 提供用户通过私密回执查询入队申请状态的功能
  * @summary 支持查询申请详情、展示审核状态和相关操作指引
  */
 
 import { ref, computed } from 'vue'
-import PageTitle from '@/components/common/PageTitle.vue'
+import DiscordInvite from '@/components/common/DiscordInvite.vue'
+import AccountScene from '@/components/common/AccountScene.vue'
 import { dataService } from '@/services'
+import { isReceipt } from '@/services/applicationReceipt'
 
-/** 查询邮箱输入值 */
-const queryEmail = ref('')
+/** 查询回执输入值 */
+const queryReceipt = ref('')
 /** 查询到的申请数据 */
 const application = ref(null)
 /** 是否未找到申请记录 */
 const notFound = ref(false)
+const queryFailed = ref(false)
 /** 是否正在查询中 */
 const isQuerying = ref(false)
+const invalidReceipt = ref(false)
+
+function clearResult() {
+  invalidReceipt.value = false
+  queryFailed.value = false
+  notFound.value = false
+  application.value = null
+}
 
 /**
  * 状态图标计算属性
@@ -152,41 +133,36 @@ const statusText = computed(() => {
 })
 
 /**
- * 在线时间标签计算属性
- * @description 将 availability 值转换为中文标签
- * @returns {string} 在线时间中文描述
- */
-const availabilityLabel = computed(() => {
-  const labels = {
-    weekdays: '工作日晚上',
-    weekends: '周末全天',
-    flexible: '时间灵活',
-    limited: '时间有限'
-  }
-  return labels[application.value?.availability] || application.value?.availability
-})
-
-/**
  * 查询申请状态
- * @description 根据输入的邮箱地址查询对应的入队申请信息
+ * @description 根据输入的回执查询对应的入队申请信息
  * @async
  */
 async function queryApplication() {
-  if (!queryEmail.value) return
-
+  if (isQuerying.value) return
+  clearResult()
+  if (!isReceipt(queryReceipt.value)) {
+    invalidReceipt.value = true
+    return
+  }
   isQuerying.value = true
-  notFound.value = false
-  application.value = null
 
   try {
-    const response = await dataService.getApplicationByEmail(queryEmail.value)
-    if (response.success && response.data) {
-      application.value = response.data
-    } else {
+    const response = await dataService.getApplicationStatus(queryReceipt.value)
+    if (response?.success !== true || response.data === undefined) {
+      queryFailed.value = true
+    } else if (response.data === null) {
       notFound.value = true
+    } else {
+      const { status, created_at } = response.data
+      if (['pending', 'approved', 'rejected'].includes(status) &&
+          typeof created_at === 'string' && Number.isFinite(Date.parse(created_at))) {
+        application.value = { status, created_at }
+      } else {
+        queryFailed.value = true
+      }
     }
   } catch {
-    notFound.value = true
+    queryFailed.value = true
   } finally {
     isQuerying.value = false
   }
@@ -211,247 +187,43 @@ function formatDate(dateStr) {
 </script>
 
 <style scoped>
-/* 页面容器垂直节奏（与全站 page-header 节奏对齐） */
-.container-narrow {
-  padding-block: var(--space-6) var(--space-16);
+.receipt-help { margin: 1rem 0 0; line-height: 1.6; font-size: .9rem; }
+.receipt-help a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+.query-page { --account-position: 39% center; }
+.application-error, .result-card, .not-found-card { margin-top: 1.5rem; }
+.result-card, .not-found-card {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
 }
-
-.query-card,
-.result-card,
-.not-found-card {
-  animation: fadeInUp 0.5s ease both;
+h3, h4 {
+  margin: 0 0 .6rem;
+  color: var(--ink);
+  font: 650 1.12rem/1.4 var(--exp-sans);
 }
-
-.query-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.form-input {
-  padding: 0.75rem 1rem;
-  background: rgba(3, 8, 16, 0.6);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  color: var(--color-text-heading);
-  font-size: 0.95rem;
-}
-
-.form-input:focus {
-  outline: none;
-  border-color: var(--color-accent);
-}
-
-.result-content {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
+h4 { margin-bottom: .25rem; font-size: 1rem; }
 .status-banner {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 1.25rem;
-  border-radius: 8px;
-  text-align: center;
+  gap: .6rem;
+  margin: .8rem 0;
+  padding: .65rem .85rem;
+  border-inline-start: 3px solid currentColor;
+  background: #fffaf2;
+  font-weight: 680;
 }
-
-.status-pending {
-  background: rgba(255, 159, 67, 0.1);
-  border: 1px solid rgba(255, 159, 67, 0.3);
-}
-
-.status-approved {
-  background: rgba(78, 205, 196, 0.1);
-  border: 1px solid rgba(78, 205, 196, 0.3);
-}
-
-.status-rejected {
-  background: rgba(255, 107, 107, 0.1);
-  border: 1px solid rgba(255, 107, 107, 0.3);
-}
-
-.status-icon {
-  font-size: 1.5rem;
-}
-
-.status-text {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.status-pending .status-text { color: var(--color-status-warning); }
-.status-approved .status-text { color: var(--color-status-online); }
-.status-rejected .status-text { color: var(--color-status-danger); }
-
-.detail-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-}
-
-.detail-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.detail-item.full {
-  grid-column: 1 / -1;
-}
-
-.detail-label {
-  font-size: 0.75rem;
-  color: var(--color-text-body);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.detail-value {
-  font-size: 0.95rem;
-}
-
-.detail-text {
-  margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--color-text-body);
-}
-
-.next-steps {
-  padding: 1.25rem;
-  background: rgba(95, 169, 255, 0.05);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  text-align: center;
-}
-
-.next-steps h4 {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
-}
-
-.next-steps p {
-  margin: 0 0 1rem;
-  font-size: 0.9rem;
-  color: var(--color-text-body);
-}
-
-.not-found-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 2rem;
-  text-align: center;
-}
-
-.not-found-icon {
-  font-size: 3rem;
-}
-
-.not-found-content h3 {
-  margin: 0;
-}
-
-.not-found-content p {
-  margin: 0;
-  color: var(--color-text-body);
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/*
- * 移动端响应式（≤768px）
- * 表单输入和按钮适配窄屏，确保触控目标 ≥44px
- */
-@media (max-width: 768px) {
-  .query-form .form-input {
-    padding: 0.75rem 0.875rem;
-    font-size: 16px; /* iOS 防 zoom */
-  }
-
-  .form-actions .btn,
-  .btn-primary,
-  .btn-outline {
-    width: 100%;
-    min-height: 44px;
-    padding: 0.75rem 1rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-  }
-
-  /* 加载中 spinner */
-  .btn-spinner {
-    width: 16px;
-    height: 16px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: btn-spin 0.6s linear infinite;
-  }
-
-  @keyframes btn-spin {
-    to { transform: rotate(360deg); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .btn-spinner {
-      animation: none;
-      border-top-color: transparent;
-      border-right-color: #fff;
-    }
-  }
-
-  .status-banner {
-    padding: 0.875rem 1rem;
-  }
-
-  .next-steps {
-    padding: 1rem;
-  }
-
-  .next-steps .btn {
-    width: 100%;
-    min-height: 44px;
-  }
-}
-
-@media (max-width: 480px) {
-  .detail-grid {
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
-  }
-
-  .status-text {
-    font-size: 1rem;
-  }
-
-  .not-found-icon {
-    font-size: 2.5rem;
-  }
+.status-approved { color: #125843; }
+.status-rejected { color: var(--error); }
+.status-pending { color: #7a490b; }
+.status-icon { display: inline-grid; }
+.status-icon :deep(svg) { width: 1.35rem; height: 1.35rem; }
+.detail-item { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+dt, p { color: var(--muted); }
+.detail-item, .next-steps p, .not-found-card p { font-size: .92rem; }
+.next-steps { margin-top: .95rem; }
+.result-content a, .not-found-card a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (min-width: 881px) {
+  /* 查询结果在原表单下方展开，不让键盘用户的提交按钮随结果上下移动。 */
+  .query-page { align-items: start; }
+  .query-page :deep(.account-scene__body) { padding-top: clamp(3rem, 13vh, 7rem); }
 }
 </style>

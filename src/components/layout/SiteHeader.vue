@@ -1,359 +1,399 @@
 <template>
-  <header class="site-header" :class="{ 'site-header--scrolled': isScrolled }">
-    <div class="site-header__pill">
-      <!-- Logo -->
-      <router-link to="/" class="site-header__logo" aria-label="返回首页">
-        <span class="site-header__logo-white">STELLAR</span>
-        <span class="site-header__logo-cyan">NEXUS</span>
-        <StatusPulse variant="online" size="sm" class="site-header__status" />
-      </router-link>
-
-      <TechDivider vertical class="site-header__divider" />
-
-      <!-- Navigation -->
-      <nav id="site-nav" class="site-header__nav" :class="{ 'site-header__nav--open': isMobileMenuOpen }">
-        <router-link
-          v-for="(link, index) in navLinks"
-          :key="link.path"
-          :to="link.path"
-          class="site-header__link"
-          :class="{ 'site-header__link--active': isActive(link.path) }"
-          :style="{ '--link-index': index }"
-          :aria-current="isActive(link.path) ? 'page' : undefined"
-          @click="isMobileMenuOpen = false"
-        >
-          {{ link.label }}
-        </router-link>
-      </nav>
-
-      <TechDivider vertical class="site-header__divider site-header__divider--right" />
-
-      <!-- Actions -->
+  <header ref="header" class="site-header" @keydown.esc="closeAndFocus" @focusout="onFocusOut">
+    <div class="site-header__bar">
+      <RouterLink to="/" class="site-header__logo" aria-label="Stellar Nexus 首页" @click="close">
+        <svg class="site-header__mark" viewBox="0 0 42 36" fill="none" aria-hidden="true">
+          <path d="M3 29 20 5h7L10 29H3Zm13 0 11-15 11 15h-8l-4-6-4 6h-6Z" fill="currentColor" />
+          <path d="m3 33 30-4" stroke="currentColor" stroke-width="1.4" />
+        </svg>
+        <span class="site-header__wordmark">
+          Stellar
+          <b>Nexus</b>
+        </span>
+      </RouterLink>
       <div class="site-header__actions">
-        <button class="site-header__theme-btn" @click="toggleTheme" :aria-label="isDark ? '切换亮色主题' : '切换暗色主题'">
-          <svg v-if="isDark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
-          </svg>
-          <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        <button
+          type="button"
+          class="site-header__theme-btn"
+          :aria-label="isDark ? '切换亮色主题' : '切换暗色主题'"
+          @click="toggle"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.65"
+            aria-hidden="true"
+          >
+            <g v-if="isDark">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" />
+            </g>
+            <path v-else d="M20.5 14.2a8.6 8.6 0 0 1-10.7-10.7A8.6 8.6 0 1 0 20.5 14.2Z" />
           </svg>
         </button>
         <button
+          ref="menuButton"
+          type="button"
           class="site-header__menu-btn"
-          @click="isMobileMenuOpen = !isMobileMenuOpen"
-          aria-label="菜单"
-          :aria-expanded="isMobileMenuOpen"
           aria-controls="site-nav"
+          :aria-expanded="open"
+          :aria-label="open ? '关闭导航菜单' : '打开导航菜单'"
+          @click="toggleMenu"
         >
-          <span class="hamburger" :class="{ 'hamburger--open': isMobileMenuOpen }">
-            <span></span><span></span><span></span>
-          </span>
+          <svg
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path :d="open ? 'M6 6l12 12M18 6L6 18' : 'M3 7h18M3 12h18M3 17h18'" />
+          </svg>
         </button>
       </div>
+      <div v-if="open" class="site-header__scrim" aria-hidden="true" @click="closeAndFocus"></div>
+      <nav
+        id="site-nav"
+        aria-label="主导航"
+        class="site-header__nav"
+        :class="{ 'site-header__nav--open': open }"
+      >
+        <RouterLink
+          v-for="[path, label, icon] in links"
+          :key="path"
+          :to="path"
+          class="site-header__link"
+          :class="{ 'site-header__link--active': active(path) }"
+          :aria-current="active(path) ? 'page' : undefined"
+          @click="closeAndFocus"
+        >
+          <svg v-if="open" class="site-header__icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path :d="icon" />
+          </svg>
+          {{ label }}
+        </RouterLink>
+        <button v-if="open" class="site-header__dismiss" type="button" @click="closeAndFocus">
+          <svg class="site-header__icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 9 7 7 7-7" />
+          </svg>
+          收起导航
+        </button>
+      </nav>
     </div>
-
-    <HudCorner position="bottom-left" size="sm" class="site-header__corner site-header__corner--bl" />
-    <HudCorner position="bottom-right" size="sm" class="site-header__corner site-header__corner--br" />
   </header>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useTheme } from '../../composables/useTheme'
-import { TechDivider, StatusPulse, HudCorner } from '../hud/index.js'
+import { useTheme } from '@/composables/useTheme'
+import { useAuthStore } from '@/stores/auth'
 
+const authStore = useAuthStore()
+const links = computed(() => [
+  ['/', '首页', 'M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10'],
+  ['/about', '关于', 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 8v5m0-9v.4'],
+  ['/fleet', '舰队', 'M12 2 3 19l9-4 9 4-9-17Zm0 13v-5m0 9v2'],
+  ['/members', '成员', 'M9 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7ZM2 20a7 6 0 0 1 14 0m0-16a3.5 3.5 0 0 1 0 7m2 3a6 6 0 0 1 4 6'],
+  ['/join', '加入', 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 5v8m-4-4h8'],
+  ['/contact', '联系', 'M3 5h18v14H3zM3 6l9 7 9-7'],
+  authStore.isAuthenticated
+    ? ['/profile', '个人中心', 'M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8ZM4 21a8 7 0 0 1 16 0']
+    : ['/login', '登录', 'M14 4h6v16h-6M3 12h12m-5-5 5 5-5 5']
+])
 const route = useRoute()
-const { isDark: isDarkFn, toggle } = useTheme()
-const isDark = computed(isDarkFn)
-const isMobileMenuOpen = ref(false)
-const isScrolled = ref(false)
+const { isDark: getIsDark, toggle } = useTheme()
+const isDark = computed(getIsDark)
+const header = ref(null)
+const menuButton = ref(null)
+const open = ref(false)
+let mobile
 
-const navLinks = [
-  { path: '/', label: '首页' },
-  { path: '/about', label: '关于' },
-  { path: '/fleet', label: '舰队' },
-  { path: '/members', label: '成员' },
-  { path: '/join', label: '加入' },
-  { path: '/contact', label: '联系' },
-]
-
-function isActive(path) {
-  if (path === '/') return route.path === '/'
-  return route.path.startsWith(path)
+function active(path) {
+  return route.path === path || (path !== '/' && route.path.startsWith(path + '/'))
 }
-
-function toggleTheme() {
-  toggle()
+function toggleMenu() {
+  open.value = !open.value
+  // Safari 触屏点击不一定聚焦按钮；让 Escape 与紧接着的 Tab 都有明确起点。
+  menuButton.value?.focus({ preventScroll: true })
 }
-
-function onScroll() {
-  isScrolled.value = window.scrollY > 10
+function close() {
+  open.value = false
 }
-
-onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
-onUnmounted(() => window.removeEventListener('scroll', onScroll))
+function closeAndFocus() {
+  if (open.value) {
+    close()
+    menuButton.value?.focus({ preventScroll: true })
+  }
+}
+function onOutside(event) {
+  if (!header.value?.contains(event.target)) close()
+}
+function onFocusOut(event) {
+  if (event.relatedTarget && !header.value?.contains(event.relatedTarget)) close()
+}
+watch(() => route.fullPath, closeAndFocus)
+onMounted(() => {
+  document.addEventListener('pointerdown', onOutside)
+  mobile = window.matchMedia?.('(max-width: 880px), (max-width: 1024px) and (max-height: 500px)')
+  mobile?.addEventListener?.('change', close)
+})
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', onOutside)
+  mobile?.removeEventListener?.('change', close)
+})
 </script>
 
 <style scoped>
 .site-header {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0 0 auto;
   z-index: var(--z-header);
-  padding: 16px 0 0;
-  padding-top: calc(16px + env(safe-area-inset-top, 0px));
-  pointer-events: none;
+  background: linear-gradient(105deg, #08141df7, #13232cf7 64%, #09151df7);
+  border-bottom: 1px solid #3c505a;
+  color: #deedf3;
+  --exp-ink: #e7f2f8;
+  --exp-muted: #b2c5cf;
+  --exp-accent: #acd6e5;
+  --exp-surface: #253844;
+  font-family: var(--exp-sans);
 }
-
-.site-header__corner {
-  position: absolute;
-  bottom: 0;
-  z-index: 1;
-}
-
-.site-header__corner--bl { left: 1rem; }
-.site-header__corner--br { right: 1rem; }
-
-.site-header__pill {
-  display: flex;
+.site-header__bar {
+  width: min(calc(100% - 2 * var(--exp-gutter)), var(--exp-width));
+  margin-inline: auto;
+  height: var(--header-h);
+  padding-top: env(safe-area-inset-top, 0px);
+  box-sizing: border-box;
+  display: grid;
+  grid-template: 'brand nav actions' 1fr / 1fr auto auto;
   align-items: center;
-  justify-content: center;
-  max-width: fit-content;
-  margin: 0 auto;
-  height: 56px;
-  padding: 0 1.5rem;
-  gap: var(--space-6);
-  background: rgba(5, 5, 8, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 9999px;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
-  pointer-events: auto;
-  transition: background var(--duration-normal) var(--ease-out),
-              border-color var(--duration-normal) var(--ease-out),
-              box-shadow var(--duration-normal) var(--ease-out);
-}
-
-.site-header--scrolled .site-header__pill {
-  background: rgba(5, 5, 8, 0.95);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.6), 0 0 20px rgba(var(--raw-cyan-rgb), 0.05);
-}
-
-/* Logo */
-.site-header__logo {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  text-decoration: none;
-  flex-shrink: 0;
-}
-
-.site-header__status {
-  margin-left: var(--space-2);
-}
-
-.site-header__divider {
-  height: 24px;
-  opacity: 0.6;
-}
-
-.site-header__divider--right {
-  margin-left: auto;
-}
-
-.site-header__logo-white {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  color: #ffffff;
-}
-
-.site-header__logo-cyan {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  color: var(--color-accent);
-  text-shadow: 0 0 12px rgba(var(--raw-cyan-rgb), 0.4);
-}
-
-/* Navigation */
-.site-header__nav {
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-}
-
-.site-header__link {
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
-  text-decoration: none;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-md);
+  gap: clamp(0.7rem, 3vw, 3.5rem);
   position: relative;
-  transition: color var(--duration-fast) var(--ease-out),
-              text-shadow var(--duration-fast) var(--ease-out);
 }
-
+.site-header__logo {
+  grid-area: brand;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: fit-content;
+  color: var(--exp-ink);
+  text-decoration: none;
+}
+.site-header__mark {
+  width: 29px;
+  height: 28px;
+  color: var(--exp-accent);
+}
+.site-header__wordmark {
+  font: 580 clamp(1.05rem, 1.5vw, 1.25rem)/1 var(--exp-sans);
+  letter-spacing: -0.045em;
+}
+.site-header__wordmark b {
+  font-weight: 730;
+}
+.site-header__nav {
+  grid-area: nav;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.8rem, 2.05vw, 2.5rem);
+}
+.site-header__link {
+  position: relative;
+  color: var(--exp-muted);
+  text-decoration: none;
+  padding: 0.7rem 0.2rem;
+  font-size: 0.9rem;
+  font-weight: 540;
+}
+.site-header__link--active,
 .site-header__link:hover {
-  color: #ffffff;
-  text-shadow: 0 0 12px rgba(var(--raw-cyan-rgb), 0.5);
+  color: var(--exp-ink);
 }
-
-.site-header__link--active {
-  color: #ffffff;
-}
-
 .site-header__link--active::after {
   content: '';
   position: absolute;
-  bottom: 2px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 20px;
-  height: 2px;
-  background: var(--color-accent);
-  border-radius: 1px;
-  box-shadow: 0 0 8px rgba(var(--raw-cyan-rgb), 0.6);
+  inset: auto 0.2rem 0.3rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #c0e7f3 30%, #73adbf);
 }
-
-/* Actions */
 .site-header__actions {
+  grid-area: actions;
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  justify-self: end;
+  gap: 0.2rem;
 }
-
-.site-header__theme-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.site-header__actions button {
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
+  color: var(--exp-ink);
+  background: transparent;
+  border: none;
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.5);
-  transition: color var(--duration-fast) var(--ease-out),
-              background var(--duration-fast) var(--ease-out);
+  cursor: pointer;
 }
-
-.site-header__theme-btn:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.06);
+.site-header__actions button:hover {
+  background: var(--exp-surface);
 }
-
-/* Hamburger */
-.site-header__menu-btn {
+.site-header__actions .site-header__menu-btn {
   display: none;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: rgba(255, 255, 255, 0.5);
 }
-
-.hamburger {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 16px;
+.site-header :is(button, a):focus-visible {
+  outline: 2px solid var(--exp-accent);
+  outline-offset: 2px;
 }
-
-.hamburger span {
-  display: block;
-  height: 1.5px;
-  background: currentColor;
-  border-radius: 1px;
-  transition: all var(--duration-fast) var(--ease-out);
+.site-header::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 5%, #b4dff35c 29%, transparent 69%);
 }
-
-.hamburger--open span:nth-child(1) {
-  transform: translateY(5.5px) rotate(45deg);
+[data-theme='light'] .site-header {
+  background: linear-gradient(110deg, #eaf1f4fa, #dce6ebf7);
+  border-bottom-color: #b3c3cb;
+  --exp-ink: #142a37;
+  --exp-muted: #375565;
+  --exp-accent: #276476;
+  --exp-surface: #ccdde4;
 }
-
-.hamburger--open span:nth-child(2) {
-  opacity: 0;
-}
-
-.hamburger--open span:nth-child(3) {
-  transform: translateY(-5.5px) rotate(-45deg);
-}
-
-/* Mobile */
-@media (max-width: 768px) {
-  .site-header__pill {
-    width: calc(100% - 2rem);
-    max-width: none;
-    justify-content: space-between;
-    border-radius: var(--radius-xl);
-    margin: 0 auto;
-    padding: 0 0.75rem;
+/* 手机和平板的导航停在拇指可及的下沿。它仍是展开式导航，不锁住键盘焦点。 */
+@media (max-width: 880px), (max-width: 1024px) and (max-height: 500px) {
+  :global(html:has(.site-header__nav--open)) {
+    overflow: hidden;
   }
-
-  .site-header__menu-btn {
-    display: inline-flex;
+  .site-header {
+    --nav-panel: #0b1928;
+    --nav-line: #294254;
+    --nav-active: #ffbc69;
+    --exp-ink: #eaf7ff;
+    --exp-accent: #77edff;
+    --exp-surface: #143246;
+    background: #060f1afa;
+    border-bottom-color: var(--nav-line);
   }
-
-  .site-header__nav {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    padding-left: env(safe-area-inset-left, 0px);
-    padding-right: env(safe-area-inset-right, 0px);
-    background: rgba(5, 5, 8, 0.97);
-    backdrop-filter: blur(30px);
-    -webkit-backdrop-filter: blur(30px);
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 0;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--duration-normal) var(--ease-out);
-    z-index: 200;
+  [data-theme='light'] .site-header {
+    --nav-panel: #eef6fa;
+    --nav-line: #b8cfd9;
+    --nav-active: #9a5100;
   }
-
-  .site-header__nav--open {
-    opacity: 1;
-    pointer-events: auto;
+  .site-header__bar {
+    grid-template: 'brand actions' 1fr / 1fr auto;
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
-
-  .site-header__nav--open .site-header__link {
-    animation: linkReveal 0.4s var(--ease-out) both;
-    animation-delay: calc(10 * 80ms + 0.15s);
-  }
-
-  .site-header__link {
-    font-size: 1.5rem;
-    letter-spacing: 0.25em;
-    padding: 1rem 2rem;
+  .site-header__logo {
     min-height: 44px;
+  }
+  .site-header__actions .site-header__menu-btn {
+    display: grid;
+    border: 1px solid var(--nav-line);
+    border-radius: 12px;
+  }
+  .site-header__menu-btn[aria-expanded='true'] {
+    color: var(--exp-accent);
+    background: var(--exp-surface);
+  }
+  .site-header__scrim {
+    position: fixed;
+    inset: var(--header-h) 0 0;
+    background: rgb(2 8 16 / 64%);
+    touch-action: none;
+  }
+  .site-header__nav {
+    display: none;
+  }
+  .site-header__nav--open {
+    position: fixed;
+    inset: auto 0 0;
+    width: min(100%, 34rem);
+    margin-inline: auto;
+    max-height: calc(100vh - var(--header-h) - 8px);
+    max-height: calc(100dvh - var(--header-h) - 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 8px;
+    padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    background: var(--nav-panel);
+    border: 1px solid var(--nav-line);
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 40px rgb(0 0 0 / 24%);
+  }
+  .site-header__link,
+  .site-header__dismiss {
+    min-height: 56px;
+    padding: 0.75rem;
     display: flex;
     align-items: center;
+    gap: 0.75rem;
+    color: var(--exp-ink);
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    font: 560 1rem/1.4 var(--exp-sans);
+    cursor: pointer;
+  }
+  .site-header__icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: var(--exp-muted);
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .site-header__link--active,
+  .site-header__link:active,
+  .site-header__dismiss:active {
+    color: var(--exp-accent);
+    background: var(--exp-surface);
+  }
+  .site-header__link--active .site-header__icon {
+    stroke: currentColor;
+  }
+  .site-header__link--active::after {
+    inset: 50% 12px auto auto;
+    margin-top: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--nav-active);
+  }
+  .site-header__dismiss {
+    justify-content: center;
+    gap: 0.45rem;
+    border: 1px solid var(--nav-line);
+    color: var(--exp-muted);
   }
 }
 
-@keyframes linkReveal {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
+@media (min-width: 560px) and (max-width: 1024px) and (max-height: 500px) {
+  .site-header__nav--open {
+    width: min(100%, 45rem);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-header .site-header__nav--open {
+    animation: nav-arrive 180ms ease-out;
   }
+}
+@keyframes nav-arrive {
+  from { transform: translateY(16px); opacity: 0.86; }
+  to { transform: translateY(0); opacity: 1; }
 }
 </style>

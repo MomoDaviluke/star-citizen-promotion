@@ -71,11 +71,9 @@ describe('requestId', () => {
       expect(mockLoggerInfo).toHaveBeenCalledTimes(1)
       const logCall = mockLoggerInfo.mock.calls[0]
       expect(logCall[0]).toBe('请求开始')
-      expect(logCall[1]).toMatchObject({
+      expect(logCall[1]).toEqual({
         requestId: req.id,
-        method: 'GET',
-        url: '/api/test',
-        ip: '127.0.0.1'
+        method: 'GET'
       })
     })
 

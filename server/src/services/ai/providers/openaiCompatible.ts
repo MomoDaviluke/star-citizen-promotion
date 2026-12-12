@@ -4,6 +4,8 @@
  * @module server/services/ai/providers/openaiCompatible
  */
 
+import { aiConfig } from '../../../config/ai.js'
+import { streamPayloads } from './stream.js'
 import type { LLMProvider, ChatMessage, ChatOpts, ChatResponse } from './types.js'
 import { ProviderError } from './types.js'
 
@@ -52,38 +54,25 @@ export class OpenAICompatibleProvider implements LLMProvider {
       stream: true,
     }
     const res = await this.request('/chat/completions', body, opts.signal)
-    if (!res.body) throw new ProviderError('Stream body is null', this.name)
-    const reader = res.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n\n')
-      buffer = lines.pop() || ''
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed.startsWith('data: ')) continue
-        const payload = trimmed.slice(6)
-        if (payload === '[DONE]') return
-        try {
-          const json = JSON.parse(payload)
-          const token = json.choices?.[0]?.delta?.content
-          if (token) yield token
-        } catch {
-          // 跳过格式错误的行
-        }
-      }
+    let finished = false
+    for await (const payload of streamPayloads(res, this.name)) {
+      if (payload === '[DONE]') return
+      const json = JSON.parse(payload)
+      if (json.error) throw new ProviderError('Model stream error', this.name)
+      const choice = json.choices?.[0]
+      const token = choice?.delta?.content
+      if (typeof token === 'string' && token) yield token
+      if (choice?.finish_reason) finished = true
     }
+    if (!finished) throw new ProviderError('Model stream interrupted', this.name)
   }
 
-  async embed(texts: string[]): Promise<number[][]> {
+  async embed(texts: string[], signal?: AbortSignal): Promise<number[][]> {
     const body = {
-      model: process.env.LLM_EMBEDDING_MODEL || '',
+      model: aiConfig.models.embedding,
       input: texts,
     }
-    const res = await this.request('/embeddings', body)
+    const res = await this.request('/embeddings', body, signal)
     const data = await res.json() as { data: Array<{ embedding: number[] }> }
     return data.data.map((item: { embedding: number[] }) => item.embedding)
   }

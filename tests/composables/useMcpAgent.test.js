@@ -6,6 +6,9 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { defineComponent } from 'vue'
+import { trackEvent } from '@/services/analyticsService'
+
+vi.mock('@/services/analyticsService', () => ({ trackEvent: vi.fn() }))
 import { mount } from '@vue/test-utils'
 import { useMcpAgent } from '@/composables/useMcpAgent'
 
@@ -47,6 +50,7 @@ describe('useMcpAgent', () => {
   let api
 
   beforeEach(() => {
+    vi.mocked(trackEvent).mockClear()
     wrapper = mount(Host)
     api = wrapper.vm.agent
   })
@@ -57,6 +61,71 @@ describe('useMcpAgent', () => {
   })
 
   describe('sendMessage · 事件解析', () => {
+    it('按字节拆开的 UTF-8、CRLF 与多行 data 保留事件类型，到 done 即停止', async () => {
+      const text = [
+        ': heartbeat',
+        '',
+        'event:tool_call',
+        'data:{"name":"query_fleet"}',
+        '',
+        'event: token',
+        'data: {"content":',
+        'data: "星际🚀"}',
+        '',
+        'event:metadata',
+        'data:{"toolCalls":[{}]}',
+        '',
+        'event:done',
+        'data:{}',
+        '',
+        'event:error',
+        'data:{"error":"迟到"}',
+        '',
+        '',
+      ].join('\r\n')
+      const cancel = vi.fn()
+      const body = new ReadableStream({
+        start(controller) {
+          for (const byte of new TextEncoder().encode(text)) controller.enqueue(Uint8Array.of(byte))
+        },
+        cancel,
+      })
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, body }))
+      await api.sendMessage('hi')
+      expect(api.messages.value.map((m) => m.role)).toEqual(['user', 'tool', 'assistant'])
+      expect(api.messages.value.at(-1).content).toBe('星际🚀')
+      expect(api.toolCallCount.value).toBe(1)
+      expect(api.error.value).toBeNull()
+      expect(cancel).toHaveBeenCalledOnce()
+    })
+
+    it('取消时中止请求，忽略旧响应且下一轮不回传失败的提问', async () => {
+      let resolveOld
+      const delayed = new Promise((resolve) => { resolveOld = resolve })
+      const request = vi.fn().mockReturnValueOnce(delayed).mockResolvedValueOnce(createSSEChunks([
+        'event: token\ndata: {"content":"新回答"}\n\nevent: done\ndata: {}\n\n',
+      ]))
+      vi.stubGlobal('fetch', request)
+      const old = api.sendMessage('旧问题')
+      api.cancel()
+      expect(request.mock.calls[0][1].signal.aborted).toBe(true)
+      await api.sendMessage('新问题')
+      resolveOld(createSSEChunks(['event: error\ndata: {"error":"迟到"}\n\n']))
+      await old
+      expect(JSON.parse(request.mock.calls[1][1].body).history).toEqual([])
+      expect(trackEvent.mock.calls.map(([event]) => event)).toEqual([
+        'agent_chat_attempt', 'agent_chat_attempt', 'agent_chat_turn', 'agent_chat_cancel',
+      ])
+      expect(api.messages.value.at(-1).content).toBe('新回答')
+      expect(api.error.value).toBeNull()
+    })
+
+    it('Agent 断流只记录一次尝试和一次失败，不记录成功轮次', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => createSSEChunks([TOOL_CALL_EVENT])))
+      expect(await api.sendMessage('不要上报原文')).toBe(false)
+      expect(trackEvent.mock.calls).toEqual([['agent_chat_attempt'], ['agent_chat_fail']])
+    })
+
     it('完整事件序列：tool_call 先于 token，消息顺序 user → tool → assistant', async () => {
       vi.stubGlobal('fetch', vi.fn(async () =>
         createSSEChunks([
@@ -81,6 +150,9 @@ describe('useMcpAgent', () => {
       expect(api.messages.value[2]).toMatchObject({ role: 'assistant', content: '推荐 Gladius' })
       expect(api.toolCallCount.value).toBe(1)
       expect(api.isStreaming.value).toBe(false)
+      expect(trackEvent.mock.calls).toEqual([
+        ['agent_chat_attempt'], ['agent_chat_turn', { messageLength: 7 }],
+      ])
       expect(api.error.value).toBeNull()
     })
 
@@ -121,6 +193,7 @@ describe('useMcpAgent', () => {
           'event: token\ndata: {broken json}\n\n',
           'event: unknown-event\ndata: {"content": "不应处理"}\n\n',
           'event: token\ndata: {"content": "ok"}\n\n',
+          'event: done\ndata: {}\n\n',
         ])
       ))
 
@@ -191,6 +264,7 @@ describe('useMcpAgent', () => {
       await api.sendMessage('hello')
 
       expect(fetchMock).not.toHaveBeenCalled()
+      expect(trackEvent).not.toHaveBeenCalled()
     })
 
     it('HTTP 非 2xx 时按通讯中断处理并移除空 assistant 消息', async () => {

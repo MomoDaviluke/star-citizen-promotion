@@ -40,10 +40,11 @@ export async function trackEvent(event, properties = {}) {
   // 后端 express.json() 不解析该类型，导致 req.body 为空而被白名单校验拒绝（400）。
   // 必须显式包装为 application/json 类型的 Blob。
   if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
-    const blob = new Blob([body], { type: 'application/json' })
-    const sent = navigator.sendBeacon(ANALYTICS_ENDPOINT, blob)
-    if (sent) {
-      return
+    try {
+      const blob = new Blob([body], { type: 'application/json' })
+      if (navigator.sendBeacon(ANALYTICS_ENDPOINT, blob)) return
+    } catch {
+      // 浏览器可能直接拒绝排队；只在未入队时使用下方的 fetch 兜底。
     }
   }
 

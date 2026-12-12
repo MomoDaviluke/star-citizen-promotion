@@ -49,8 +49,18 @@ function findCachedChromium() {
 const cachedChromium = process.env.PLAYWRIGHT_CHROMIUM_PATH || findCachedChromium()
 if (process.env.PW_DEBUG_CONFIG) console.log('[playwright.config] cachedChromium:', cachedChromium)
 
+const frontendPort = Number(process.env.E2E_FRONTEND_PORT || 4173)
+if (!Number.isInteger(frontendPort) || frontendPort < 1024 || frontendPort > 65535) {
+  throw new Error('E2E_FRONTEND_PORT must be a non-privileged TCP port')
+}
+const previewUrl = `http://127.0.0.1:${frontendPort}`
+const realBackendOnly = process.env.E2E_MODE === 'real'
+const mockOnly = process.env.E2E_MODE === 'mock'
+
 export default defineConfig({
   testDir: './e2e',
+  ...(realBackendOnly ? { testMatch: '**/real-backend.spec.js' } : {}),
+  ...(mockOnly ? { testIgnore: '**/real-backend.spec.js' } : {}),
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -61,10 +71,10 @@ export default defineConfig({
   },
   reporter: [
     ['list'],
-    ['html', { outputFolder: 'playwright-report' }]
+    ['html', { outputFolder: process.env.E2E_REPORT_DIR || 'playwright-report' }]
   ],
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: previewUrl,
     // 屏蔽 PWA Service Worker：SW 会拦截网络请求并绕过 page.route 的 API mock，
     // 使「保存后重新拉取列表」这类二次请求直连后端返回 502（E2E-SW-01）
     serviceWorkers: 'block',
@@ -95,9 +105,9 @@ export default defineConfig({
     }
   ],
   webServer: {
-    command: 'npm run preview',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
+    command: `npm run preview -- --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+    url: previewUrl,
+    reuseExistingServer: process.env.E2E_REUSE_SERVER === 'true' && !process.env.CI,
     timeout: 60000,
     stdout: 'pipe',
     stderr: 'pipe',
@@ -105,7 +115,7 @@ export default defineConfig({
     // 避免页面所有 /api 代理请求命中外部假域名而 ERR_TLS_CERT_ALTNAME_INVALID。
     // process.env 优先级高于 .env 文件，preview 的 loadEnv 不会覆盖已存在变量。
     env: {
-      VITE_BACKEND_URL: 'http://localhost:3001',
+      VITE_BACKEND_URL: process.env.E2E_BACKEND_URL || 'http://127.0.0.1:3001',
       VITE_AI_SERVICE_URL: 'http://localhost:3002'
     }
   }

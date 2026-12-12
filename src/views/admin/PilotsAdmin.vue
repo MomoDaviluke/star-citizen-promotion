@@ -6,16 +6,24 @@
 
 <template>
   <div class="pilots-admin">
+    <ManagedListNotice :error="listError" :loading="loading" @retry="reload()">
+      这里管理飞行员名册和活跃人数。驾驶飞船只用于飞行员档案，不会改动公开舰船图鉴或 AI 查询的舰队库存。
+    </ManagedListNotice>
     <div class="toolbar">
+      <select v-model="statusFilter" class="filter-select" aria-label="飞行员状态">
+        <option value="">全部状态</option>
+        <option v-for="(label, value) in PILOT_STATUS_MAP" :key="value" :value="value">{{ label }}</option>
+      </select>
       <div class="search-group">
         <input
           v-model="searchQuery"
           type="text"
           class="search-input"
+          aria-label="搜索飞行员"
           placeholder="搜索飞行员..."
         />
       </div>
-      <button class="btn btn-primary" @click="openCreateModal">添加飞行员</button>
+      <button class="btn btn-primary" :disabled="loading || !!listError" @click="openCreateModal">添加飞行员</button>
     </div>
 
     <div class="pilots-grid">
@@ -30,7 +38,7 @@
         <div class="pilot-info">
           <h4 class="pilot-name">{{ pilot.name }}</h4>
           <p class="pilot-callsign">{{ pilot.callsign }}</p>
-          <p class="pilot-specialty">{{ pilot.specialty || '通用飞行员' }}</p>
+          <p class="pilot-specialty">{{ pilot.ship }} · {{ PILOT_STATUS_MAP[pilot.status] || pilot.status }}</p>
         </div>
         <div class="pilot-stats">
           <div class="stat">
@@ -38,8 +46,8 @@
             <span class="stat-label">任务</span>
           </div>
           <div class="stat">
-            <span class="stat-value">{{ pilot.hours || 0 }}</span>
-            <span class="stat-label">小时</span>
+            <span class="stat-value">{{ pilot.kills || 0 }}</span>
+            <span class="stat-label">击杀</span>
           </div>
         </div>
         <div class="pilot-actions">
@@ -49,49 +57,54 @@
       </div>
     </div>
 
-    <div v-if="filteredPilots.length === 0" class="empty-state">
+    <div v-if="!loading && !listError && filteredPilots.length === 0" class="empty-state">
       暂无飞行员数据
     </div>
 
     <div v-if="editingPilot" class="modal-overlay" @click.self="closeEdit">
-      <div class="modal-content">
+      <div
+        class="modal-content"
+        v-dialog-focus
+        role="dialog" aria-modal="true"
+        @keydown.esc.stop="closeEdit"
+        aria-labelledby="pilots-dialog-title"
+      >
         <div class="modal-header">
-          <h3>{{ modalMode === 'edit' ? '编辑飞行员' : '添加飞行员' }}</h3>
-          <button class="modal-close" @click="closeEdit">&times;</button>
+          <h3 id="pilots-dialog-title">{{ modalMode === 'edit' ? '编辑飞行员' : '添加飞行员' }}</h3>
+          <button class="modal-close" type="button" aria-label="关闭弹窗" @click="closeEdit">&times;</button>
         </div>
         <form @submit.prevent="saveEdit" class="edit-form">
           <div class="form-group">
-            <label class="form-label">名称</label>
-            <input v-model="editForm.name" type="text" class="form-input" required />
+            <label class="form-label" for="pilots-name">名称</label>
+            <input id="pilots-name" v-model="editForm.name" type="text" class="form-input" required />
           </div>
           <div class="form-group">
-            <label class="form-label">呼号</label>
-            <input v-model="editForm.callsign" type="text" class="form-input" required />
+            <label class="form-label" for="pilots-callsign">呼号</label>
+            <input id="pilots-callsign" v-model="editForm.callsign" type="text" class="form-input" required />
           </div>
           <div class="form-group">
-            <label class="form-label">驾驶飞船</label>
-            <input v-model="editForm.ship" type="text" class="form-input" />
+            <label class="form-label" for="pilots-ship">驾驶飞船</label>
+            <input id="pilots-ship" v-model="editForm.ship" type="text" class="form-input" required />
           </div>
           <div class="form-group">
-            <label class="form-label">描述</label>
-            <textarea v-model="editForm.description" class="form-input form-textarea" rows="3"></textarea>
+            <label class="form-label" for="pilots-description">描述</label>
+            <textarea id="pilots-description" v-model="editForm.description" class="form-input form-textarea" rows="3"></textarea>
           </div>
           <div class="form-group">
-            <label class="form-label">任务数</label>
-            <input v-model.number="editForm.missions" type="number" min="0" class="form-input" />
+            <label class="form-label" for="pilots-missions">任务数</label>
+            <input id="pilots-missions" v-model.number="editForm.missions" type="number" min="0" class="form-input" />
           </div>
           <div class="form-group">
-            <label class="form-label">击杀数</label>
-            <input v-model.number="editForm.kills" type="number" min="0" class="form-input" />
+            <label class="form-label" for="pilots-kills">击杀数</label>
+            <input id="pilots-kills" v-model.number="editForm.kills" type="number" min="0" class="form-input" />
           </div>
           <div class="form-group">
-            <label class="form-label">状态</label>
-            <select v-model="editForm.status" class="form-input">
-              <option value="active">活跃</option>
-              <option value="inactive">非活跃</option>
-              <option value="kia">KIA</option>
+            <label class="form-label" for="pilots-status">状态</label>
+            <select id="pilots-status" v-model="editForm.status" class="form-input">
+              <option v-for="(label, value) in PILOT_STATUS_MAP" :key="value" :value="value">{{ label }}</option>
             </select>
           </div>
+          <p v-if="formError" role="alert">{{ formError }}</p>
           <div class="modal-actions">
             <button type="button" class="btn" @click="closeEdit">取消</button>
             <button type="submit" class="btn btn-primary" :disabled="isSaving">
@@ -105,38 +118,32 @@
 </template>
 
 <script setup>
+import { vDialogFocus } from './dialogFocus'
 import { createLogger } from '../../utils/logger.js'
 const logger = createLogger('PilotsAdmin')
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
+import { useManagedList } from '@/composables/useManagedList'
+import ManagedListNotice from '@/components/admin/ManagedListNotice.vue'
 import { dataService } from '@/services'
+import { PILOT_STATUS_MAP } from '@/utils/labelMaps'
 
-const pilots = ref([])
+const { items: pilots, loading, listError, reload } = useManagedList(dataService.getPilots)
+const statusFilter = ref('')
 const searchQuery = ref('')
 const editingPilot = ref(null)
 const modalMode = ref('create')
 const editForm = ref({})
 const isSaving = ref(false)
+const formError = ref('')
 
 const filteredPilots = computed(() => {
-  if (!searchQuery.value) return pilots.value
-  const query = searchQuery.value.toLowerCase()
+  const query = searchQuery.value.trim().toLowerCase()
   return pilots.value.filter(p =>
-    p.name?.toLowerCase().includes(query) ||
-    p.callsign?.toLowerCase().includes(query)
+    (!statusFilter.value || p.status === statusFilter.value) &&
+    (!query || p.name?.toLowerCase().includes(query) || p.callsign?.toLowerCase().includes(query))
   )
 })
-
-async function loadPilots() {
-  try {
-    const response = await dataService.getPilots()
-    if (response.success) {
-      pilots.value = response.data
-    }
-  } catch (error) {
-    logger.error('加载飞行员数据失败:', error)
-  }
-}
 
 function openCreateModal() {
   modalMode.value = 'create'
@@ -162,27 +169,25 @@ function editPilot(pilot) {
 }
 
 function closeEdit() {
+  formError.value = ''
   editingPilot.value = null
 }
 
 async function saveEdit() {
+  formError.value = ''
   isSaving.value = true
   try {
     const response =
       modalMode.value === 'edit'
         ? await dataService.updatePilot(editingPilot.value.id, editForm.value)
         : await dataService.createPilot(editForm.value)
-    if (response.success) {
-      if (modalMode.value === 'edit') {
-        const index = pilots.value.findIndex(p => p.id === editingPilot.value.id)
-        if (index !== -1) {
-          pilots.value[index] = { ...pilots.value[index], ...response.data }
-        }
-      }
-      closeEdit()
-      await loadPilots()
-    }
+    if (!response?.success) throw new Error(response?.error || '保存失败')
+    if (statusFilter.value !== editForm.value.status) statusFilter.value = ''
+    searchQuery.value = ''
+    closeEdit()
+    await reload(true)
   } catch (error) {
+    formError.value = error.message || '保存失败，请稍后重试'
     logger.error('保存飞行员失败:', error)
   } finally {
     isSaving.value = false
@@ -200,9 +205,6 @@ async function deletePilot(id) {
   }
 }
 
-onMounted(() => {
-  loadPilots()
-})
 </script>
 
 <style scoped>
@@ -212,6 +214,10 @@ onMounted(() => {
   gap: 1.25rem;
 }
 
+[role="alert"] {
+  color: var(--color-status-danger);
+}
+
 .toolbar {
   display: flex;
   align-items: center;
@@ -219,27 +225,45 @@ onMounted(() => {
   gap: 1rem;
 }
 
+.search-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-select,
 .search-input {
   padding: 0.5rem 0.75rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);
   font-size: 0.85rem;
-  width: 250px;
+}
+
+.search-input {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .pilots-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 1rem;
 }
 
 .pilot-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   padding: 1.25rem;
-  background: rgba(15, 30, 50, 0.6);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   transition: border-color var(--duration-fast);
@@ -347,7 +371,7 @@ onMounted(() => {
 }
 
 .modal-content {
-  background: rgba(15, 30, 50, 0.95);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   padding: 1.5rem;
@@ -397,7 +421,7 @@ onMounted(() => {
 
 .edit-form .form-input {
   padding: 0.6rem 0.75rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);

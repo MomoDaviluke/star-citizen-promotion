@@ -82,14 +82,15 @@ describe('AI 招募官路由', () => {
     expect(res.status).toBe(400)
   })
 
-  it('GET /recruiter/suggest 应返回推荐问题', async () => {
-    const res = await request(app).get('/api/v1/ai/recruiter/suggest?sessionId=test')
+  it('POST /recruiter/suggest 应返回推荐问题', async () => {
+    const res = await request(app).post('/api/v1/ai/recruiter/suggest').send({ sessionId: 'test' })
     expect(res.status).toBe(200)
     expect(res.body.suggestions).toBeInstanceOf(Array)
+    expect(res.headers['cache-control']).toMatch(/no-store/)
   })
 
-  it('GET /recruiter/suggest 缺少 sessionId 应返回 400', async () => {
-    const res = await request(app).get('/api/v1/ai/recruiter/suggest')
+  it('POST /recruiter/suggest 缺少 sessionId 应返回 400', async () => {
+    const res = await request(app).post('/api/v1/ai/recruiter/suggest')
     expect(res.status).toBe(400)
   })
 })

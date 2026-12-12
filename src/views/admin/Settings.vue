@@ -9,47 +9,50 @@
     <section class="card">
       <div class="card-header">
         <h3>站点信息</h3>
+        <p>以下信息通过公开设置接口提供，不会替换页面中固定的品牌文案。</p>
       </div>
       <form @submit.prevent="saveSiteSettings" class="settings-form">
         <div class="form-group">
-          <label class="form-label">站点名称</label>
-          <input
-            v-model="settings.siteName"
+          <label class="form-label" for="settings-siteName">站点名称</label>
+          <input id="settings-siteName"
+            v-model="settings.siteName" :disabled="!loaded || isSaving"
             type="text"
             class="form-input"
             placeholder="请输入站点名称"
           />
         </div>
         <div class="form-group">
-          <label class="form-label">站点描述</label>
-          <textarea
-            v-model="settings.siteDescription"
+          <label class="form-label" for="settings-siteDescription">站点描述</label>
+          <textarea id="settings-siteDescription"
+            v-model="settings.siteDescription" :disabled="!loaded || isSaving"
             class="form-input form-textarea"
             placeholder="请输入站点描述"
             rows="3"
           ></textarea>
         </div>
         <div class="form-group">
-          <label class="form-label">联系邮箱</label>
-          <input
-            v-model="settings.contactEmail"
+          <label class="form-label" for="settings-contactEmail">联系邮箱</label>
+          <input id="settings-contactEmail"
+            v-model="settings.contactEmail" :disabled="!loaded || isSaving"
             type="email"
             class="form-input"
             placeholder="请输入联系邮箱"
           />
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary" :disabled="isSaving">
+          <button type="submit" class="btn btn-primary" :disabled="isSaving || !loaded">
             {{ isSaving ? '保存中...' : '保存设置' }}
           </button>
-          <span v-if="statusMessage" class="status-msg">{{ statusMessage }}</span>
+          <span v-if="statusMessage" role="status" class="status-msg">{{ statusMessage }}</span>
+          <button v-if="loadFailed" type="button" class="btn" @click="loadSettings">重试</button>
         </div>
       </form>
     </section>
 
     <section class="card">
       <div class="card-header">
-        <h3>功能开关</h3>
+        <h3>功能配置（只读）</h3>
+        <p>显示前端配置默认值，暂未接入运行时开关。</p>
       </div>
       <div class="feature-toggles">
         <div class="toggle-item">
@@ -60,7 +63,7 @@
           <label class="toggle-switch">
             <input
               type="checkbox"
-              v-model="features.enableAI"
+              disabled :checked="siteConfig.features.enableAI"
               aria-labelledby="toggle-label-ai"
               aria-describedby="toggle-desc-ai"
             />
@@ -75,7 +78,7 @@
           <label class="toggle-switch">
             <input
               type="checkbox"
-              v-model="features.enableAuth"
+              disabled :checked="siteConfig.features.enableAuth"
               aria-labelledby="toggle-label-auth"
               aria-describedby="toggle-desc-auth"
             />
@@ -90,7 +93,7 @@
           <label class="toggle-switch">
             <input
               type="checkbox"
-              v-model="features.enableNotifications"
+              disabled :checked="siteConfig.features.enableNotifications"
               aria-labelledby="toggle-label-notify"
               aria-describedby="toggle-desc-notify"
             />
@@ -107,17 +110,17 @@
       <div class="danger-content">
         <div class="danger-item">
           <div class="danger-info">
-            <span class="danger-label">重置数据库</span>
-            <span class="danger-desc">清除所有数据并重新初始化数据库</span>
+            <span class="danger-label">数据库初始化检查</span>
+            <span class="danger-desc">检查并补建数据表，成员表为空时填充初始数据。不会清空已有数据。</span>
           </div>
           <button class="btn btn-danger" @click="resetDatabase">
-            重置数据库
+            执行初始化检查
           </button>
         </div>
         <div class="danger-item">
           <div class="danger-info">
             <span class="danger-label">清除缓存</span>
-            <span class="danger-desc">清除所有缓存数据</span>
+            <span class="danger-desc">仅清除当前服务进程的 HTTP 缓存，不影响 Redis 或浏览器缓存。</span>
           </div>
           <button class="btn btn-danger" @click="clearCache">
             清除缓存
@@ -139,38 +142,41 @@ const settings = reactive({
   contactEmail: ''
 })
 
-const features = reactive({
-  enableAI: true,
-  enableAuth: true,
-  enableNotifications: true
-})
-
+const loaded = ref(false)
+const loadFailed = ref(false)
 const isSaving = ref(false)
 const statusMessage = ref('')
 
-function loadSettings() {
-  settings.siteName = siteConfig.siteInfo.name
-  settings.siteDescription = siteConfig.siteInfo.description
-  settings.contactEmail = siteConfig.siteInfo.email
-
-  features.enableAI = siteConfig.features.enableAI
-  features.enableAuth = siteConfig.features.enableAuth
-  features.enableNotifications = siteConfig.features.enableNotifications
+async function loadSettings() {
+  loadFailed.value = false
+  statusMessage.value = ''
+  try {
+    const response = await dataService.getSiteSettings()
+    if (!response?.success || !response.data) throw new Error('设置响应异常')
+    settings.siteName = response.data.siteName ?? siteConfig.siteInfo.name
+    settings.siteDescription = response.data.siteDescription ?? siteConfig.siteInfo.description
+    settings.contactEmail = response.data.contactEmail ?? siteConfig.siteInfo.email
+    loaded.value = true
+  } catch {
+    loaded.value = false
+    loadFailed.value = true
+    statusMessage.value = isSaving.value ? '已提交，暂时无法确认保存结果。' : '加载站点信息失败。'
+  }
 }
 
 async function saveSiteSettings() {
+  if (!loaded.value || isSaving.value) return
   isSaving.value = true
   statusMessage.value = ''
   try {
-    await dataService.updateSiteSettings({
-      siteName: settings.siteName,
-      siteDescription: settings.siteDescription,
-      contactEmail: settings.contactEmail,
-      enableAI: String(features.enableAI),
-      enableAuth: String(features.enableAuth),
-      enableNotifications: String(features.enableNotifications)
-    })
-    statusMessage.value = '设置已保存'
+    const payload = { ...settings }
+    const response = await dataService.updateSiteSettings(payload)
+    if (!response?.success) throw new Error('服务未确认更新')
+    await loadSettings()
+    if (loaded.value) {
+      statusMessage.value = Object.keys(payload).every(key => settings[key] === payload[key])
+        ? '设置已保存' : '回读结果与提交内容不一致，请核对。'
+    }
   } catch (error) {
     statusMessage.value = '保存失败: ' + (error.message || '未知错误')
   } finally {
@@ -179,15 +185,15 @@ async function saveSiteSettings() {
 }
 
 async function resetDatabase() {
-  if (!confirm('确定要重置数据库吗？此操作不可恢复！')) return
-  const confirmPassword = prompt('请输入您的管理员密码以确认重置数据库操作')
+  if (!confirm('确定执行初始化检查吗？成员表为空时会填充初始数据。')) return
+  const confirmPassword = prompt('请输入管理员密码以确认初始化检查')
   if (!confirmPassword) return
 
   try {
     await dataService.resetDatabase(confirmPassword)
-    statusMessage.value = '数据库已重置'
+    statusMessage.value = '数据库初始化检查已完成'
   } catch (error) {
-    statusMessage.value = '重置失败: ' + (error.message || '未知错误')
+    statusMessage.value = '初始化检查失败: ' + (error.message || '未知错误')
   }
 }
 
@@ -198,7 +204,7 @@ async function clearCache() {
 
   try {
     await dataService.clearCache(confirmPassword)
-    statusMessage.value = '缓存已清除'
+    statusMessage.value = '当前服务进程的 HTTP 缓存已清除'
   } catch (error) {
     statusMessage.value = '清除失败: ' + (error.message || '未知错误')
   }
@@ -217,7 +223,7 @@ onMounted(() => {
 }
 
 .card {
-  background: rgba(15, 30, 50, 0.6);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   padding: 1.25rem;
@@ -254,7 +260,7 @@ onMounted(() => {
 
 .form-input {
   padding: 0.75rem 1rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);
@@ -309,6 +315,7 @@ onMounted(() => {
 }
 
 .toggle-switch {
+  flex-shrink: 0;
   position: relative;
   display: inline-block;
   width: 48px;
@@ -323,7 +330,7 @@ onMounted(() => {
 
 .toggle-slider {
   position: absolute;
-  cursor: pointer;
+  cursor: default;
   inset: 0;
   background-color: rgba(95, 169, 255, 0.2);
   border-radius: 24px;
@@ -348,6 +355,7 @@ onMounted(() => {
 
 .toggle-switch input:checked + .toggle-slider::before {
   transform: translateX(24px);
+  background-color: var(--exp-on-accent);
 }
 
 .danger-zone {
@@ -365,6 +373,7 @@ onMounted(() => {
 }
 
 .danger-item {
+  gap: 1rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -403,5 +412,12 @@ onMounted(() => {
   margin-left: 1rem;
   font-size: 0.85rem;
   color: var(--color-highlight);
+}
+
+@media (max-width: 560px) {
+  .danger-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 </style>

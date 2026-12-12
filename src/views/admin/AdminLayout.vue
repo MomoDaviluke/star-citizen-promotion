@@ -5,7 +5,7 @@
 -->
 
 <template>
-  <div class="admin-layout">
+  <div class="admin-layout admin-surface">
     <!-- 移动端遮罩层 -->
     <Transition name="overlay-fade">
       <div
@@ -16,37 +16,51 @@
       ></div>
     </Transition>
 
-    <aside class="admin-sidebar" :class="{ 'is-open': sidebarOpen }">
+    <aside
+      id="admin-sidebar"
+      ref="sidebar"
+      class="admin-sidebar"
+      :class="{ 'is-open': sidebarOpen }"
+      :role="sidebarOpen ? 'dialog' : undefined"
+      :aria-modal="sidebarOpen || undefined"
+      aria-label="后台导航"
+      @keydown.tab="keepFocusInSidebar"
+    >
       <div class="sidebar-header">
-        <span class="sidebar-icon">⚙</span>
+        <AdminIcon name="console" class="sidebar-icon" />
         <span class="sidebar-title">管理后台</span>
+        <button ref="closeButton" type="button" class="sidebar-close" aria-label="关闭后台导航" @click="closeSidebar">
+          <AdminIcon name="close" />
+        </button>
       </div>
 
-      <nav class="sidebar-nav" @click="handleNavClick">
+      <nav aria-label="管理后台" class="sidebar-nav" @click="handleNavClick">
         <RouterLink
           v-for="item in menuItems"
           :key="item.to"
           :to="item.to"
           class="nav-item"
         >
-          <span class="nav-icon">{{ item.icon }}</span>
+          <AdminIcon class="nav-icon" :name="item.icon" />
           <span class="nav-label">{{ item.label }}</span>
         </RouterLink>
       </nav>
 
       <div class="sidebar-footer">
         <RouterLink to="/" class="back-link" @click="closeSidebar">
-          <span>←</span>
+          <AdminIcon name="back" />
           <span>返回前台</span>
         </RouterLink>
       </div>
     </aside>
 
-    <main class="admin-main">
+    <div class="admin-main" :inert="sidebarOpen">
       <header class="admin-header">
         <div class="header-left">
           <button
+            ref="toggleButton"
             class="sidebar-toggle"
+            aria-controls="admin-sidebar"
             type="button"
             :aria-expanded="sidebarOpen"
             aria-label="切换导航菜单"
@@ -72,7 +86,7 @@
       <div class="admin-content">
         <router-view />
       </div>
-    </main>
+    </div>
   </div>
 </template>
 
@@ -83,10 +97,12 @@
  * @summary 作为所有管理后台页面的父布局组件，提供统一的导航和用户信息展示
  */
 
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { authService } from '@/services'
 import { useAuthStore } from '@/stores/auth'
+import AdminIcon from '@/components/admin/AdminIcon.vue'
+import './admin-surface.css'
 import { getUserRoleLabel } from '@/utils/labelMaps'
 
 /** 认证状态仓库 */
@@ -99,22 +115,25 @@ const route = useRoute()
 
 /** 移动端侧边栏展开状态 */
 const sidebarOpen = ref(false)
+const sidebar = ref(null)
+const closeButton = ref(null)
+const toggleButton = ref(null)
 
 /**
  * 侧边栏菜单项配置
  * @description 定义管理后台的导航菜单结构
  * @property {string} label - 菜单项显示名称
  * @property {string} to - 路由路径
- * @property {string} icon - 图标表情符号
+ * @property {string} icon - 后台图标名称
  */
 const menuItems = [
-  { label: '数据概览', to: '/admin', icon: '📊' },
-  { label: '成员管理', to: '/admin/members', icon: '👥' },
-  { label: '项目管理', to: '/admin/projects', icon: '📋' },
-  { label: '申请审核', to: '/admin/applications', icon: '📝' },
-  { label: '飞行员管理', to: '/admin/pilots', icon: '✈' },
-  { label: '站点设置', to: '/admin/settings', icon: '⚙' },
-  { label: '系统监控', to: '/admin/monitor', icon: '📡' }
+  { label: '数据概览', to: '/admin/dashboard', icon: 'dashboard' },
+  { label: '成员管理', to: '/admin/members', icon: 'members' },
+  { label: '项目管理', to: '/admin/projects', icon: 'projects' },
+  { label: '申请审核', to: '/admin/applications', icon: 'applications' },
+  { label: '飞行员管理', to: '/admin/pilots', icon: 'pilots' },
+  { label: '站点设置', to: '/admin/settings', icon: 'settings' },
+  { label: '系统监控', to: '/admin/monitor', icon: 'monitor' }
 ]
 
 /**
@@ -140,14 +159,35 @@ const pageTitle = computed(() => {
  * 切换侧边栏展开状态
  */
 function toggleSidebar() {
-  sidebarOpen.value = !sidebarOpen.value
+  if (sidebarOpen.value) return closeSidebar()
+  sidebarOpen.value = true
+  nextTick(() => closeButton.value?.focus())
 }
 
 /**
  * 关闭侧边栏
  */
 function closeSidebar() {
+  if (!sidebarOpen.value) return
   sidebarOpen.value = false
+  nextTick(() => toggleButton.value?.focus({ preventScroll: true }))
+}
+
+// 移动抽屉覆盖前台页头和页脚，键盘焦点也应留在抽屉内。
+function keepFocusInSidebar(event) {
+  if (!sidebarOpen.value) return
+  const last = sidebar.value.querySelector('.back-link')
+  if (event.shiftKey && event.target === closeButton.value) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && event.target === last) {
+    event.preventDefault()
+    closeButton.value.focus()
+  }
+}
+
+function handleResize() {
+  if (window.innerWidth > 860) closeSidebar()
 }
 
 /**
@@ -190,16 +230,20 @@ function handleKeydown(e) {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', handleKeydown)
-  onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+  window.addEventListener('resize', handleResize)
+  onUnmounted(() => {
+    window.removeEventListener('keydown', handleKeydown)
+    window.removeEventListener('resize', handleResize)
+  })
 }
 </script>
 
 <style scoped>
 .admin-layout {
   display: grid;
-  grid-template-columns: 240px 1fr;
-  min-height: 100vh;
-  min-height: 100dvh;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: calc(100vh - var(--header-h));
+  min-height: calc(100dvh - var(--header-h));
   background: var(--color-bg);
 }
 
@@ -207,19 +251,37 @@ if (typeof window !== 'undefined') {
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--color-border);
-  background: rgba(4, 8, 16, 0.95);
+  background: var(--exp-surface);
+  position: sticky;
+  top: var(--header-h);
+  height: calc(100vh - var(--header-h));
+  height: calc(100dvh - var(--header-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sidebar-header {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 1.25rem 1.5rem;
+  min-height: 5rem;
+  padding: 1rem 1.5rem;
   border-bottom: 1px solid var(--color-border);
 }
 
 .sidebar-icon {
-  font-size: 1.25rem;
+  color: var(--exp-accent);
+}
+
+.sidebar-close {
+  display: none;
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: var(--exp-ink);
+  border: 1px solid var(--exp-line);
+  border-radius: var(--radius-md);
 }
 
 .sidebar-title {
@@ -242,7 +304,7 @@ if (typeof window !== 'undefined') {
   min-height: 44px;
   color: var(--color-text-dim);
   font-size: 0.85rem;
-  transition: all var(--duration-fast);
+  transition: color var(--duration-fast), background var(--duration-fast);
 }
 
 .nav-item:hover {
@@ -253,7 +315,8 @@ if (typeof window !== 'undefined') {
 .nav-item.router-link-exact-active {
   background: rgba(95, 169, 255, 0.12);
   color: var(--color-highlight);
-  border-left: 2px solid var(--color-accent);
+  box-shadow: inset 3px 0 var(--exp-accent);
+  font-weight: 600;
 }
 
 .nav-icon {
@@ -282,18 +345,18 @@ if (typeof window !== 'undefined') {
 .admin-main {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  min-width: 0;
 }
 
 .admin-header {
+  min-height: 5rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem 1.5rem;
-  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
   border-bottom: 1px solid var(--color-border);
-  background: rgba(4, 8, 16, 0.8);
+  background: var(--exp-surface);
 }
 
 .header-left {
@@ -354,6 +417,10 @@ if (typeof window !== 'undefined') {
 }
 
 .user-name {
+  max-width: 22vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.9rem;
   font-weight: 500;
 }
@@ -375,7 +442,7 @@ if (typeof window !== 'undefined') {
   flex: 1;
   padding: 1.5rem;
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-  overflow-y: auto;
+  min-width: 0;
 }
 
 /* 移动端遮罩层 */
@@ -399,11 +466,22 @@ if (typeof window !== 'undefined') {
 
 @media (max-width: 860px) {
   .admin-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sidebar-toggle {
     display: flex;
+    flex-shrink: 0;
+  }
+
+  .sidebar-close {
+    display: grid;
+  }
+
+  .sidebar-header,
+  .admin-header {
+    min-height: calc(44px + 1.5rem + 1px);
+    padding: 0.75rem 1rem;
   }
 
   .admin-sidebar {
@@ -411,6 +489,9 @@ if (typeof window !== 'undefined') {
     left: 0;
     top: 0;
     bottom: 0;
+    height: auto;
+    visibility: hidden;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     width: min(280px, 80vw);
     padding-top: env(safe-area-inset-top, 0px);
     transform: translateX(-100%);
@@ -419,12 +500,8 @@ if (typeof window !== 'undefined') {
   }
 
   .admin-sidebar.is-open {
+    visibility: visible;
     transform: translateX(0);
-  }
-
-  .admin-header {
-    padding: 0.75rem 1rem;
-    padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
   }
 
   .header-actions {

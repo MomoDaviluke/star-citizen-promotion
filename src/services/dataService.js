@@ -5,12 +5,14 @@
  */
 
 import httpClient from './http.js'
+import { isReceipt, requirePendingReceipt } from './applicationReceipt.js'
 import { navItems, teamStats, acePilots, members, projects } from '@/data/siteContent.js'
 import { createLogger } from '../utils/logger.js'
 const logger = createLogger('DataService')
 
 
-const USE_API = import.meta.env.VITE_USE_API === 'true'
+// 发布构建默认读取 API，显式关闭仅切换读取来源。
+const USE_API = (import.meta.env.VITE_USE_API ?? String(import.meta.env.PROD)) === 'true'
 
 /**
  * 数据服务 API
@@ -50,7 +52,8 @@ export const dataService = {
    * @param {Object} params - 查询参数
    * @returns {Promise<Object>} 飞行员列表和分页信息
    */
-  async getPilots(params = {}) {
+  async getPilots(params = {}, { managed = false } = {}) {
+    if (managed) return httpClient.get('/pilots', params)
     if (USE_API) {
       try {
         const response = await httpClient.get('/pilots', params)
@@ -90,7 +93,8 @@ export const dataService = {
    * @param {Object} params - 查询参数
    * @returns {Promise<Object>} 成员列表和分页信息
    */
-  async getMembers(params = {}) {
+  async getMembers(params = {}, { managed = false } = {}) {
+    if (managed) return httpClient.get('/members', params)
     if (USE_API) {
       try {
         const response = await httpClient.get('/members', params)
@@ -103,6 +107,7 @@ export const dataService = {
     }
     return {
       success: true,
+      source: USE_API ? 'fallback' : 'static',
       data: members,
       pagination: { total: members.length, limit: 50, offset: 0, hasMore: false }
     }
@@ -130,7 +135,8 @@ export const dataService = {
    * @param {Object} params - 查询参数
    * @returns {Promise<Object>} 项目列表和分页信息
    */
-  async getProjects(params = {}) {
+  async getProjects(params = {}, { managed = false } = {}) {
+    if (managed) return httpClient.get('/projects', params)
     if (USE_API) {
       try {
         const response = await httpClient.get('/projects', params)
@@ -171,14 +177,9 @@ export const dataService = {
    * @returns {Promise<Object>} 提交结果
    */
   async submitApplication(data) {
-    if (USE_API) {
-      return httpClient.post('/applications', data)
-    }
-    return {
-      success: true,
-      message: '申请提交成功（模拟）',
-      data: { id: 'mock-id', status: 'pending' }
-    }
+    const response = await httpClient.post('/applications', data)
+    requirePendingReceipt(response)
+    return response
   },
 
   /**
@@ -271,21 +272,11 @@ export const dataService = {
    * @returns {Promise<Object>} 申请列表和分页信息
    */
   async getApplications(params = {}) {
-    if (USE_API) {
-      try {
-        const response = await httpClient.get('/applications', params)
-        if (response.success) {
-          return response
-        }
-      } catch (error) {
-        logger.warn('从 API 获取申请数据失败:', error)
-      }
-    }
-    return {
-      success: true,
-      data: [],
-      pagination: { total: 0, limit: 50, offset: 0, hasMore: false }
-    }
+    const response = params.search
+      ? await httpClient.post('/applications/search', params)
+      : await httpClient.get('/applications', params)
+    if (!response?.success || !Array.isArray(response.data)) throw new Error('申请列表响应异常')
+    return response
   },
 
   /**
@@ -308,14 +299,14 @@ export const dataService = {
     return httpClient.get('/activity-logs', params)
   },
 
-  /**
-   * 按邮箱查询申请状态（供用户自助查询入队进度）
-   * @param {string} email - 申请时填写的邮箱
-   * @returns {Promise<Object>} 查询结果
-   */
-  async getApplicationByEmail(email) {
-    if (!email) throw new Error('邮箱不能为空')
-    return httpClient.get(`/applications/by-email/${encodeURIComponent(email)}`)
+  /** 不用邮箱查找申请，回执不进入 URL 或客户端缓存。 */
+  async getApplicationStatus(receipt) {
+    if (!isReceipt(receipt)) throw new Error('请填写完整的申请回执')
+    return httpClient.post('/applications/status', { receipt })
+  },
+
+  async getSiteSettings() {
+    return httpClient.get('/settings')
   },
 
   async updateSiteSettings(data) {

@@ -2,7 +2,11 @@
  * @file 申请服务层单元测试
  */
 
+import { createHash } from 'node:crypto'
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
+
+jest.unstable_mockModule('../../src/config/index.js', () => ({ config: { nodeEnv: 'test' } }))
+jest.unstable_mockModule('../../src/utils/logger.js', () => ({ default: { error: jest.fn() } }))
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
   query: jest.fn(),
@@ -14,6 +18,7 @@ const { query, queryOne, transaction } = await import('../../src/database/pool.t
 const {
   getApplications,
   getApplicationById,
+  getApplicationByReceipt,
   submitApplication,
   updateApplicationStatus,
   deleteApplication
@@ -25,6 +30,15 @@ describe('applicationService', () => {
   })
 
   describe('getApplications', () => {
+    it('公开进度查询只从数据库读取两个展示字段', async () => {
+      queryOne.mockResolvedValueOnce({ status: 'pending', created_at: '2026-08-24' })
+      const receipt = 'a'.repeat(64)
+      await getApplicationByReceipt(receipt)
+      const [sql, params] = queryOne.mock.calls[0]
+      expect(sql.replace(/\s+/g, ' ').trim()).toMatch(/^SELECT a.status, a.created_at FROM application_receipts r JOIN applications a ON a.id = r.application_id WHERE r.digest = \?$/i)
+      expect(params).toEqual([createHash('sha256').update(receipt).digest('hex')])
+    })
+
     it('应返回申请列表', async () => {
       query.mockResolvedValueOnce([{ id: 'a1', name: 'Test' }])
       queryOne.mockResolvedValueOnce({ total: 1 })
@@ -51,6 +65,7 @@ describe('applicationService', () => {
       conn.execute
         .mockResolvedValueOnce([[]]) // 无重复申请
         .mockResolvedValueOnce([{ insertId: 'a1' }])
+        .mockResolvedValueOnce([{ affectedRows: 1 }])
         .mockResolvedValueOnce([[{ id: 'a1', status: 'pending' }]])
 
       transaction.mockImplementationOnce(async (cb) => cb(conn))
@@ -65,6 +80,17 @@ describe('applicationService', () => {
       })
 
       expect(result.status).toBe('pending')
+      expect(result.receipt).toMatch(/^[0-9a-f]{64}$/)
+      expect(conn.execute.mock.calls[2][1]).toEqual([createHash('sha256').update(result.receipt).digest('hex'), result.id])
+      expect(JSON.stringify(conn.execute.mock.calls)).not.toContain(result.receipt)
+    })
+
+    it('写入凭据失败时让事务回滚，不返回伪回执', async () => {
+      const execute = jest.fn().mockResolvedValueOnce([[]]).mockResolvedValueOnce([{ affectedRows: 1 }])
+        .mockRejectedValueOnce(new Error('receipt unavailable'))
+      transaction.mockImplementationOnce(async (cb) => cb({ execute }))
+      await expect(submitApplication({ name: 'Test', email: 'test@example.invalid' })).rejects.toThrow('receipt unavailable')
+      expect(transaction).toHaveBeenCalledTimes(1)
     })
 
     it('24小时内重复申请应返回冲突', async () => {

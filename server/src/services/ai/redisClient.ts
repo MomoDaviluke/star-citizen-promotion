@@ -17,8 +17,8 @@ export function getRedis(): Redis {
       enableReadyCheck: true,
       lazyConnect: false,
     })
-    _client.on('error', (err) => {
-      console.error('[redisClient] Error:', err.message)
+    _client.on('error', () => {
+      console.error('[redisClient] Connection error')
     })
   }
   return _client
@@ -53,12 +53,20 @@ export async function closeRedis(): Promise<void> {
   }
 }
 
-/**
- * 获取 Redis 客户端(兼容 SessionStore 的 RedisLike 接口)
- * @description 复用 getRedis() 单例,返回的 Redis 实例兼容 RedisLike 接口
- *              注:ioredis 的 set 方法有重载,运行时兼容 RedisLike 的简化签名,
- *              但静态类型需通过 unknown 中转断言
- */
+// 比较原始 JSON 字符串，避免 Lua 重新编码时把画像里的空数组转为空对象。
+// GET + SET EX 在同一脚本中原子完成，跨进程生效；过期的会话不会被重建。
+const SAVE_IF_CURRENT = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+return 1
+`
+
 export function getRedisClient(): RedisLike {
-  return getRedis() as unknown as RedisLike
+  const client = getRedis()
+  return {
+    get: key => client.get(key),
+    set: (key, value, mode, ttl) => client.set(key, value, mode, ttl),
+    compareAndSet: async (key, expected, value, ttl) =>
+      (await client.eval(SAVE_IF_CURRENT, 1, key, expected, value, ttl)) === 1,
+  }
 }

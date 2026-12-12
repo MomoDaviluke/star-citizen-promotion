@@ -69,7 +69,7 @@ async function main() {
   const smoke = spawnSync(process.execPath, [SMOKE, BASE], { stdio: 'inherit' })
 
   console.log('⑥ 运行真实写入链路测试（注册→登录→鉴权读回→申请提交→状态读回→埋点→登出）')
-  const write = spawnSync(process.execPath, [WRITE_TEST, BASE], { stdio: 'inherit' })
+  const write = spawnSync(process.execPath, [WRITE_TEST, BASE], { stdio: 'inherit', env: { ...process.env, DISPOSABLE_MYSQL: 'yes' } })
 
   const passed = smoke.status === 0 && write.status === 0
 

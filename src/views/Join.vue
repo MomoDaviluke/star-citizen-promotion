@@ -5,64 +5,78 @@
 -->
 
 <template>
-  <div class="join-page">
+  <div class="application-view join-page">
 
-    <section class="page-header">
-      <div class="container">
-        <span class="section-label">JOIN US</span>
-        <h1>加入我们</h1>
-        <p class="page-header__desc">成为星际公民战队的一员，与志同道合的飞行员一起探索宇宙。</p>
+    <RouteScene
+      heading-id="join-title"
+      title="加入我们"
+      eyebrow="第四舰队招募"
+      code="RECRUITMENT"
+      summary="初次跟队，只需填写游戏名和邮箱。"
+      image="/images/sc/briefing-1280.webp"
+      mobile-image="/images/sc/briefing-640.webp"
+      tone="warm"
+    >
+      <div class="join-entry">
+        <a class="join-jump" href="#join-application">开始填写 <span aria-hidden="true">↓</span></a>
+        <RouterLink class="join-lookup" to="/application-status">查询进度</RouterLink>
       </div>
-    </section>
+    </RouteScene>
 
-    <section class="join-content section">
-      <div class="container">
+    <section id="join-application" class="join-content" aria-label="入队申请" tabindex="-1">
+      <div class="application-wrap">
         <div class="join-grid">
           <!-- Requirements Sidebar -->
-          <div class="join-sidebar">
+          <aside class="join-sidebar">
             <!-- Requirements Card -->
-            <div class="bezel-card">
-              <div class="bezel-card__inner">
-                <h3 class="join-sidebar__title">招募要求</h3>
+            <div class="application-panel">
+              <div class="application-panel__body">
+                <h2 class="application-panel__title">招募要求</h2>
                 <ul class="requirements-list">
                   <li v-for="req in requirements" :key="req" class="requirements-item">
-                    <svg class="requirements-check" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+                    <svg class="requirements-check" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
                     <span>{{ req }}</span>
                   </li>
                 </ul>
 
-                <div class="join-process">
-                  <h4 class="join-sidebar__title">加入流程</h4>
-                  <div class="process-flow">
-                    <div v-for="(step, index) in processSteps" :key="step" class="process-step">
-                      <div class="process-step__circle">{{ index + 1 }}</div>
+                <details class="join-process">
+                  <summary>查看加入流程</summary>
+                  <ol class="process-flow">
+                    <li v-for="(step, index) in processSteps" :key="step" class="process-step">
+                      <div class="process-step__circle" aria-hidden="true">{{ index + 1 }}</div>
                       <span class="process-step__text">{{ step }}</span>
-                      <div v-if="index < processSteps.length - 1" class="process-step__line"></div>
-                    </div>
-                  </div>
-                </div>
+                    </li>
+                  </ol>
+                </details>
               </div>
             </div>
-          </div>
+          </aside>
 
           <!-- Application Form -->
           <div class="join-form-area">
-            <div class="bezel-card">
-              <div class="bezel-card__inner">
+            <div class="application-panel">
+              <div class="application-panel__body">
+                <h2 v-if="!submitSuccess" class="application-panel__title">填写申请</h2>
+                <p class="join-feedback-announcement" role="status">{{ isSubmitting ? '正在提交申请，请稍候。' : '' }}</p>
                 <form
+                  v-show="!submitSuccess"
+                  ref="formEl"
                   @submit.prevent="handleSubmit"
+                  @invalid.capture="markAttempt"
+                  @input="submitMessage = ''"
                   class="join-form"
                   :aria-busy="isSubmitting"
                 >
                   <div v-if="aiPrefilled" class="ai-prefill-banner" role="status">
                     <span class="ai-prefill-banner__icon" aria-hidden="true">◆</span>
-                    <span class="ai-prefill-banner__text">AI 招募官已根据对话为你预填游戏经验,请补充完善</span>
+                    <span class="ai-prefill-banner__text">已从 AI 招募对话整理出一段游戏经验，请确认或修改后再提交。</span>
                   </div>
-                  <div class="form-group">
-                    <label class="form-label" for="join-name">姓名 <span class="required">*</span></label>
+                  <div class="form-group form-group--half">
+                    <label class="form-label" for="join-name">游戏名 <span class="required">*</span></label>
                     <input
-                      id="join-name"
+                      id="join-name" autocomplete="nickname"
                       v-model="form.name"
+                      :readonly="isSubmitting"
                       class="form-input"
                       :class="{ 'form-input--error': errors.name, 'form-input--valid': isFieldValid('name') }"
                       :aria-invalid="errors.name ? 'true' : 'false'"
@@ -74,11 +88,12 @@
                     />
                     <span v-if="errors.name" id="join-name-error" class="form-error" role="alert">{{ errors.name }}</span>
                   </div>
-                  <div class="form-group">
+                  <div class="form-group form-group--half">
                     <label class="form-label" for="join-email">邮箱 <span class="required">*</span></label>
                     <input
-                      id="join-email"
+                      id="join-email" autocomplete="email" maxlength="100"
                       v-model="form.email"
+                      :readonly="isSubmitting"
                       type="email"
                       class="form-input"
                       :class="{ 'form-input--error': errors.email, 'form-input--valid': isFieldValid('email') }"
@@ -90,80 +105,69 @@
                     />
                     <span v-if="errors.email" id="join-email-error" class="form-error" role="alert">{{ errors.email }}</span>
                   </div>
-                  <div class="form-group">
-                    <label class="form-label" for="join-discord">Discord</label>
-                    <input
-                      id="join-discord"
-                      v-model="form.discord"
-                      class="form-input"
-                      :class="{ 'form-input--error': errors.discord, 'form-input--valid': isFieldValid('discord') }"
-                      :aria-invalid="errors.discord ? 'true' : 'false'"
-                      :aria-describedby="errors.discord ? 'join-discord-error' : undefined"
-                      placeholder="用户名#0000"
-                      maxlength="50"
-                      @blur="markTouched('discord')"
-                    />
-                    <span v-if="errors.discord" id="join-discord-error" class="form-error" role="alert">{{ errors.discord }}</span>
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label" for="join-experience">游戏经验</label>
-                    <textarea
-                      id="join-experience"
-                      v-model="form.experience"
-                      class="form-input form-textarea"
-                      placeholder="简述你的星际公民游戏经验..."
-                      rows="4"
-                      maxlength="500"
-                    ></textarea>
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label" for="join-reason">加入原因</label>
-                    <textarea
-                      id="join-reason"
-                      v-model="form.reason"
-                      class="form-input form-textarea"
-                      placeholder="你为什么想加入我们？"
-                      rows="3"
-                      maxlength="500"
-                    ></textarea>
-                  </div>
-
-                  <!-- 提交成功完整面板 -->
-                  <Transition name="fade">
-                    <div v-if="submitSuccess" class="success-panel" role="status" aria-live="polite">
-                      <div class="success-panel__icon" aria-hidden="true">
-                        <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="32" cy="32" r="28" opacity="0.3"/>
-                          <path d="M20 32l8 8 16-16" stroke-width="3"/>
-                        </svg>
-                      </div>
-                      <h3 class="success-panel__title">申请已提交</h3>
-                      <p class="success-panel__desc">我们将在 1-3 天内通过邮件审核回复。在此期间，欢迎加入我们的 Discord 频道了解战队动态。</p>
-                      <div class="success-panel__next-steps">
-                        <div class="success-panel__step">
-                          <span class="success-panel__step-num font-data">01</span>
-                          <span class="success-panel__step-text">等待邮件审核结果</span>
-                        </div>
-                        <div class="success-panel__step">
-                          <span class="success-panel__step-num font-data">02</span>
-                          <span class="success-panel__step-text">加入 Discord 频道互动</span>
-                        </div>
-                        <div class="success-panel__step">
-                          <span class="success-panel__step-num font-data">03</span>
-                          <span class="success-panel__step-text">参加新人试飞训练</span>
-                        </div>
-                      </div>
-                      <div class="success-panel__actions">
-                        <a href="#" class="success-panel__btn-primary">加入 Discord</a>
-                        <button class="success-panel__btn-secondary" @click="resetForm">重新填写</button>
-                      </div>
+                  <details ref="optionalEl" class="optional-fields">
+                    <summary>补充游戏经验、Discord 或加入原因（选填）</summary>
+                    <div class="form-group">
+                      <label class="form-label" for="join-discord">Discord <small>选填</small></label>
+                      <input
+                        id="join-discord"
+                        v-model="form.discord"
+                        :readonly="isSubmitting"
+                        class="form-input"
+                        :class="{ 'form-input--error': errors.discord, 'form-input--valid': isFieldValid('discord') }"
+                        :aria-invalid="errors.discord ? 'true' : 'false'"
+                        :aria-describedby="errors.discord ? 'join-discord-error' : undefined"
+                        placeholder="你的 Discord 用户名"
+                        maxlength="50"
+                        @blur="markTouched('discord')"
+                      />
+                      <span v-if="errors.discord" id="join-discord-error" class="form-error" role="alert">{{ errors.discord }}</span>
                     </div>
-                  </Transition>
+                    <div class="form-group">
+                      <div class="form-field-heading">
+                        <label class="form-label" for="join-experience">游戏经验 <small>选填</small></label>
+                        <span class="form-field-count" aria-hidden="true" :class="{ 'is-limit': form.experience.length >= 500 }">{{ form.experience.length }} / 500</span>
+                      </div>
+                      <textarea
+                        id="join-experience"
+                        v-model="form.experience"
+                        :aria-invalid="errors.experience ? 'true' : 'false'"
+                        :aria-describedby="errors.experience ? 'join-experience-error' : 'join-writing-limit'"
+                        :readonly="isSubmitting"
+                        class="form-input form-textarea"
+                        placeholder="例如：刚学会降落，想和队友一起跑商。"
+                        rows="4"
+                        maxlength="500"
+                      ></textarea>
+                      <span v-if="errors.experience" id="join-experience-error" class="form-error" role="alert">{{ errors.experience }}</span>
+                    </div>
+                    <div class="form-group">
+                      <div class="form-field-heading">
+                        <label class="form-label" for="join-reason">加入原因 <small>选填</small></label>
+                        <span class="form-field-count" aria-hidden="true" :class="{ 'is-limit': form.reason.length >= 500 }">{{ form.reason.length }} / 500</span>
+                      </div>
+                      <textarea
+                        id="join-reason"
+                        v-model="form.reason"
+                        :aria-invalid="errors.reason ? 'true' : 'false'"
+                        :aria-describedby="errors.reason ? 'join-reason-error' : 'join-writing-limit'"
+                        :readonly="isSubmitting"
+                        class="form-input form-textarea"
+                        placeholder="你为什么想加入我们？"
+                        rows="3"
+                        maxlength="500"
+                      ></textarea>
+                      <span v-if="errors.reason" id="join-reason-error" class="form-error" role="alert">{{ errors.reason }}</span>
+                    </div>
+                  </details>
 
                   <!-- 错误消息（保持简单） -->
+                  <span id="join-writing-limit" hidden>最多 500 个字符。</span>
                   <Transition name="fade">
                     <div
-                      v-if="submitMessage && !submitSuccess"
+                      v-if="submitMessage"
+                      ref="submitError"
+                      tabindex="-1"
                       class="form-message form-message--error"
                       role="alert"
                       aria-live="polite"
@@ -174,13 +178,44 @@
 
                   <button
                     type="submit"
-                    class="join-submit"
+                    class="application-button join-submit"
                     :disabled="isSubmitting"
                     :aria-label="isSubmitting ? '正在提交申请' : '提交申请'"
                   >
+                    <span v-if="isSubmitting" class="join-submit__signal" aria-hidden="true"></span>
                     {{ isSubmitting ? '提交中...' : '提交申请' }}
                   </button>
                 </form>
+                <!-- 提交成功完整面板 -->
+                <Transition name="fade">
+                  <div
+                    v-if="submitSuccess"
+                    ref="confirmation"
+                    class="success-panel"
+                    role="status"
+                    aria-labelledby="join-confirmed-title"
+                    tabindex="-1"
+                  >
+                    <div class="success-panel__icon" aria-hidden="true">
+                      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="32" cy="32" r="28" opacity="0.3"/>
+                        <path class="success-panel__check" d="M20 32l8 8 16-16" stroke-width="3" pathLength="1"/>
+                      </svg>
+                    </div>
+                    <h2 id="join-confirmed-title" class="success-panel__title">申请已提交</h2>
+                    <p class="success-panel__desc">申请已进入审核。请先保存这张私密回执，离开或刷新后不再显示。不要公开分享。</p>
+                    <div class="receipt-box">
+                      <code ref="receiptEl" class="receipt-code" tabindex="0">{{ receipt }}</code>
+                      <button type="button" class="application-button" @click="copyReceipt">复制回执</button>
+                      <RouterLink class="receipt-lookup" to="/application-status">凭回执查进度</RouterLink>
+                      <p v-if="copyMessage" class="copy-message" role="status">{{ copyMessage }}</p>
+                    </div>
+                    <div class="success-panel__actions">
+                      <DiscordInvite class="application-button" />
+                      <button type="button" class="application-button application-button--quiet success-panel__btn-secondary" @click="resetForm">重新填写</button>
+                    </div>
+                  </div>
+                </Transition>
               </div>
             </div>
           </div>
@@ -191,12 +226,35 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import RouteScene from '@/components/common/RouteScene.vue'
+import { computed, nextTick, ref, reactive, onMounted } from 'vue'
+import { consumeJoinProfile } from '@/services/joinProfile'
+import { requirePendingReceipt } from '@/services/applicationReceipt'
+import DiscordInvite from '@/components/common/DiscordInvite.vue'
 import { dataService } from '@/services/dataService'
 import { trackEvent } from '@/services/analyticsService'
 
-const route = useRoute()
+const receipt = ref('')
+const receiptEl = ref(null)
+const optionalEl = ref(null)
+const copyMessage = ref('')
+
+async function copyReceipt() {
+  const value = receipt.value
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+    if (receipt.value === value) copyMessage.value = '回执已复制，请保存到安全的位置。'
+  } catch {
+    if (receipt.value !== value) return
+    const code = receiptEl.value
+    if (code) {
+      code.focus()
+      window.getSelection()?.selectAllChildren(code)
+    }
+    copyMessage.value = '无法自动复制，请手动复制上方完整回执。'
+  }
+}
 
 // AI 画像标签映射(与 ProfilePanel.vue 一致)
 const styleLabels = {
@@ -214,14 +272,11 @@ const skillLabels = {
 
 const aiPrefilled = ref(false)
 
-const requirements = ref([
-  '年满 16 周岁',
-  '拥有星际公民游戏账号',
-  '有可用的麦克风',
-  '能使用 Discord 进行语音通讯',
-  '每周至少在线 8 小时',
-  '遵守战队规章制度',
-])
+const requirements = [
+  '年满 16 周岁，拥有《星际公民》账号。',
+  '有麦克风，能用 Discord 语音交流。',
+  '每周至少在线 8 小时，遵守战队规章。'
+]
 
 const processSteps = ref([
   '提交申请表单',
@@ -232,535 +287,245 @@ const processSteps = ref([
 ])
 
 const form = reactive({ name: '', email: '', discord: '', experience: '', reason: '' })
-const errors = reactive({ name: '', email: '', discord: '' })
+const formEl = ref(null)
+const confirmation = ref(null)
+const submitError = ref(null)
+const attempted = ref(false)
 const touched = reactive({ name: false, email: false, discord: false })
 const isSubmitting = ref(false)
 const submitMessage = ref('')
 const submitSuccess = ref(false)
 
-/**
- * AI 招募官画像预填
- * @description 从路由 query.ai_profile 读取 JSON 画像,预填到 experience 字段
- *              解析失败静默忽略,不阻塞正常表单流程
- */
+// The recruiter prepares this only after an explicit request. No URL profile import.
 onMounted(() => {
-  // 转化埋点：进入申请表（漏斗起点）——必须在任何提前 return 之前，
-  // 否则无 AI 画像的正常访问不会发漏斗起点埋点（QUAL-21）
   trackEvent('application_form_start')
+  const profile = consumeJoinProfile()
+  if (!profile) return
+  // 构建 experience 摘要
+  const lines = ['[AI 招募官画像]']
+  if (profile.skillLevel) {
+    lines.push(`技能等级:${skillLabels[profile.skillLevel] || profile.skillLevel}`)
+  }
+  if (profile.playStyle && Array.isArray(profile.playStyle) && profile.playStyle.length) {
+    const styles = profile.playStyle.map(s => styleLabels[s] || s).join('、')
+    lines.push(`玩法偏好:${styles}`)
+  }
+  if (profile.timeCommit) {
+    lines.push(`时间投入:${profile.timeCommit}`)
+  }
+  if (profile.shipPref && Array.isArray(profile.shipPref) && profile.shipPref.length) {
+    lines.push(`拥有舰船:${profile.shipPref.join('、')}`)
+  }
 
-  const aiProfile = route.query.ai_profile
-  if (!aiProfile || typeof aiProfile !== 'string') return
-
-  try {
-    const profile = JSON.parse(decodeURIComponent(aiProfile))
-
-    // 构建 experience 摘要
-    const lines = ['[AI 招募官画像]']
-    if (profile.skillLevel) {
-      lines.push(`技能等级:${skillLabels[profile.skillLevel] || profile.skillLevel}`)
-    }
-    if (profile.playStyle && Array.isArray(profile.playStyle) && profile.playStyle.length) {
-      const styles = profile.playStyle.map(s => styleLabels[s] || s).join('、')
-      lines.push(`玩法偏好:${styles}`)
-    }
-    if (profile.timeCommit) {
-      lines.push(`时间投入:${profile.timeCommit}`)
-    }
-    if (profile.shipPref && Array.isArray(profile.shipPref) && profile.shipPref.length) {
-      lines.push(`拥有舰船:${profile.shipPref.join('、')}`)
-    }
-
-    // 只有有实质内容时才预填(超过标题行)
-    if (lines.length > 1) {
-      form.experience = lines.join('\n')
-      aiPrefilled.value = true
-      // 转化埋点：AI 画像预填成功
-      trackEvent('recruiter_profile_prefill', { fields: lines.length - 1 })
-    }
-  } catch {
-    // 忽略解析错误,不预填
+  // 只有有实质内容时才预填(超过标题行)
+  if (lines.length > 1) {
+    form.experience = lines.join('\n')
+    aiPrefilled.value = true
+    if (optionalEl.value) optionalEl.value.open = true
+    // 转化埋点：AI 画像预填成功
+    trackEvent('recruiter_profile_prefill', { fields: lines.length - 1 })
   }
 })
 
-/**
- * 判断字段是否通过验证（用于显示成功态）
- */
+// 错误提示与成功态共用校验；首次提交后，输入修正即移除该字段的旧提示。
+const fieldErrors = computed(() => ({
+  name: !form.name.trim() ? '请输入游戏名' : form.name.length > 50 ? '游戏名不能超过 50 个字符' : '',
+  email: !form.email.trim() ? '请输入邮箱'
+    : form.email.length > 100 ? '邮箱不能超过 100 个字符'
+    : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) ? '' : '请输入有效的邮箱地址',
+  experience: form.experience.length > 500 ? '游戏经验超过 500 个字符，请精简后再提交。' : '',
+  reason: form.reason.length > 500 ? '加入原因超过 500 个字符，请精简后再提交。' : '',
+  discord: form.discord.length > 50 ? 'Discord 不能超过 50 个字符' : form.discord.trim() && !/^[^#]+(#\d{4})?$/.test(form.discord.trim()) ? 'Discord 格式不正确' : ''
+}))
+const errors = computed(() => attempted.value
+  ? fieldErrors.value
+  : { name: '', email: '', discord: '', experience: fieldErrors.value.experience, reason: fieldErrors.value.reason })
+
 function isFieldValid(field) {
-  if (!touched[field]) return false
-  if (errors[field]) return false
-  if (field === 'name') return form.name.trim().length > 0
-  if (field === 'email') return isValidEmail(form.email)
-  if (field === 'discord') return !form.discord.trim() || /^[^#]+(#\d{4})?$/.test(form.discord.trim())
-  return false
+  return touched[field] && !fieldErrors.value[field]
 }
 
-/** 标记字段已交互 */
 function markTouched(field) {
   touched[field] = true
 }
 
-/**
- * 校验邮箱格式
- * @param {string} email - 邮箱地址
- * @returns {boolean}
- */
-function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+function markAttempt() {
+  attempted.value = true
+  submitMessage.value = ''
 }
 
-/**
- * 客户端表单校验
- * @returns {boolean}
- */
-function validateForm() {
-  errors.name = ''
-  errors.email = ''
-  errors.discord = ''
-
-  if (!form.name.trim()) {
-    errors.name = '请输入姓名'
-  }
-
-  if (!form.email.trim()) {
-    errors.email = '请输入邮箱'
-  } else if (!isValidEmail(form.email)) {
-    errors.email = '请输入有效的邮箱地址'
-  }
-
-  if (form.discord.trim() && !/^[^#]+(#\d{4})?$/.test(form.discord.trim())) {
-    errors.discord = 'Discord 格式不正确'
-  }
-
-  return !errors.name && !errors.email && !errors.discord
+function reveal(target) {
+  if (!target?.isConnected) return
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: target === confirmation.value ? 'start' : 'nearest', behavior: 'instant' })
 }
 
 async function handleSubmit() {
-  submitMessage.value = ''
-
-  if (!validateForm()) {
-    submitSuccess.value = false
+  if (isSubmitting.value || submitSuccess.value) return
+  markAttempt()
+  if (Object.values(fieldErrors.value).some(Boolean)) {
+    if (optionalEl.value && (errors.value.discord || errors.value.experience || errors.value.reason)) {
+      optionalEl.value.open = true
+    }
+    await nextTick()
+    reveal(formEl.value?.querySelector('[aria-invalid="true"]'))
     return
   }
 
+  const origin = document.activeElement
   isSubmitting.value = true
   try {
-    await dataService.submitApplication(form)
+    const payload = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))
+    const result = await dataService.submitApplication(payload)
+    receipt.value = requirePendingReceipt(result)
+    attempted.value = false
     submitSuccess.value = true
-    submitMessage.value = '申请提交成功！我们将在 1-3 天内审核。'
     // 转化埋点：申请提交成功
-    trackEvent('application_submit_success', { experience: form.experience, aiPrefilled })
+    trackEvent('application_submit_success', { aiPrefilled: aiPrefilled.value })
     Object.assign(form, { name: '', email: '', discord: '', experience: '', reason: '' })
   } catch (err) {
     submitSuccess.value = false
-    submitMessage.value = err.message || '提交失败，请稍后重试'
+    submitMessage.value = err.status === 409
+      ? '这个邮箱已有申请。请用原回执查进度；找不到回执时请联系招募组。'
+      : err.message || '提交失败，填写的内容已保留，请稍后重试。'
     // 转化埋点：申请提交失败
-    trackEvent('application_submit_fail', { reason: err.message || 'unknown' })
+    trackEvent('application_submit_fail', { category: 'submission_error' })
   } finally {
     isSubmitting.value = false
+  }
+  await nextTick()
+  // 禁用提交按钮会让浏览器将焦点交还 body；若用户已移去别处，不抢回。
+  if (document.activeElement === origin || document.activeElement === document.body) {
+    reveal(submitSuccess.value ? confirmation.value : submitError.value)
   }
 }
 
 /**
  * 重置表单状态
  */
-function resetForm() {
+async function resetForm() {
   Object.assign(form, { name: '', email: '', discord: '', experience: '', reason: '' })
   Object.keys(touched).forEach(key => { touched[key] = false })
   submitSuccess.value = false
   submitMessage.value = ''
+  aiPrefilled.value = false
+  receipt.value = ''
+  copyMessage.value = ''
+  if (optionalEl.value) optionalEl.value.open = false
+  attempted.value = false
+  await nextTick()
+  reveal(formEl.value?.querySelector('#join-name'))
 }
 </script>
 
+<style scoped src="../styles/application-flow.css"></style>
+
+
 <style scoped>
-.page-header {
-  padding: var(--space-16) 0 var(--space-8);
+.join-page {
+  --application-paper: #faf5ec;
+  --application-panel: #fffdfa;
+  --application-ink: #213746;
+  --application-muted: #455965;
+  --application-line: #a89e90;
+  --application-accent: #205467;
+  --application-on-accent: #fff;
+  background: radial-gradient(at 92% 9%, #fffbf3, transparent 51%), #f5efe4;
 }
-
-.page-header h1 {
-  font-size: var(--text-4xl);
-  margin-top: var(--space-2);
-  letter-spacing: -0.02em;
-}
-
-.page-header__desc {
-  font-size: var(--text-md);
-  color: var(--color-text-body);
-  margin-top: var(--space-2);
-}
-
-/* Double-Bezel Glass Card */
-.bezel-card {
-  background: var(--color-bg-glass);
-  border: 1px solid var(--color-border-hover);
-  border-radius: var(--radius-2xl);
-  padding: 6px;
-}
-
-.bezel-card__inner {
-  background: var(--color-bg-deep);
-  border-radius: calc(var(--radius-2xl) - 4px);
-  padding: var(--space-8);
-}
-
-/* Grid Layout — 35/65 */
-.join-grid {
-  display: grid;
-  grid-template-columns: 35fr 65fr;
-  gap: var(--space-8);
-  align-items: start;
-}
-
-/* Sidebar */
-.join-sidebar__title {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--color-text-heading);
-  margin-bottom: var(--space-5);
-}
-
-/* Requirements */
-.requirements-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin-bottom: var(--space-8);
-}
-
-.requirements-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: 1rem;
-  color: var(--color-text-body);
-  line-height: 1.5;
-}
-
-.requirements-check {
-  color: var(--color-accent);
-  flex-shrink: 0;
-  filter: drop-shadow(0 0 6px rgba(var(--raw-cyan-rgb), 0.4));
-}
-
-/* Process Flow */
-.join-process {
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--color-border);
-}
-
-.process-flow {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  position: relative;
-}
-
-.process-step {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  position: relative;
-  padding: var(--space-3) 0;
-}
-
-.process-step__circle {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-data);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  color: #050508;
-  background: var(--color-highlight);
-  box-shadow: 0 0 16px rgba(var(--raw-amber-rgb), 0.35);
-  flex-shrink: 0;
-  position: relative;
-  z-index: 2;
-}
-
-.process-step__text {
-  font-size: var(--text-sm);
-  color: var(--color-text-body);
-  line-height: 1.4;
-}
-
-.process-step__line {
-  position: absolute;
-  left: 23px;
-  top: 48px;
-  bottom: -12px;
-  width: 2px;
-  background: linear-gradient(180deg, rgba(var(--raw-amber-rgb), 0.4), rgba(var(--raw-amber-rgb), 0.1));
-  z-index: 1;
-}
-
-.process-step:last-child .process-step__line {
-  display: none;
-}
-
-/* Form Area */
-.join-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-7);
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.form-label {
-  font-family: var(--font-data);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-text-label);
-}
-
-.required { color: var(--color-status-danger); }
-
-.form-input--error {
-  border-color: var(--color-status-danger) !important;
-  box-shadow: 0 0 0 1px var(--color-status-danger), 0 0 12px rgba(239, 68, 68, 0.1) !important;
-  animation: input-shake 0.3s ease-in-out;
-}
-
-@keyframes input-shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-4px); }
-  75% { transform: translateX(4px); }
-}
-
-/* 字段验证通过：青色边框 + 微光 */
-.form-input--valid {
-  border-color: rgba(34, 197, 94, 0.4) !important;
-  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.15), 0 0 12px rgba(34, 197, 94, 0.06) !important;
-}
-
-.form-error {
-  font-size: var(--text-xs);
-  color: var(--color-status-danger);
-  padding-left: 2px;
-}
-
-.form-textarea {
-  resize: vertical;
-  min-height: 100px;
-}
-
-/* AI 预填提示横幅(全息风格,与 AI 组件视觉一致) */
-.ai-prefill-banner {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.9rem;
-  margin-bottom: 1rem;
-  background: var(--color-accent-muted, rgba(0, 200, 255, 0.08));
-  border: 1px solid var(--color-border-accent, rgba(0, 200, 255, 0.3));
-  border-radius: 4px;
-  font-size: 0.8rem;
-  color: var(--color-text-accent, rgba(0, 255, 200, 0.9));
-  font-family: var(--font-data, monospace);
-}
-
-.ai-prefill-banner__icon {
-  font-size: 0.9rem;
-  color: var(--color-accent, #0ff);
-}
-
-.ai-prefill-banner__text {
-  flex: 1;
-}
-
-/* Submit Button — Amber Pill */
-.join-submit {
+.join-content { padding-top: clamp(1.35rem, 4vw, 3rem); scroll-margin-top: 5rem; }
+.join-jump {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 100%;
-  padding: 1rem 2.5rem;
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background: var(--color-highlight);
-  color: #050508;
-  border: none;
-  border-radius: 9999px;
-  cursor: pointer;
-  margin-top: var(--space-2);
-  transition: all var(--duration-fast) var(--ease-out);
+  gap: .65rem;
+  margin-top: 1rem;
+  padding: .5rem .8rem;
+  font-weight: 700;
+  color: #301d0d;
+  background: #ffcc8d;
+  border: 1px solid transparent;
+  text-decoration: none;
 }
-
-.join-submit:hover {
-  background: var(--color-highlight-bright);
-  transform: translateY(-1px);
-  box-shadow: var(--glow-amber);
-}
-
-.join-submit:active {
-  transform: translateY(0);
-}
-
-.join-submit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
-}
-
-/* Form Messages */
-.form-message {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-}
-
-.form-message--success {
-  background: rgba(34, 197, 94, 0.1);
-  border: 1px solid rgba(34, 197, 94, 0.2);
-  color: var(--color-status-online);
-}
-
-.form-message--error {
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  color: var(--color-status-danger);
-}
-
-.fade-enter-active, .fade-leave-active { transition: opacity var(--duration-fast); }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-
-@media (max-width: 768px) {
-  .join-grid { grid-template-columns: 1fr; }
-  .page-header { padding: var(--space-10) 0 var(--space-6); }
-  .bezel-card__inner { padding: var(--space-5); }
-}
-
-/* ═══ 提交成功完整面板 ═══ */
+.join-form .form-input,
+.join-form .form-message,
 .success-panel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: var(--space-8) var(--space-6);
-  background: linear-gradient(135deg, rgba(34, 197, 94, 0.05) 0%, transparent 60%);
-  border: 1px solid rgba(34, 197, 94, 0.2);
-  border-radius: var(--radius-xl);
+  scroll-margin-block: calc(var(--header-h) + 2.5rem) 3.5rem;
 }
-
-.success-panel__icon {
-  color: rgb(134, 239, 172);
-  margin-bottom: var(--space-4);
-  animation: success-pop 0.5s var(--motion-ease-smooth);
+.form-message:focus-visible,
+.success-panel:focus-visible {
+  outline: 2px solid var(--application-accent);
+  outline-offset: 3px;
 }
-
-@keyframes success-pop {
-  0% { transform: scale(0); opacity: 0; }
-  60% { transform: scale(1.1); }
-  100% { transform: scale(1); opacity: 1; }
+.success-panel { margin-top: 1rem; }
+.success-panel__title { font: 700 1.35rem/1.35 var(--exp-sans); color: var(--application-ink); }
+.form-field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .7rem; }
+.form-field-heading small { color: var(--application-muted); font-size: .78em; font-weight: 500; }
+.form-field-count { color: var(--application-muted); font: 500 .78rem/1.25 var(--font-mono); white-space: nowrap; }
+.form-field-count.is-limit { color: var(--application-ink); font-weight: 700; }
+.join-feedback-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-
-.success-panel__title {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  color: var(--color-text-heading);
-  margin-bottom: var(--space-2);
+.join-submit__signal {
+  display: inline-block;
+  flex: 0 0 .62rem;
+  width: .62rem;
+  height: .62rem;
+  border-radius: 50%;
+  background: currentColor;
+  margin-inline-end: .55rem;
 }
-
-.success-panel__desc {
-  font-size: var(--text-sm);
-  color: var(--color-text-body);
-  line-height: 1.7;
-  max-width: 420px;
-  margin-bottom: var(--space-6);
-}
-
-.success-panel__next-steps {
-  display: flex;
-  gap: var(--space-6);
-  margin-bottom: var(--space-6);
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.success-panel__step {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.success-panel__step-num {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  color: var(--color-accent);
-  opacity: 0.6;
-}
-
-.success-panel__step-text {
-  font-size: var(--text-xs);
-  color: var(--color-text-dim);
-  letter-spacing: 0.05em;
-}
-
-.success-panel__actions {
-  display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.success-panel__btn-primary {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-3) var(--space-6);
-  background: var(--color-accent);
-  color: var(--color-bg-deep);
-  font-weight: 600;
-  font-size: var(--text-sm);
-  border-radius: var(--radius-md);
-  transition: all var(--motion-duration-normal) var(--motion-ease-smooth);
-}
-
-.success-panel__btn-primary:hover {
-  background: var(--color-accent-bright);
-  box-shadow: 0 0 24px rgba(var(--raw-cyan-rgb), 0.4);
-  transform: translateY(-2px);
-}
-
-.success-panel__btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-3) var(--space-6);
-  background: transparent;
-  border: 1px solid var(--color-border-hover);
-  color: var(--color-text-heading);
-  font-weight: 500;
-  font-size: var(--text-sm);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all var(--motion-duration-normal) var(--motion-ease-smooth);
-}
-
-.success-panel__btn-secondary:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .success-panel__icon {
-    animation: none;
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .join-submit__signal {
+    animation: join-signal 650ms ease-out 2;
+  }
+  body:not(.reduce-motion) .success-panel__check {
+    stroke-dasharray: 1;
+    animation: join-confirm 290ms cubic-bezier(.2, .7, .3, 1) both;
   }
 }
+@keyframes join-signal {
+  from { opacity: .4; }
+  to { opacity: 1; }
+}
+@keyframes join-confirm {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.join-submit:active:not(:disabled) { box-shadow: inset 0 0 0 2px var(--application-on-accent); }
+.join-entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1rem; }
+.join-lookup, .receipt-lookup { display: inline-flex; min-height: 44px; align-items: center; text-underline-offset: .22em; text-decoration: underline; color: var(--scene-muted, var(--application-accent)); }
+.join-sidebar, .join-form-area { min-width: 0; }
+.join-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.65fr); }
+.join-process { margin-top: .8rem; padding-top: .25rem; }
+.join-process summary, .optional-fields summary {
+  cursor: pointer; padding-block: .65rem; min-height: 44px; font-weight: 650; line-height: 1.45; color: var(--application-accent);
+}
+.optional-fields { border-block: 1px solid var(--application-line); }
+.optional-fields .form-group { margin-block: .6rem 1.1rem; }
+.receipt-box { display: flex; gap: .65rem 1rem; flex-wrap: wrap; margin: 1rem 0; align-items: center; }
+.receipt-code { user-select: all; width: 100%; padding: .85rem; line-height: 1.65; font: 500 1rem/1.65 var(--font-mono); overflow-wrap: anywhere; background: var(--application-paper); }
+.copy-message { flex-basis: 100%; margin: 0; }
+.receipt-code:focus-visible, .optional-fields summary:focus-visible, .join-process summary:focus-visible { outline: 2px solid var(--application-accent); }
+@media (max-width: 820px) {
+  .join-grid { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+  .join-content { padding-top: .85rem; }
+  .join-page { --application-inset: 1rem; }
+  .requirements-list { margin-top: .65rem; gap: .3rem; }
+  .requirements-item { font-size: .9rem; gap: .4rem; }
+  .join-sidebar .application-panel__body { padding-block-end: .35rem; }
+  .join-form { margin-top: .75rem; gap: .8rem; }
+  .join-process { margin-top: .6rem; padding-top: 0; }
+  .join-entry { align-items: center; margin-top: .65rem; }
+  .join-jump { margin-top: 0; }
+  .join-page :deep(.route-scene__mark) { display: none; }
+  .join-page :deep(.route-scene__copy) { padding-bottom: 1rem; }
+}
+.join-jump:hover { background: #ffdda9; }
+.join-jump:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 </style>

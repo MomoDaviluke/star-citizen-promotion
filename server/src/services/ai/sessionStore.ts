@@ -30,17 +30,23 @@ const DEFAULT_PROFILE: UserProfile = {
 const SESSION_TTL = 86400 // 24 小时
 const MAX_HISTORY_MESSAGES = 12 // 最近 6 轮(每轮 user+assistant)
 
+const MAX_WRITE_ATTEMPTS = 16
+
 export interface RedisLike {
   get(key: string): Promise<string | null>
-  set(key: string, value: string, mode?: string, ttl?: number): Promise<string>
-  del(key: string): Promise<number>
+  set(key: string, value: string, mode: 'EX', ttl: number): Promise<string>
+  compareAndSet(key: string, expected: string, value: string, ttl: number): Promise<boolean>
 }
 
-/**
- * 会话存储(非线程安全)。
- * appendMessage/updateProfile 为 read-modify-write 操作,调用方需保证同一 session 串行调用,
- * 避免并发覆盖。RecruiterService 应在流式响应结束后再追加 assistant 消息。
- */
+function parseSession(raw: string | null): SessionData | null {
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as SessionData
+  } catch {
+    return null
+  }
+}
+
 export class SessionStore {
   constructor(private redis: RedisLike) {}
 
@@ -56,40 +62,56 @@ export class SessionStore {
   }
 
   async getSession(sessionId: string): Promise<SessionData | null> {
-    const raw = await this.redis.get(sessionId)
-    if (!raw) return null
-    try {
-      return JSON.parse(raw) as SessionData
-    } catch {
-      return null
+    return parseSession(await this.redis.get(sessionId))
+  }
+
+  /** 冲突时仅在最新快照上重做纯数据变更，不重复调用模型。 */
+  private async mutate(
+    sessionId: string,
+    apply: (data: SessionData) => void,
+    signal?: AbortSignal
+  ): Promise<SessionData> {
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+      signal?.throwIfAborted()
+      const expected = await this.redis.get(sessionId)
+      signal?.throwIfAborted()
+      const data = parseSession(expected)
+      if (!expected || !data) throw new Error(`Session not found: ${sessionId}`)
+
+      apply(data)
+      data.messages = data.messages.slice(-MAX_HISTORY_MESSAGES)
+      if (await this.redis.compareAndSet(sessionId, expected, JSON.stringify(data), SESSION_TTL)) {
+        return data
+      }
     }
+    throw new Error('Session update conflict')
+  }
+
+  /** 只在模型正常完成后提交整轮，保持问答相邻并在最新画像上提取偏好。 */
+  async appendTurn(
+    sessionId: string,
+    question: string,
+    answer: string,
+    extract: (profile: UserProfile) => UserProfile,
+    signal?: AbortSignal
+  ): Promise<SessionData> {
+    return this.mutate(sessionId, data => {
+      data.messages.push({ role: 'user', content: question }, { role: 'assistant', content: answer })
+      data.profile = extract(data.profile)
+      data.turnCount += 1
+    }, signal)
   }
 
   async appendMessage(sessionId: string, message: ChatMessage): Promise<SessionData> {
-    const data = await this.getSession(sessionId)
-    if (!data) throw new Error(`Session not found: ${sessionId}`)
-
-    data.messages.push(message)
-    if (message.role === 'user') {
-      data.turnCount += 1
-    }
-
-    // 保留最近 6 轮(12 条消息)
-    if (data.messages.length > MAX_HISTORY_MESSAGES) {
-      data.messages = data.messages.slice(-MAX_HISTORY_MESSAGES)
-    }
-
-    await this.redis.set(sessionId, JSON.stringify(data), 'EX', SESSION_TTL)
-    return data
+    return this.mutate(sessionId, data => {
+      data.messages.push(message)
+      if (message.role === 'user') data.turnCount += 1
+    })
   }
 
   async updateProfile(sessionId: string, updates: Partial<UserProfile>): Promise<SessionData> {
-    const data = await this.getSession(sessionId)
-    if (!data) throw new Error(`Session not found: ${sessionId}`)
-
-    // 浅合并: 数组字段(playStyle/shipPref)为整体替换,非数组合并
-    data.profile = { ...data.profile, ...updates }
-    await this.redis.set(sessionId, JSON.stringify(data), 'EX', SESSION_TTL)
-    return data
+    return this.mutate(sessionId, data => {
+      data.profile = { ...data.profile, ...updates }
+    })
   }
 }

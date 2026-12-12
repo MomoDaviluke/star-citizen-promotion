@@ -81,9 +81,9 @@ describe('useAuthStore', () => {
   })
 
   describe('register', () => {
-    it('注册成功应该返回结果', async () => {
+    it('注册成功后无需重新获取资料即可进入已登录状态', async () => {
       const store = useAuthStore()
-      const mockResponse = { data: { user: { id: '1', username: 'newuser' } } }
+      const mockResponse = { user: { id: '1', username: 'newuser', role: 'member' } }
       authService.register.mockResolvedValue(mockResponse)
 
       const result = await store.register({
@@ -93,6 +93,10 @@ describe('useAuthStore', () => {
       })
 
       expect(result).toEqual(mockResponse)
+      expect(store.user).toEqual(mockResponse.user)
+      expect(store.isAuthenticated).toBe(true)
+      await store.initializeAuth()
+      expect(authService.getProfile).not.toHaveBeenCalled()
       expect(store.loading).toBe(false)
     })
 
@@ -106,6 +110,7 @@ describe('useAuthStore', () => {
         password: '123'
       })).rejects.toThrow()
 
+      expect(store.isAuthenticated).toBe(false)
       expect(store.loading).toBe(false)
     })
   })
@@ -135,6 +140,28 @@ describe('useAuthStore', () => {
   })
 
   describe('initializeAuth', () => {
+    it.each(['login', 'register'])('迟到的初始访客响应不覆盖 %s 已建立的登录状态', async action => {
+      const store = useAuthStore()
+      const user = { id: 'u1', username: 'pilot', role: 'member' }
+      let finishRestore
+      authService.getProfile.mockReturnValueOnce(new Promise((resolve) => { finishRestore = resolve }))
+      const restore = store.initializeAuth()
+      authService[action].mockResolvedValueOnce({ user })
+      await store[action]({ username: 'pilot', email: 'pilot@example.com', password: 'Password1' })
+      finishRestore({ data: null })
+      await restore
+      expect(store.user).toEqual(user)
+      expect(store.isAuthenticated).toBe(true)
+    })
+
+    it('入口和路由守卫并发初始化只请求一次', async () => {
+      const store = useAuthStore()
+      authService.getProfile.mockResolvedValue({ data: { id: '1' } })
+      await Promise.all([store.initializeAuth(), store.initializeAuth()])
+      expect(authService.getProfile).toHaveBeenCalledTimes(1)
+      expect(store.user.id).toBe('1')
+    })
+
     it('未登录时应该静默处理', async () => {
       const store = useAuthStore()
       authService.getProfile.mockRejectedValue(new Error('401'))

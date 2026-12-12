@@ -12,13 +12,14 @@ import { createStoreHelpers } from '@/utils/storeHelpers'
 
 export const useCalendarStore = defineStore('calendar', () => {
   // ========== 状态定义 ==========
-  /** @type {import('vue').Ref<Array<{ id: string, title: string, description?: string, startTime: string, endTime?: string, location?: string, status?: string, participants?: string[], creatorId?: string }>>} */
+  /** @type {import('vue').Ref<Array<{ id: string, title: string, description?: string, startTime: string, endTime?: string, location?: string, status?: string, participantCount?: number, joined?: boolean, isCreator?: boolean, participants?: string[], creatorId?: string }>>} */
   const events = ref([])
   const loading = ref(false)
+  /** @type {import('vue').Ref<string|null>} */
   const error = ref(null)
   const currentDate = ref(new Date())
   const viewMode = ref('month') // month|week|list
-  /** @type {import('vue').Ref<{ id: string, title: string, description?: string, startTime: string, endTime?: string, location?: string, status?: string, participants?: string[], creatorId?: string } | null>} */
+  /** @type {import('vue').Ref<{ id: string, title: string, description?: string, startTime: string, endTime?: string, location?: string, status?: string, participantCount?: number, joined?: boolean, isCreator?: boolean, participants?: string[], creatorId?: string } | null>} */
   const selectedEvent = ref(null)
   const filter = ref('all') // all|upcoming|past|mine
 
@@ -51,7 +52,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     const userId = useAuthStore().user?.id
     if (!userId) return []
     return events.value.filter(
-      event => event.participants?.includes(userId) || event.creatorId === userId
+      event => event.joined || event.isCreator || event.participants?.includes(userId) || event.creatorId === userId
     )
   })
 
@@ -85,13 +86,31 @@ export const useCalendarStore = defineStore('calendar', () => {
 
   // ========== 方法定义 ==========
 
-  /** 获取活动列表 */
+  let fetchId = 0
+  /** 同一可见范围内取完分页，快速切月时丢弃过期响应。 */
   async function fetchEvents(params = {}) {
-    return withLoading(async () => {
-      const data = await calendarService.getEvents(params)
-      events.value = unwrap(data) || []
+    const id = ++fetchId
+    loading.value = true
+    error.value = null
+    try {
+      const rows = []
+      for (let page = 1; ; page++) {
+        const response = await calendarService.getEvents({ ...params, page })
+        if (id !== fetchId) return
+        const batch = unwrap(response)
+        if (!Array.isArray(batch)) throw new Error('活动列表响应异常')
+        rows.push(...batch)
+        if (!response.pagination?.hasMore) break
+        if (!batch.length) throw new Error('活动分页异常')
+      }
+      events.value = rows
       return events.value
-    }, '获取活动失败')
+    } catch (err) {
+      if (id === fetchId) error.value = err instanceof Error ? err.message : '获取活动失败'
+      throw err
+    } finally {
+      if (id === fetchId) loading.value = false
+    }
   }
 
   /** 获取单个活动详情 */
@@ -180,9 +199,9 @@ export const useCalendarStore = defineStore('calendar', () => {
   function goNext() {
     const date = new Date(currentDate.value)
     switch (viewMode.value) {
-      case 'month': date.setMonth(date.getMonth() + 1); break
+      case 'list':
+      case 'month': date.setMonth(date.getMonth() + 1, 1); break
       case 'week': date.setDate(date.getDate() + 7); break
-      case 'list': date.setDate(date.getDate() + 1); break
     }
     currentDate.value = date
   }
@@ -191,9 +210,9 @@ export const useCalendarStore = defineStore('calendar', () => {
   function goPrev() {
     const date = new Date(currentDate.value)
     switch (viewMode.value) {
-      case 'month': date.setMonth(date.getMonth() - 1); break
+      case 'list':
+      case 'month': date.setMonth(date.getMonth() - 1, 1); break
       case 'week': date.setDate(date.getDate() - 7); break
-      case 'list': date.setDate(date.getDate() - 1); break
     }
     currentDate.value = date
   }
@@ -206,6 +225,7 @@ export const useCalendarStore = defineStore('calendar', () => {
 
   /** 重置状态 */
   function resetState() {
+    fetchId++
     events.value = []
     loading.value = false
     error.value = null

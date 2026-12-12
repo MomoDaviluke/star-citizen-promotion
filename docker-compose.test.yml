@@ -2,7 +2,6 @@
 # 真实集成测试编排（非 mock，后端完整往返）
 # @description 一键拉起「MySQL + 迁移 + 后端」隔离栈，供 connectivity-smoke 做真实往返验证
 #              解决主 docker-compose 的几个坑：
-#                - JWT_SECRET 用 32+（config 生产 FATAL 校验）
 #                - 密码用无特殊字符值（避免 ! 等转义导致认证失败）
 #                - backend 用 backend-builder（编译最新源码），避开生产镜像 dist 缓存过期(DBG-13)
 # @usage 由 scripts/test-integration.mjs 编排；也可手动：
@@ -23,13 +22,12 @@ services:
         condition: service_healthy
     environment:
       - NODE_ENV=production
-      - JWT_SECRET=${TEST_JWT_SECRET:-IntegrationTestJwtSecret32CharMin}
       - DB_HOST=mysql
       - DB_PORT=3306
       - DB_USER=app_user
       - DB_PASSWORD=${TEST_DB_PASSWORD:-TestPass123456}
       - DB_NAME=${TEST_DB_NAME:-star_citizen_test}
-    command: ["node", "dist/database/migrate.js"]
+    command: ["npm", "run", "db:migrate"]
     restart: "no"
     logging:
       driver: json-file
@@ -49,7 +47,7 @@ services:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "${TEST_BACKEND_PORT:-3101}:3101"
+      - "127.0.0.1:${TEST_BACKEND_PORT:-3101}:3101"
     environment:
       - NODE_ENV=production
       - PORT=3101

@@ -258,3 +258,53 @@ test.describe('成员管理 CRUD', () => {
     expect(members.some(m => m.id === 'm1')).toBe(false)
   })
 })
+
+test.describe('名册状态与内容范围', () => {
+  test('公开成员页只显示活跃成员，即使接口同时返回非活跃记录', async ({ page }) => {
+    await mockAuthState(page)
+    await mockMembersApi(page, initialMembers)
+    await page.goto('/members')
+    const cards = page.locator('.member-card')
+    await expect(cards).toHaveCount(1)
+    await expect(cards).toContainText('初始成员甲')
+  })
+
+  for (const { path, selector, fields, status } of [
+    { path: 'projects', selector: '.project-name', fields: ['已取消的项目', '每周'], status: 'cancelled' },
+    { path: 'pilots', selector: '.pilot-card', fields: ['归档飞行员', 'Echo', 'Aurora'], status: 'kia' }
+  ]) {
+    test(path + ' 创建后可刷新回读，并按状态筛选', async ({ page }) => {
+      const auth = await mockAuthState(page)
+      auth.setUser(ADMIN_USER)
+      const rows = []
+      await page.route('**/api/v1/' + path + '*', route => {
+        const request = route.request()
+        if (request.method() === 'POST') {
+          const saved = { id: 'new', ...request.postDataJSON() }
+          rows.push(saved)
+          return route.fulfill({ status: 201, json: { success: true, data: saved } })
+        }
+        return route.fulfill({
+          json: { success: true, data: rows, pagination: { hasMore: false, total: rows.length, offset: 0 } }
+        })
+      })
+
+      await page.goto('/admin/' + path)
+      await page.locator('.toolbar .btn-primary').click()
+      const inputs = page.locator('.edit-form input[type=text]')
+      for (const [index, value] of fields.entries()) await inputs.nth(index).fill(value)
+      await page.locator('.edit-form select').selectOption(status)
+      await page.locator('.edit-form button[type=submit]').click()
+      const record = page.locator(selector)
+      await expect(record).toContainText(fields[0])
+      expect(rows).toHaveLength(1)
+      expect(rows[0].status).toBe(status)
+      await page.reload()
+      await expect(record).toContainText(fields[0])
+      await page.locator('.filter-select').selectOption('active')
+      await expect(record).toHaveCount(0)
+      await page.locator('.filter-select').selectOption(status)
+      await expect(record).toHaveCount(1)
+    })
+  }
+})

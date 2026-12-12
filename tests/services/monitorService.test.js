@@ -34,7 +34,7 @@ describe('monitorService', () => {
 
     const data = await getMetrics()
 
-    expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/metrics', { params: {} })
+    expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/metrics', {})
     expect(data.latest.cpuPercent).toBe(12)
   })
 
@@ -44,7 +44,7 @@ describe('monitorService', () => {
 
     await getMetrics({ points: 60 })
 
-    expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/metrics', { params: { points: 60 } })
+    expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/metrics', { points: 60 })
   })
 
   it('getAlerts 按状态拼接查询串', async () => {
@@ -54,7 +54,7 @@ describe('monitorService', () => {
     await getAlerts({ status: 'active', severity: 'critical', limit: 20 })
 
     expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/alerts', {
-      params: { status: 'active', severity: 'critical', limit: 20 }
+      status: 'active', severity: 'critical', limit: 20
     })
   })
 
@@ -64,7 +64,7 @@ describe('monitorService', () => {
 
     await getAlerts()
 
-    expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/alerts', { params: {} })
+    expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/alerts', {})
   })
 
   it('ackAlert 提交认领请求', async () => {
@@ -81,10 +81,10 @@ describe('monitorService', () => {
     httpClientMock.get.mockResolvedValue({ data: [] })
     const { getReports } = await import('@/services/monitorService.js')
 
-    await getReports({ requestId: 'req-9' })
+    await getReports({ requestId: 'req-9', offset: 20 })
 
     expect(httpClientMock.get).toHaveBeenCalledWith('/monitor/reports', {
-      params: { requestId: 'req-9' }
+      requestId: 'req-9', offset: 20
     })
   })
 

@@ -9,6 +9,7 @@ import { body } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
 import { authenticate, AuthenticatedRequest } from '../middleware/auth.js'
 import { validate } from '../middleware/validator.js'
+import { authLimiter, refreshLimiter } from '../middleware/rateLimiters.js'
 import { COOKIE_OPTIONS } from '../config/index.js'
 import {
   registerUser,
@@ -45,7 +46,7 @@ const loginValidation = [
   body('password').notEmpty().withMessage('请输入密码')
 ]
 
-router.post('/register', validate(registerValidation), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/register', authLimiter, validate(registerValidation), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await registerUser(req.body)
     res.cookie('auth_token', result.token, COOKIE_OPTIONS)
@@ -55,7 +56,7 @@ router.post('/register', validate(registerValidation), async (req: Request, res:
   }
 })
 
-router.post('/login', validate(loginValidation), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/login', authLimiter, validate(loginValidation), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { email, password } = req.body as { email: string; password: string }
     const result = await loginUser(email, password)
@@ -81,7 +82,8 @@ router.put(
   authenticate,
   validate([
     body('username').optional().trim().isLength({ min: 3, max: 20 }).withMessage('用户名长度需在 3-20 个字符之间'),
-    body('avatar').optional().trim().isURL().withMessage('头像必须是有效的 URL')
+    // 缺省保留原头像，明确传 null 表示移除；空字符串不是有效的 URL。
+    body('avatar').optional({ values: 'null' }).trim().isURL().withMessage('头像必须是有效的 URL')
   ]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
@@ -113,7 +115,7 @@ router.put(
   }
 )
 
-router.post('/refresh', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const token = req.cookies?.auth_token || (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.substring(7) : null)
     if (!token) throw ApiError.unauthorized('缺少认证令牌')

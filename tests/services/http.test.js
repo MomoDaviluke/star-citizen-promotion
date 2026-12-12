@@ -4,7 +4,7 @@
  *              认证通过 httpOnly cookie 自动携带，前端不存储 Token
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // ---- Mock fetch -------------------------------------------------------
 const mockFetch = vi.fn()
@@ -26,6 +26,12 @@ function mockResponse({ ok, status = 200, body = null } = {}) {
 
 // ---- Tests ------------------------------------------------------------
 describe('HTTP 客户端', () => {
+  it('日历以 Blob 返回且不添加 responseType 参数', async () => {
+    const blob = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' })
+    mockFetch.mockResolvedValueOnce({ ok: true, blob: async () => blob })
+    expect(await httpClient.getBlob('/events/export')).toBe(blob)
+    expect(mockFetch.mock.calls[0][0]).toBe('/api/v1/events/export')
+  })
   beforeEach(() => {
     mockFetch.mockReset()
   })
@@ -180,6 +186,7 @@ describe('HTTP 客户端', () => {
 
       await expect(httpClient.get('/protected')).rejects.toThrow()
 
+      expect(eventSpy).toHaveBeenCalledTimes(1)
       expect(eventSpy).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'auth:session-expired' })
       )
@@ -188,6 +195,7 @@ describe('HTTP 客户端', () => {
 
     it('并发请求时应排队等待刷新完成', async () => {
       mockFetch
+        .mockResolvedValueOnce(mockResponse({ ok: false, status: 401, body: { error: 'Unauthorized' } }))
         .mockResolvedValueOnce(mockResponse({ ok: false, status: 401, body: { error: 'Unauthorized' } }))
         .mockResolvedValueOnce(mockResponse({ ok: true, body: { data: { token: 'new-token' } } }))
         .mockResolvedValueOnce(mockResponse({ ok: true, body: { data: 'success' } }))
@@ -198,7 +206,31 @@ describe('HTTP 客户端', () => {
         httpClient.get('/protected2')
       ])
 
-      expect(result1.data || result2.data).toBe('success')
+      expect([result1.data, result2.data]).toEqual(['success', 'success'])
+      expect(mockFetch.mock.calls.filter(([url]) => url.endsWith('/auth/refresh'))).toHaveLength(1)
+    })
+
+    it.each(['401', 'timeout'])('刷新遇到 %s 时所有等待者结束且只派发一次过期事件', async failure => {
+      vi.useFakeTimers()
+      const expired = vi.fn()
+      window.addEventListener('auth:session-expired', expired)
+      try {
+        const denied = mockResponse({ ok: false, status: 401, body: { error: 'expired' } })
+        mockFetch.mockResolvedValueOnce(denied).mockResolvedValueOnce(denied)
+          .mockImplementationOnce((_, { signal }) => failure === '401' ? Promise.resolve(denied)
+            : new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason))))
+        const done = vi.fn()
+        Promise.allSettled([httpClient.get('/a'), httpClient.get('/b')]).then(done)
+        await vi.advanceTimersByTimeAsync(10000)
+        expect(done).toHaveBeenCalledWith([
+          expect.objectContaining({ status: 'rejected' }), expect.objectContaining({ status: 'rejected' })
+        ])
+        expect(expired).toHaveBeenCalledTimes(1)
+        expect(mockFetch).toHaveBeenCalledTimes(3)
+      } finally {
+        window.removeEventListener('auth:session-expired', expired)
+        vi.useRealTimers()
+      }
     })
   })
 })

@@ -9,7 +9,8 @@ import { Request, Response, NextFunction } from 'express'
 import logger from '../utils/logger.js'
 
 function getRequestId(req: Request): string {
-  return (req.headers['x-request-id'] as string) || randomUUID()
+  const supplied = req.headers['x-request-id']
+  return typeof supplied === 'string' && /^[\w-]{1,48}$/.test(supplied) ? supplied : randomUUID()
 }
 
 export function requestId(req: Request, res: Response, next: NextFunction): void {
@@ -19,9 +20,7 @@ export function requestId(req: Request, res: Response, next: NextFunction): void
 
   logger.info('请求开始', {
     requestId: id,
-    method: req.method,
-    url: req.url,
-    ip: req.ip
+    method: req.method
   })
 
   next()

@@ -1,245 +1,190 @@
-<!--
-  @file 活动日历视图组件 - Stellar Nexus 星渊枢纽风格
-  @description 展示战队活动日历，采用Stellar Nexus视觉系统
-  @module views/Calendar
-  @version 3.0 - Stellar Nexus视觉系统
--->
-
 <template>
-  <div class="calendar-page container container-wide">
-    <!-- 星云背景装饰 -->
-    <div class="page-nebulae">
-      <div class="nebula-blob nebula-blob--purple"></div>
-      <div class="nebula-blob nebula-blob--cyan"></div>
-    </div>
-
-    <!-- MFD风格页面标题 -->
-    <PageHeader
-      backgroundImage="/images/sc/sc-calendar.jpg"
+  <div class="calendar-page">
+    <RouteScene
+      heading-id="calendar-title"
       title="活动日历"
-      subtitle="查看和报名参加战队战术行动与训练任务"
-      systemId="SYS.CALENDAR // V.3.0"
+      eyebrow="飞行计划"
+      code="FLIGHT SCHEDULE"
+      tone="steel"
+      summary="按月查看舰队日程，打开活动详情了解集合时间、地点和报名情况。"
+      image="/images/voyage/port-wide.webp"
+      mobile-image="/images/voyage/port-mobile.webp"
     />
-
-    <!-- 控制栏 - MFD风格 -->
-    <MFDPanel
-      variant="primary"
-      title="NAVIGATION"
-      subtitle="CALENDAR CONTROLS"
-      icon="◈"
-      status="ACTIVE"
-      statusType="online"
-      class="controls-mfd-panel"
-    >
-      <div class="calendar-controls">
-        <div class="nav-group">
-          <TechButton variant="outline" size="sm" @click="goPrev">
-            ← 上一{{ viewMode === 'month' ? '月' : '阶段' }}
-          </TechButton>
-          <TechButton variant="primary" size="sm" @click="goToday">
-            今天
-          </TechButton>
-          <TechButton variant="outline" size="sm" @click="goNext">
-            下一{{ viewMode === 'month' ? '月' : '阶段' }} →
-          </TechButton>
-          <span class="current-date font-data">{{ formattedDate }}</span>
+    <section class="explore-sheet" aria-labelledby="month-title">
+      <div class="sheet-wrap">
+        <div class="calendar-controls">
+          <h2 id="month-title" class="current-date" aria-live="polite">{{ formattedDate }}</h2>
+          <div class="nav-group sheet-tools" role="group" aria-label="切换月份">
+            <button type="button" @click="goPrev">
+              <span aria-hidden="true">←</span>
+              上一月
+            </button>
+            <button type="button" @click="goToday">今天</button>
+            <button type="button" @click="goNext">
+              下一月
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          <div class="view-group sheet-tools" role="group" aria-label="日历视图">
+            <button
+              v-for="mode in viewModes"
+              :key="mode.value"
+              type="button"
+              :aria-pressed="viewMode === mode.value"
+              @click="setViewMode(mode.value)"
+            >
+              {{ mode.label }}
+            </button>
+            <button
+              v-if="isAdmin"
+              type="button"
+              @click="openCreateDialog"
+            >
+              + 创建任务
+            </button>
+          </div>
         </div>
-
-        <div class="view-group">
-          <TechButton
-            v-for="mode in viewModes"
-            :key="mode.value"
-            :variant="viewMode === mode.value ? 'primary' : 'outline'"
-            size="sm"
-            @click="setViewMode(mode.value)"
-          >
-            {{ mode.label }}
-          </TechButton>
-          <TechButton v-if="isAdmin" variant="accent" size="sm" @click="showAddDialog = true">
-            + 创建任务
-          </TechButton>
+        <div v-if="loading" class="state-sheet" role="status">正在读取活动日程…</div>
+        <div v-else-if="error" class="state-sheet" role="alert">
+          <p>{{ error }}</p>
+          <button type="button" class="sheet-button" @click="loadData">重试</button>
         </div>
-      </div>
-    </MFDPanel>
-
-    <!-- 加载状态 -->
-    <MFDPanel
-      v-if="loading"
-      variant="primary"
-      title="LOADING"
-      subtitle="RETRIEVING DATA"
-      icon="◈"
-      status="PROCESSING"
-      statusType="warning"
-      :scanlines="true"
-      class="loading-mfd-panel"
-    >
-      <div class="loading-content">
-        <div class="loading-spinner"></div>
-        <p class="loading-text">正在从战术网络获取任务数据...</p>
-      </div>
-    </MFDPanel>
-
-    <!-- 错误状态 -->
-    <MFDPanel
-      v-else-if="error"
-      variant="alert"
-      title="ERROR"
-      subtitle="DATA RETRIEVAL FAILED"
-      icon="◈"
-      status="FAILED"
-      statusType="danger"
-      class="error-mfd-panel"
-    >
-      <div class="error-content">
-        <p class="error-message">{{ error }}</p>
-        <TechButton variant="primary" @click="loadData">重试</TechButton>
-      </div>
-    </MFDPanel>
-
-    <!-- 月历视图 -->
-    <div v-else-if="viewMode === 'month'" class="month-view">
-      <MFDPanel
-        variant="primary"
-        title="MONTHLY OVERVIEW"
-        :subtitle="formattedDate.toUpperCase()"
-        icon="◈"
-        status="ACTIVE"
-        statusType="online"
-        class="month-mfd-panel"
-      >
-        <div class="month-header">
-          <div v-for="day in weekDays" :key="day" class="week-day font-data">{{ day }}</div>
-        </div>
-        <div class="month-grid">
-          <div
-            v-for="(day, index) in calendarDays"
-            :key="index"
-            class="day-cell"
-            :class="{ 'other-month': !day.isCurrentMonth, 'has-events': day.events.length > 0, 'is-today': day.isToday }"
-          >
-            <span class="day-number font-data">{{ day.date.getDate() }}</span>
-            <div class="day-events">
+        <template v-else>
+          <div v-if="viewMode === 'month'" class="month-view">
+            <div class="month-header">
+              <div v-for="day in weekDays" :key="day" class="week-day">{{ day }}</div>
+            </div>
+            <div class="month-grid">
               <div
-                v-for="event in day.events.slice(0, 3)"
-                :key="event.id"
-                class="event-dot"
-                :class="`event-${event.status || 'upcoming'}`"
-                @click="selectEvent(event)"
+                v-for="day in calendarDays"
+                :key="day.date.toDateString()"
+                class="day-cell"
+                :class="{
+                  'other-month': !day.isCurrentMonth,
+                  'has-events': day.events.length,
+                  'is-today': day.isToday
+                }"
               >
-                {{ event.title }}
+                <span class="day-number" :aria-current="day.isToday ? 'date' : undefined">
+                  {{ day.date.getDate() }}
+                </span>
+                <button
+                  v-for="event in day.events"
+                  :key="event.id"
+                  type="button"
+                  class="event-dot"
+                  :class="'event-' + (event.status || 'upcoming')"
+                  :title="event.title"
+                  :aria-label="formatTime(event.startTime) + ' ' + event.title"
+                  @click="selectEvent(event)"
+                >
+                  <span>{{ event.title }}</span>
+                  <time :datetime="event.startTime">
+                    {{ formatTime(event.startTime).split(' ')[1] }}
+                  </time>
+                </button>
               </div>
-              <span v-if="day.events.length > 3" class="more-events font-data">+{{ day.events.length - 3 }} 更多</span>
             </div>
           </div>
-        </div>
-      </MFDPanel>
-    </div>
-
-    <!-- 列表视图 -->
-    <div v-else class="list-view">
-      <div class="section-header-mfd" v-scroll-reveal="'fadeUp'">
-        <span class="section-id font-data">// MISSION.LIST</span>
-        <h2 class="section-title font-tech">任务列表</h2>
-      </div>
-
-      <MFDPanel
-        v-if="filteredEvents.length === 0"
-        variant="secondary"
-        title="NO DATA"
-        subtitle="MISSION LOG EMPTY"
-        icon="◈"
-        status="STANDBY"
-        statusType="offline"
-        class="empty-mfd-panel"
-      >
-        <div class="empty-content">
-          <div class="empty-icon">◈</div>
-          <p class="empty-text">暂无活动任务</p>
-          <p class="empty-subtext">请稍后查看或联系指挥官获取最新任务简报</p>
-        </div>
-      </MFDPanel>
-
-      <div v-else class="event-list">
-        <MFDPanel
-          v-for="event in filteredEvents"
-          :key="event.id"
-          :variant="getStatusVariant(event.status) === 'primary' ? 'primary' : 'secondary'"
-          :title="event.title.toUpperCase()"
-          :subtitle="formatTime(event.startTime)"
-          :icon="'◈'"
-          :status="getStatusText(event.status).toUpperCase()"
-          :statusType="getStatusType(event.status)"
-          :animated="true"
-          class="event-mfd-panel"
-          @click="selectEvent(event)"
-        >
-          <div class="event-profile">
-            <p class="event-description">{{ event.description }}</p>
-            <div class="event-meta-row">
-              <div class="meta-item">
-                <span class="meta-label font-data">LOCATION</span>
-                <span class="meta-value">{{ event.location || '未指定' }}</span>
+          <div v-else class="list-view">
+            <h3>任务列表</h3>
+            <article v-for="event in filteredEvents" :key="event.id" class="event-profile">
+              <div class="event-time">
+                <time :datetime="event.startTime">{{ formatTime(event.startTime) }}</time>
+                <span :class="'event-' + getStatusVariant(event.status)">
+                  {{ getStatusText(event.status) }}
+                </span>
               </div>
-              <div class="meta-item">
-                <span class="meta-label font-data">PARTICIPANTS</span>
-                <span class="meta-value font-data">{{ event.participants?.length || 0 }}</span>
+              <div class="event-summary">
+                <h4>
+                  <button type="button" @click="selectEvent(event)">
+                    {{ event.title.toUpperCase() }}
+                    <span aria-hidden="true">↗</span>
+                  </button>
+                </h4>
+                <p>{{ event.description }}</p>
+                <div class="event-meta-row">
+                  <span>{{ event.location || '未指定' }}</span>
+                  <span>
+                    {{ event.participantCount ?? event.participants?.length ?? 0 }} 人参与
+                  </span>
+                </div>
               </div>
-            </div>
-            <div class="event-actions">
-              <TechButton
-                v-if="!isParticipating(event)"
-                variant="primary"
-                size="sm"
-                @click.stop="joinEvent(event.id)"
-              >
-                报名参加
-              </TechButton>
-              <TechButton
-                v-else
-                variant="outline"
-                size="sm"
-                @click.stop="leaveEvent(event.id)"
-              >
-                取消报名
-              </TechButton>
-            </div>
+              <div class="event-actions">
+                <span v-if="signupClosed(event)" class="signup-closed" role="status">报名已截止</span>
+                <button
+                  type="button"
+                  class="sheet-button"
+                  v-else-if="!isParticipating(event)"
+                  @click="joinEvent(event.id)"
+                >
+                  报名参加
+                </button>
+                <button type="button" class="sheet-button" v-else @click="leaveEvent(event.id)">
+                  取消报名
+                </button>
+              </div>
+            </article>
           </div>
-        </MFDPanel>
+          <p v-if="!filteredEvents.length" class="calendar-note" role="status">
+            本月暂无活动任务，可以切换月份查看其他日程。
+          </p>
+          <p v-else-if="viewMode === 'month'" class="calendar-note">
+            本月 {{ filteredEvents.length }} 项活动。选择日历上的活动查看详情，或切换到列表浏览。
+          </p>
+        </template>
       </div>
-    </div>
-
+    </section>
     <!-- 添加/编辑弹窗 -->
-    <BaseModal
-      v-model="showAddDialog"
-      :title="editingEvent ? '编辑任务' : '创建任务'"
-      size="lg"
-    >
+    <BaseModal v-model="showAddDialog" :title="editingEvent ? '编辑任务' : '创建任务'" size="lg">
       <form @submit.prevent="saveEvent" class="event-form">
+        <p v-if="error" role="alert">{{ error }}</p>
         <div class="form-group">
-          <label class="form-label font-data">任务标题 *</label>
-          <input v-model="eventForm.title" type="text" required class="form-input" />
+          <label class="form-label font-data" for="event-title">任务标题 *</label>
+          <input
+            id="event-title"
+            v-model="eventForm.title"
+            type="text"
+            required
+            class="form-input"
+          />
         </div>
 
         <div class="form-group">
-          <label class="form-label font-data">任务描述</label>
-          <textarea v-model="eventForm.description" rows="3" class="form-input"></textarea>
+          <label class="form-label font-data" for="event-description">任务描述</label>
+          <textarea
+            id="event-description"
+            v-model="eventForm.description"
+            rows="3"
+            class="form-input"
+          ></textarea>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label font-data">开始时间 *</label>
-            <input v-model="eventForm.startTime" type="datetime-local" required class="form-input" />
+            <label class="form-label font-data" for="event-startTime">开始时间 *</label>
+            <input
+              id="event-startTime"
+              v-model="eventForm.startTime"
+              type="datetime-local"
+              required
+              class="form-input"
+            />
           </div>
           <div class="form-group">
-            <label class="form-label font-data">结束时间</label>
-            <input v-model="eventForm.endTime" type="datetime-local" class="form-input" />
+            <label class="form-label font-data" for="event-endTime">结束时间</label>
+            <input
+              id="event-endTime"
+              v-model="eventForm.endTime"
+              type="datetime-local"
+              class="form-input"
+            />
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label font-data">任务地点</label>
-          <input v-model="eventForm.location" type="text" class="form-input" />
+          <label class="form-label font-data" for="event-location">任务地点</label>
+          <input id="event-location" v-model="eventForm.location" type="text" class="form-input" />
         </div>
 
         <div class="form-actions">
@@ -254,11 +199,7 @@
     </BaseModal>
 
     <!-- 详情弹窗 -->
-    <BaseModal
-      v-model="showDetailDialog"
-      :title="selectedEvent?.title || '任务详情'"
-      size="lg"
-    >
+    <BaseModal v-model="showDetailDialog" :title="selectedEvent?.title || '任务详情'" size="lg">
       <div v-if="selectedEvent" class="event-detail">
         <div class="detail-header">
           <StatusIndicator
@@ -279,40 +220,26 @@
             </div>
             <div class="info-item">
               <span class="info-label font-data">PARTICIPANTS</span>
-              <span class="info-value font-data">{{ selectedEvent.participants?.length || 0 }}</span>
-            </div>
-          </div>
-
-          <div v-if="selectedEvent.participants?.length > 0" class="detail-participants">
-            <h4 class="font-tech">已报名成员</h4>
-            <div class="participant-list">
-              <span v-for="id in selectedEvent.participants" :key="id" class="participant font-data">
-                {{ id }}
+              <span class="info-value font-data">
+                {{ selectedEvent.participantCount ?? selectedEvent.participants?.length ?? 0 }}
               </span>
             </div>
           </div>
         </div>
 
         <div class="detail-actions">
+          <span v-if="signupClosed(selectedEvent)" class="signup-closed" role="status">报名已截止</span>
           <TechButton
-            v-if="!isParticipating(selectedEvent)"
+            v-else-if="!isParticipating(selectedEvent)"
             variant="primary"
             @click="joinEvent(selectedEvent.id)"
           >
             报名参加
           </TechButton>
-          <TechButton
-            v-else
-            variant="outline"
-            @click="leaveEvent(selectedEvent.id)"
-          >
+          <TechButton v-else variant="outline" @click="leaveEvent(selectedEvent.id)">
             取消报名
           </TechButton>
-          <TechButton
-            v-if="isAdmin"
-            variant="outline"
-            @click="editEvent(selectedEvent)"
-          >
+          <TechButton v-if="isAdmin" variant="outline" @click="editEvent(selectedEvent)">
             编辑
           </TechButton>
           <TechButton
@@ -328,10 +255,23 @@
     </BaseModal>
 
     <!-- 删除确认弹窗 -->
-    <BaseModal :show="showDeleteConfirm" title="确认删除" @close="showDeleteConfirm = false">
+    <BaseModal v-model="showDeleteConfirm" title="确认删除">
       <div class="confirm-dialog">
         <div class="confirm-dialog__icon" aria-hidden="true">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+          <svg
+            width="48"
+            height="48"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          >
+            <path d="M12 9v4M12 17h.01" />
+            <path
+              d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
+            />
+          </svg>
         </div>
         <p class="confirm-dialog__text">确定删除此任务？此操作不可撤销。</p>
         <div class="confirm-dialog__actions">
@@ -350,13 +290,13 @@
  * @version 3.0
  */
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
 import { useAuthStore } from '@/stores/auth'
 import { createLogger } from '../utils/logger.js'
-import MFDPanel from '@/components/ui/MFDPanel.vue'
+import '@/styles/exploration.css'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
+import RouteScene from '@/components/common/RouteScene.vue'
 import TechButton from '@/components/ui/TechButton.vue'
 import BaseModal from '@/components/common/BaseModal.vue'
 
@@ -370,7 +310,23 @@ const showDetailDialog = ref(false)
 const showDeleteConfirm = ref(false)
 const pendingDeleteId = ref(null)
 const editingEvent = ref(null)
-const selectedEvent = ref(null)
+const detail = ref(null)
+const closedSignups = ref(new Set())
+
+function signupClosed(event) {
+  return closedSignups.value.has(event.id) ||
+    (event.status && !['upcoming', 'ongoing'].includes(event.status)) ||
+    (event.endTime && Date.parse(event.endTime) <= Date.now())
+}
+const selectedEvent = computed(
+  () => calendarStore.events.find(event => event.id === detail.value?.id) ?? detail.value
+)
+watch(showAddDialog, open => {
+  if (!open) resetForm()
+})
+watch(showDeleteConfirm, open => {
+  if (!open) pendingDeleteId.value = null
+})
 
 // 表单数据
 const eventForm = ref({
@@ -394,7 +350,13 @@ const weekDays = ['日', '一', '二', '三', '四', '五', '六']
 // 计算属性
 const loading = computed(() => calendarStore.loading)
 const error = computed(() => calendarStore.error)
-const filteredEvents = computed(() => calendarStore.filteredEvents)
+const filteredEvents = computed(() =>
+  calendarStore.filteredEvents.filter(event => {
+    const date = new Date(event.startTime)
+    const month = calendarStore.currentDate
+    return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth()
+  })
+)
 const isAdmin = computed(() => authStore.isAdmin)
 
 const formattedDate = computed(() => {
@@ -457,9 +419,11 @@ const calendarDays = computed(() => {
  * @returns {boolean}
  */
 function isSameDay(d1, d2) {
-  return d1.getFullYear() === d2.getFullYear() &&
-         d1.getMonth() === d2.getMonth() &&
-         d1.getDate() === d2.getDate()
+  return (
+    d1.getFullYear() === d2.getFullYear() &&
+    d1.getMonth() === d2.getMonth() &&
+    d1.getDate() === d2.getDate()
+  )
 }
 
 /**
@@ -479,7 +443,14 @@ function getEventsForDate(date) {
  */
 async function loadData() {
   try {
-    await calendarStore.fetchEvents()
+    const days = calendarDays.value
+    const end = new Date(days[days.length - 1].date)
+    end.setHours(23, 59, 59, 0)
+    const refreshed = await calendarStore.fetchEvents({
+      startDate: days[0].date.toISOString(),
+      endDate: end.toISOString()
+    })
+    if (Array.isArray(refreshed)) closedSignups.value.clear()
   } catch {
     // store 已将错误信息写入 calendarStore.error，页面模板自动展示错误状态
     // 此处不重新抛出，避免触发上层 ErrorBoundary 导致整页白屏
@@ -520,7 +491,7 @@ function goPrev() {
  * @param {Object} event - 活动对象
  */
 function selectEvent(event) {
-  selectedEvent.value = event
+  detail.value = event
   showDetailDialog.value = true
 }
 
@@ -544,6 +515,11 @@ function editEvent(event) {
 /**
  * 重置表单
  */
+function openCreateDialog() {
+  resetForm()
+  showAddDialog.value = true
+}
+
 function resetForm() {
   editingEvent.value = null
   eventForm.value = {
@@ -583,9 +559,18 @@ async function saveEvent() {
  * @param {string} eventId - 活动ID
  */
 async function joinEvent(eventId) {
+  const event = calendarStore.events.find(item => item.id === eventId) ||
+    (detail.value?.id === eventId ? detail.value : null)
+  if (event && signupClosed(event)) return
   try {
-    await calendarStore.joinEvent(eventId)
+    const updated = await calendarStore.joinEvent(eventId)
+    if (detail.value?.id === eventId && updated) detail.value = updated
   } catch (err) {
+    if (err?.status === 409) {
+      closedSignups.value.add(eventId)
+      calendarStore.clearError?.()
+      return
+    }
     logger.error('报名失败:', err)
   }
 }
@@ -596,7 +581,8 @@ async function joinEvent(eventId) {
  */
 async function leaveEvent(eventId) {
   try {
-    await calendarStore.leaveEvent(eventId)
+    const updated = await calendarStore.leaveEvent(eventId)
+    if (detail.value?.id === eventId && updated) detail.value = updated
   } catch (err) {
     logger.error('取消报名失败:', err)
   }
@@ -630,7 +616,7 @@ async function confirmDelete() {
  */
 function isParticipating(event) {
   const userId = authStore.user?.id
-  return userId && event.participants?.includes(userId)
+  return userId && (event.joined ?? event.participants?.includes(userId))
 }
 
 /**
@@ -710,459 +696,255 @@ function formatDateTimeLocal(isoString) {
 }
 
 // 生命周期
-onMounted(() => {
-  loadData()
-})
+watch([formattedDate, () => authStore.user?.id], loadData, { immediate: true })
 </script>
 
 <style scoped>
-/* 页面容器（水平 padding / max-width / 居中由全局 .container.container-wide 提供） */
-.calendar-page {
-  padding-block: 2rem;
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  position: relative;
-}
-
-/* 星云背景装饰 */
-.page-nebulae {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.nebula-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(120px);
-  animation: nebula-drift 20s ease-in-out infinite;
-}
-
-.nebula-blob--purple {
-  width: 50vw;
-  height: 50vw;
-  background: radial-gradient(circle, rgba(124, 58, 237, 0.08), transparent 70%);
-  top: -10%;
-  right: -10%;
-}
-
-.nebula-blob--cyan {
-  width: 40vw;
-  height: 40vw;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.06), transparent 70%);
-  bottom: 10%;
-  left: -10%;
-  animation-delay: -7s;
-}
-
-/* MFD风格页面标题 */
-.page-header-mfd {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  margin-bottom: 1rem;
-  padding: 2rem;
-  padding-bottom: 1.5rem;
-  background: linear-gradient(135deg, rgba(12, 20, 36, 0.95), rgba(6, 11, 20, 0.98));
-  border: 1px solid rgba(124, 58, 237, 0.2);
-  border-radius: var(--radius-md);
-  position: relative;
-  overflow: hidden;
-}
-
-.page-header-bg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-
-.page-header-bg img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.15;
-  filter: saturate(0.5) brightness(0.4);
-  mix-blend-mode: screen;
-}
-
-.page-header-bg-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, rgba(12, 20, 36, 0.9), rgba(6, 11, 20, 0.95));
-}
-
-.page-header-mfd::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--nebula-purple), transparent);
-  animation: scanLineHorizontal 3s linear infinite;
-  z-index: 1;
-}
-
-.page-header-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  position: relative;
-  z-index: 1;
-}
-
-.page-id {
-  font-size: 0.75rem;
-  color: var(--nebula-purple);
-  letter-spacing: 0.15em;
-}
-
-.page-title {
-  font-size: 2.5rem;
-  font-weight: 700;
-  color: var(--color-text-heading);
-  margin: 0;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.page-subtitle {
-  font-size: 1rem;
-  color: var(--color-text-dim);
-  margin: 0;
-  letter-spacing: 0.05em;
-}
-
-.page-header-decoration {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.75rem;
-}
-
-.header-line {
-  width: 60px;
-  height: 2px;
-  background: var(--color-accent);
-  opacity: 0.6;
-}
-
-/* 区块标题 */
-.section-header-mfd {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  padding-left: 1rem;
-  border-left: 3px solid var(--color-accent);
-}
-
-.section-id {
-  font-size: 0.7rem;
-  color: var(--color-accent);
-  letter-spacing: 0.1em;
-}
-
-.section-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--color-text-heading);
-  margin: 0;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* 控制面板 */
-.controls-mfd-panel {
-  margin-bottom: 1rem;
-}
-
 .calendar-controls {
   display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
   align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.5rem;
 }
-
-.nav-group,
+.calendar-controls h2 {
+  font-size: clamp(1.5rem, 2.35vw, 2.3rem);
+  font-variant-numeric: tabular-nums;
+}
 .view-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
+  margin-left: auto;
 }
-
-.current-date {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--color-accent);
-  margin: 0 0.5rem;
-  letter-spacing: 0.1em;
+.calendar-controls .sheet-tools {
+  gap: 0;
 }
-
-/* 加载/错误状态 */
-.loading-content,
-.error-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.calendar-controls .sheet-tools button {
+  gap: 0.55rem;
+}
+.calendar-controls .sheet-tools button + button {
+  margin-left: -1px;
+}
+.calendar-controls .sheet-tools button:focus-visible {
+  z-index: 1;
+}
+.state-sheet {
+  display: grid;
+  justify-items: center;
   gap: 1rem;
-  padding: 3rem 2rem;
+  padding: clamp(2rem, 7vw, 7rem) 1.5rem;
+  background: white;
   text-align: center;
+  overflow-wrap: anywhere;
 }
-
-.loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 2px solid rgba(95, 169, 255, 0.2);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-.loading-text {
-  font-size: 0.9rem;
-  color: var(--color-text-dim);
-  margin: 0;
-  letter-spacing: 0.05em;
-}
-
-.error-message {
-  color: var(--color-status-danger);
-  font-size: 0.9rem;
-}
-
-/* 月历视图 */
-.month-view {
-  animation: fadeInUp 0.5s ease both;
-}
-
-.month-mfd-panel {
-  padding: 1rem;
-}
-
+.month-grid,
 .month-header {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  background: rgba(17, 24, 39, 0.5);
-  border-bottom: 1px solid var(--color-border);
-  margin-bottom: 0.5rem;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
-
+.month-header {
+  background: #284b6e;
+  color: #f0faff;
+  padding-block: 0.68rem;
+}
 .week-day {
-  padding: 0.75rem;
   text-align: center;
-  font-size: 0.75rem;
   font-weight: 600;
-  color: var(--color-text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.month-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  grid-template-rows: repeat(6, 1fr);
-  min-height: 500px;
-}
-
-.day-cell {
-  padding: 0.5rem;
-  border-right: 1px solid var(--color-border-subtle);
-  border-bottom: 1px solid var(--color-border-subtle);
-  min-height: 80px;
-  transition: background var(--duration-fast), border-color var(--duration-fast), box-shadow 0.3s ease;
-}
-
-.day-cell:hover {
-  background: rgba(124, 58, 237, 0.06);
-  border-color: rgba(124, 58, 237, 0.15);
-  box-shadow: inset 0 0 20px rgba(124, 58, 237, 0.05);
-}
-
-.day-cell.other-month {
-  opacity: 0.3;
-}
-
-.day-cell.is-today {
-  background: rgba(95, 169, 255, 0.1);
-}
-
-.day-cell.has-events {
-  border-left: 3px solid var(--color-accent);
-}
-
-.day-number {
-  display: inline-block;
-  font-size: 0.8rem;
-  color: var(--color-text-label);
-  margin-bottom: 0.25rem;
-}
-
-.day-cell.is-today .day-number {
-  background: var(--color-accent);
-  color: var(--raw-void-1);
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-}
-
-.day-events {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.event-dot {
-  font-size: 0.7rem;
-  padding: 0.25rem 0.375rem;
-  min-height: 28px;
-  display: flex;
-  align-items: center;
-  border-radius: 2px;
-  cursor: pointer;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  transition: all var(--duration-fast);
-}
-
-.event-dot:hover {
-  transform: translateX(3px);
-  box-shadow: 0 0 8px rgba(124, 58, 237, 0.3);
-}
-
-.event-upcoming {
-  background: rgba(95, 169, 255, 0.2);
-  color: var(--color-accent);
-}
-
-.event-ongoing {
-  background: rgba(78, 205, 196, 0.2);
-  color: var(--color-status-online);
-}
-
-.event-completed {
-  background: rgba(148, 163, 184, 0.1);
-  color: var(--color-text-dim);
-}
-
-.event-cancelled {
-  background: rgba(255, 107, 107, 0.2);
-  color: var(--color-status-danger);
-}
-
-.more-events {
-  font-size: 0.65rem;
-  color: var(--color-text-dim);
-  cursor: pointer;
-}
-
-/* 列表视图 */
-.list-view {
-  animation: fadeInUp 0.5s ease both;
-}
-
-.event-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.event-mfd-panel {
-  cursor: pointer;
-  transition: transform var(--duration-fast);
-}
-
-.event-mfd-panel:hover {
-  transform: translateY(-2px);
-}
-
-.event-profile {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.5rem;
-}
-
-.event-description {
-  margin: 0;
-  color: var(--color-text-dim);
-  line-height: 1.5;
-  font-size: 0.9rem;
-}
-
-.event-meta-row {
-  display: flex;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-}
-
-.meta-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.meta-label {
-  font-size: 0.65rem;
-  color: var(--color-text-dim);
-  letter-spacing: 0.1em;
-}
-
-.meta-value {
   font-size: 0.85rem;
-  color: var(--color-text-label);
 }
-
-.event-actions {
+.week-day:first-child,
+.week-day:last-child {
+  color: #ffdb9f;
+}
+.month-grid {
+  background: #c9dce3;
+  gap: 1px;
+  padding: 1px;
+}
+.day-cell {
+  padding: 0.45rem;
   display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--color-border-subtle);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+  min-height: clamp(5rem, 7.2vw, 7.2rem);
+  background: white;
 }
-
-/* 空状态 */
-.empty-mfd-panel {
+.day-cell.other-month {
+  color: #5c7180;
+  background: #eff5f7;
+}
+.is-today {
+  box-shadow: inset 0 0 0 2px var(--signal);
+}
+.day-number {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  font: 500 0.87rem/1.2 var(--font-mono);
+}
+.is-today .day-number {
+  background: var(--signal);
+  color: white;
+  border-radius: 50%;
+}
+.event-dot {
+  display: block;
+  text-align: left;
+  padding: 0.4rem 0.45rem;
+  width: 100%;
+  min-height: 44px;
+  overflow: hidden;
+  font-size: 0.77rem;
+  font-weight: 560;
+  color: #164e79;
+  background: #dfedff;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event-dot time {
+  display: none;
+}
+.event-ongoing,
+.event-success {
+  background: #d6f7ed;
+  color: #126052;
+}
+.event-completed,
+.event-default {
+  background: #e8edf3;
+  color: #445563;
+}
+.event-cancelled,
+.event-danger {
+  background: #ffebea;
+  color: #993b32;
+}
+.event-dot:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.calendar-note {
+  color: var(--secondary);
+  font-size: 0.9rem;
   margin-top: 1rem;
 }
-
-.empty-content {
-  display: flex;
-  flex-direction: column;
+.list-view h3 {
+  margin: 0 0 1rem;
+}
+.event-profile {
+  display: grid;
+  grid-template-columns: 0.48fr minmax(0, 2fr) auto;
   align-items: center;
+  padding: 1.4rem;
+  background: white;
+  gap: 1.4rem;
+}
+.event-profile + .event-profile {
+  border-top: 1px dashed var(--rule);
+}
+.event-time,
+.event-summary {
+  overflow-wrap: anywhere;
+}
+.event-time {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+.event-time time {
+  font: 600 0.95rem/1.5 var(--font-mono);
+}
+.event-time span {
+  font-size: 0.8rem;
+  padding: 0.17rem 0.45rem;
+}
+.event-time .event-primary {
+  color: #17456f;
+  background: #e0eefb;
+}
+.event-summary h4 button {
+  text-align: left;
+  min-height: 44px;
+  font-size: 1.12rem;
+  font-weight: 640;
+}
+.event-summary h4 button:hover {
+  color: var(--signal);
+  text-decoration: underline;
+}
+.event-summary p {
+  font-size: 0.94rem;
+  color: var(--secondary);
+}
+.event-meta-row {
+  display: flex;
   gap: 1rem;
-  padding: 3rem 2rem;
-  text-align: center;
-}
-
-.empty-icon {
-  font-size: 3rem;
-  color: var(--color-accent);
-  opacity: 0.5;
-}
-
-.empty-text {
-  font-size: 1.1rem;
-  color: var(--color-text-label);
-  margin: 0;
-}
-
-.empty-subtext {
+  flex-wrap: wrap;
+  color: var(--signal);
   font-size: 0.85rem;
-  color: var(--color-text-dim);
-  margin: 0;
+  margin-top: 0.7rem;
 }
-
+@media (max-width: 800px) {
+  .calendar-controls {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.85rem 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .calendar-controls h2 {
+    font-size: 1.45rem;
+  }
+  .view-group {
+    grid-row: 1;
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+  .nav-group {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .nav-group button {
+    flex: 1;
+  }
+  .day-cell {
+    min-height: 3.8rem;
+    padding: 0.3rem 0.2rem;
+    align-items: center;
+  }
+  .event-dot {
+    text-align: center;
+    padding-inline: 0;
+    font-size: 0.68rem;
+  }
+  .event-dot span {
+    display: none;
+  }
+  .event-dot time {
+    display: block;
+    font-family: var(--font-mono);
+  }
+  .event-profile {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.8rem;
+  }
+  .event-time {
+    display: flex;
+    justify-content: space-between;
+  }
+  .event-actions {
+    justify-self: start;
+  }
+}
+@media (max-width: 410px) {
+  .view-group {
+    max-width: 8rem;
+  }
+  .view-group button:last-child:nth-child(3) {
+    margin-top: 0.4rem;
+  }
+  .event-dot {
+    font-size: 0.63rem;
+  }
+}
 /* 详情弹窗 */
 .event-detail {
   display: flex;
@@ -1201,7 +983,7 @@ onMounted(() => {
   grid-template-columns: 1fr 1fr;
   gap: 1rem;
   padding: 1rem;
-  background: rgba(17, 24, 39, 0.5);
+  background: var(--color-bg-deep);
   border: 1px solid var(--color-border-subtle);
 }
 
@@ -1221,33 +1003,6 @@ onMounted(() => {
   font-size: 0.9rem;
   color: var(--color-text-heading);
   font-weight: 500;
-}
-
-.detail-participants {
-  padding-top: 1rem;
-  border-top: 1px solid var(--color-border-subtle);
-}
-
-.detail-participants h4 {
-  margin: 0 0 0.75rem;
-  font-size: 0.9rem;
-  color: var(--color-text-label);
-  letter-spacing: 0.05em;
-}
-
-.participant-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.participant {
-  padding: 0.25rem 0.75rem;
-  background: rgba(95, 169, 255, 0.1);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 2px;
-  font-size: 0.8rem;
-  color: var(--color-text-label);
 }
 
 .detail-actions {
@@ -1295,11 +1050,13 @@ onMounted(() => {
 
 .form-input:focus {
   outline: none;
-  border-color: var(--nebula-purple);
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2), 0 0 20px rgba(124, 58, 237, 0.08);
+  border-color: var(--color-accent);
+  box-shadow:
+    0 0 0 2px rgba(124, 58, 237, 0.2),
+    0 0 20px rgba(124, 58, 237, 0.08);
 }
 
-.form-input textarea {
+textarea.form-input {
   resize: vertical;
 }
 
@@ -1312,116 +1069,23 @@ onMounted(() => {
   border-top: 1px solid var(--color-border-subtle);
 }
 
-/* 动画 */
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* 响应式 */
-@media (max-width: 768px) {
-  .calendar-page {
-    padding: 1rem;
-    padding-top: calc(1rem + env(safe-area-inset-top, 0px));
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  .page-title {
-    font-size: 1.75rem;
-  }
-
-  .calendar-controls {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .nav-group,
-  .view-group {
-    justify-content: center;
-  }
-
-  .month-grid {
-    min-height: auto;
-  }
-
-  .day-cell {
-    min-height: 60px;
-    padding: 0.25rem;
-  }
-
-  .event-dot {
-    font-size: 0.625rem;
-    min-height: 24px;
-  }
-
-  .form-row {
-    grid-template-columns: 1fr;
-  }
-
+@media (max-width: 700px) {
+  .form-row,
   .detail-info {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
-
-  .event-meta-row {
-    flex-direction: column;
-    gap: 0.5rem;
+  .detail-header,
+  .detail-actions,
+  .form-actions,
+  .confirm-dialog__actions {
+    flex-wrap: wrap;
   }
-}
-
-/*
- * 窄屏（≤480px）月历水平滚动方案
- * 7 列网格在 375px 屏幕每格仅 ~50px，无法显示事件
- * 改为水平滚动 + 最小列宽，保持日历结构可用
- */
-@media (max-width: 480px) {
-  .page-header-mfd {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-
-  .page-header-decoration {
-    align-items: flex-start;
-  }
-
-  .month-view {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    margin: 0 -1rem;
-    padding: 0 0.5rem;
-  }
-
-  .month-header,
-  .month-grid {
-    min-width: 480px;
-  }
-
-  .month-grid {
-    min-height: 350px;
-  }
-
-  .day-cell {
-    min-height: 56px;
-  }
-
-  .week-day {
-    padding: 0.5rem 0.25rem;
-    font-size: 0.65rem;
+  .form-input {
+    width: 100%;
+    min-width: 0;
+    font-size: 1rem;
   }
 }
-
 /* 删除确认弹窗 */
 .confirm-dialog {
   display: flex;

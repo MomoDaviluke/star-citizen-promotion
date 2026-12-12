@@ -21,7 +21,7 @@ test.describe('加入申请提交流程', () => {
       route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: { id: 'apply-e2e-id' } })
+        body: JSON.stringify({ success: true, data: { id: 'f661c393-1f44-44ee-9321-d74a820580b0', status: 'pending', receipt: 'b'.repeat(64) } })
       })
     )
 
@@ -53,9 +53,8 @@ test.describe('加入申请提交流程', () => {
 
 test.describe('申请状态查询', () => {
   test('应能加载申请状态页面', async ({ page }) => {
-    await page.goto('/application/status')
+    await page.goto('/application-status')
     await page.waitForLoadState('domcontentloaded')
-    const title = await page.title()
-    expect(title.length).toBeGreaterThan(0)
+    await expect(page.getByRole('heading', { name: '申请状态', exact: true })).toBeVisible()
   })
 })

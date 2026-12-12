@@ -19,6 +19,7 @@ import {
 } from '../services/pilotService.js'
 
 const router = Router()
+const validateStatus = () => body('status').optional().isString().bail().isIn(['active', 'inactive', 'kia']).withMessage('状态值无效')
 
 router.get('/', paginate(50, 200), async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -56,7 +57,8 @@ router.post(
     body('description').optional().trim(),
     body('image').optional().trim(),
     body('missions').optional().isInt({ min: 0 }).withMessage('任务数不能为负数'),
-    body('kills').optional().isInt({ min: 0 }).withMessage('击杀数不能为负数')
+    body('kills').optional().isInt({ min: 0 }).withMessage('击杀数不能为负数'),
+    validateStatus()
   ]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
@@ -81,7 +83,7 @@ router.put(
     body('image').optional().trim(),
     body('missions').optional().isInt({ min: 0 }).withMessage('任务数不能为负数'),
     body('kills').optional().isInt({ min: 0 }).withMessage('击杀数不能为负数'),
-    body('status').optional().isIn(['active', 'inactive', 'kia']).withMessage('状态值无效')
+    validateStatus()
   ]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {

@@ -26,6 +26,7 @@ describe('activityLogService', () => {
       const result = await getActivityLogs({ limit: 10, offset: 0 })
 
       expect(result.logs).toHaveLength(1)
+      expect(query).toHaveBeenCalledWith(expect.stringContaining('ORDER BY a.created_at DESC, a.id DESC'), [10, 0])
       expect(result.logs[0]).toMatchObject({ id: '1', username: 'alice' })
       expect(result.pagination).toEqual({ total: 1, limit: 10, offset: 0, hasMore: false })
       // 必须 JOIN users 获取操作人用户名
@@ -47,7 +48,7 @@ describe('activityLogService', () => {
       )
       // count 查询同样带 action 条件
       expect(queryOne).toHaveBeenCalledWith(
-        expect.stringContaining('COUNT(*)'),
+        expect.stringContaining('FROM activity_logs a WHERE a.action = ?'),
         ['reset-db']
       )
     })

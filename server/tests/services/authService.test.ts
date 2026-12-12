@@ -132,6 +132,20 @@ describe('authService', () => {
       const result = await updateUserProfile('u1', { username: 'newname' })
 
       expect(result.username).toBe('newname')
+      expect(conn.execute.mock.calls[1][0]).not.toContain('avatar')
+    })
+
+    it('单独移除头像写入 NULL，不更改用户名', async () => {
+      const conn = { execute: jest.fn() }
+      conn.execute.mockResolvedValueOnce([{ affectedRows: 1 }])
+        .mockResolvedValueOnce([[{ id: 'u1', username: 'nimi', avatar: null }]])
+      transaction.mockImplementationOnce(async (cb) => cb(conn))
+
+      const result = await updateUserProfile('u1', { avatar: null })
+
+      expect(conn.execute.mock.calls[0][0]).toContain('SET avatar = ?')
+      expect(conn.execute.mock.calls[0][1]).toEqual([null, 'u1'])
+      expect(result.avatar).toBeNull()
     })
 
     it('无更新内容应返回 400', async () => {

@@ -7,7 +7,7 @@
 import express, { Request, Response, NextFunction } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
-import morgan from 'morgan'
+import { staticPages } from './middleware/staticPages.js'
 import compression from 'compression'
 import cookieParser from 'cookie-parser'
 import path from 'node:path'
@@ -15,17 +15,17 @@ import { fileURLToPath } from 'node:url'
 import { Server } from 'node:http'
 
 import { config } from './config/index.js'
-import { setupSwagger } from './config/swagger.js'
+import { trustProxy } from './config/proxy.js'
 import { initDatabase, closePool } from './database/init.js'
 import logger from './utils/logger.js'
 import { query, getPoolStatus } from './database/pool.js'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
-import { requestLogger } from './middleware/requestLogger.js'
+import { requestLogger, routeLabel } from './middleware/requestLogger.js'
 import { requestId } from './middleware/requestId.js'
 import { auditLogger, startAuditCleanupJob } from './middleware/auditLogger.js'
 import { metricsMiddleware, metricsEndpoint } from './middleware/metrics.js'
 import { cacheMiddleware, cacheInvalidationMiddleware } from './middleware/cache.js'
-import { apiLimiter, authLimiter, refreshLimiter } from './middleware/rateLimiters.js'
+import { apiLimiter } from './middleware/rateLimiters.js'
 import { startWebSocket, closeWebSocket } from './websocket.js'
 import { MetricsCollector } from './monitoring/collector.js'
 import { AlertEngine } from './monitoring/alertEngine.js'
@@ -70,6 +70,7 @@ import * as eventService from './services/eventService.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
+app.set('trust proxy', trustProxy)
 
 /**
  * 安全中间件配置
@@ -184,7 +185,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     metricsCollector.recordRequest({
       requestId: (req as Request & { id?: string }).id ?? '',
       method: req.method,
-      route: (req as Request & { route?: { path?: string } }).route?.path || req.path,
+      route: routeLabel(req),
       statusCode: res.statusCode,
       durationMs: Date.now() - start,
       timestamp: Date.now()
@@ -204,7 +205,6 @@ app.use(cookieParser())
  * 请求日志
  */
 if (config.nodeEnv !== 'test') {
-  app.use(morgan('combined'))
   app.use(requestLogger)
 }
 
@@ -218,7 +218,7 @@ app.use(metricsMiddleware)
  * @description 对读密集端点启用 TTL 内存缓存 + ETag 条件请求
  *              已认证路由（/api/auth/*、/api/admin/*）跳过缓存
  */
-app.use(cacheMiddleware({ skipAuthRoutes: true }))
+const publicCache = cacheMiddleware({ skipAuthRoutes: true })
 
 /**
  * 缓存失效
@@ -231,18 +231,6 @@ app.use(cacheInvalidationMiddleware)
  * @description limiters 集中定义在 middleware/rateLimiters.ts，便于路由文件显式引用
  */
 app.use('/api/', apiLimiter)
-
-/**
- * 认证端点严格速率限制
- */
-app.use('/api/auth/login', authLimiter)
-app.use('/api/auth/register', authLimiter)
-
-/**
- * 令牌刷新端点速率限制
- * @description 防止对刷新端点的滥用和暴力探测
- */
-app.use('/api/auth/refresh', refreshLimiter)
 
 /**
  * 健康检查端点
@@ -313,6 +301,7 @@ app.get('/metrics', metricsEndpoint)
 
 // Swagger API 文档（仅开发环境）
 if (config.nodeEnv !== 'production') {
+  const { setupSwagger } = await import('./config/swagger.js')
   setupSwagger(app)
 }
 
@@ -325,9 +314,8 @@ const API_VERSION = 'v1'
 const apiV1Prefix = `/api/${API_VERSION}`
 const apiCompatPrefix = '/api'
 
-// 审计日志中间件（仅对写操作生效）
+// One mount covers the compatibility and /api/v1 aliases.
 app.use(apiCompatPrefix + '/', auditLogger)
-app.use(apiV1Prefix + '/', auditLogger)
 
 /**
  * AI 服务初始化
@@ -335,6 +323,12 @@ app.use(apiV1Prefix + '/', auditLogger)
  *              pgPool/redis 均为懒连接,此处仅构造对象,不触发实际网络连接
  */
 const aiRegistry = getRegistry()
+logger.info('AI 槽位启用状态', {
+  chat: Boolean(aiRegistry.chat),
+  embed: Boolean(aiRegistry.embed),
+  fallback: Boolean(aiRegistry.fallback),
+  claude: Boolean(aiRegistry.claude),
+})
 const embedder = new Embedder(aiRegistry)
 const retriever = new Retriever(embedder, pgQuery)
 const llmService = new LlmService(aiRegistry, { get: cacheGet, set: cacheSet })
@@ -389,9 +383,9 @@ for (const { path: routePath, router } of routeMounts) {
     res.setHeader('Sunset', new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toUTCString())
     res.setHeader('Link', `<${config.frontendUrl}${apiV1Prefix}${routePath}>; rel="successor-version"`)
     next()
-  }, router)
+  }, publicCache, router)
   // 版本化前缀 /api/v1/*（推荐）
-  app.use(`${apiV1Prefix}${routePath}`, router)
+  app.use(`${apiV1Prefix}${routePath}`, publicCache, router)
 }
 
 /**
@@ -418,16 +412,7 @@ app.use(`${apiV1Prefix}/monitor`, createMonitorRouter({
 // 生产环境提供前端静态文件
 if (config.nodeEnv === 'production') {
   const staticPath = process.env.STATIC_FILES_PATH || path.join(__dirname, '../../dist')
-  app.use(express.static(staticPath))
-
-  // SPA 路由回退
-  app.get('*', (req: Request, res: Response, next: NextFunction) => {
-    if (!req.path.startsWith('/api') && !req.path.startsWith('/health')) {
-      res.sendFile(path.join(staticPath, 'index.html'))
-    } else {
-      next()
-    }
-  })
+  app.use(staticPages(staticPath))
 }
 
 /**

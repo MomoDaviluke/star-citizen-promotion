@@ -7,33 +7,34 @@
           <span class="site-footer__logo-white">STELLAR</span>
           <span class="site-footer__logo-cyan">NEXUS</span>
         </div>
-        <p class="site-footer__desc">星际公民战队 · 官方招募站</p>
-        <p class="site-footer__tagline">EXPLORE · FIGHT · CONQUER</p>
+        <p class="site-footer__desc">星际公民玩家组织 · 第四舰队</p>
+
       </div>
 
       <!-- Navigation -->
       <div class="site-footer__links">
-        <h4 class="site-footer__heading">NAVIGATION</h4>
-        <nav class="site-footer__nav">
+        <h4 class="site-footer__heading">站内导航</h4>
+        <nav class="site-footer__nav" aria-label="页脚导航">
           <router-link to="/">首页</router-link>
           <router-link to="/about">关于</router-link>
           <router-link to="/fleet">舰队</router-link>
           <router-link to="/members">成员</router-link>
           <router-link to="/join">加入</router-link>
           <router-link to="/contact">联系</router-link>
+          <router-link v-if="authStore.isAuthenticated" to="/profile">个人中心</router-link>
+          <router-link v-else to="/login">登录</router-link>
         </nav>
       </div>
 
       <!-- Channels -->
       <div class="site-footer__links">
-        <h4 class="site-footer__heading">CHANNELS</h4>
+        <h4 class="site-footer__heading">社群频道</h4>
         <div class="site-footer__nav">
           <a
             v-for="channel in channels"
             :key="channel.label"
             :href="channel.href"
-            :aria-disabled="channel.href === '#' ? 'true' : undefined"
-            :tabindex="channel.href === '#' ? -1 : undefined"
+
             @click="handleChannelClick(channel)"
           >
             {{ channel.label }}
@@ -47,7 +48,7 @@
       <div class="site-footer__divider"></div>
       <p class="site-footer__copyright">&copy; {{ year }} Stellar Nexus. All rights reserved.</p>
       <p class="site-footer__disclaimer">
-        Stellar Nexus 是 Star Citizen 玩家组织网站，所有官方素材版权归 Cloud Imperium Games 所有
+        Stellar Nexus 是《星际公民》非官方玩家组织网站，与 Cloud Imperium Games 无关联。游戏素材权利归各权利人所有。
       </p>
     </div>
   </footer>
@@ -56,13 +57,15 @@
 <script setup>
 import { siteConfig } from '../../config/site.config.js'
 import { trackEvent } from '../../services/analyticsService.js'
+import { useAuthStore } from '@/stores/auth'
 
+const authStore = useAuthStore()
 const year = new Date().getFullYear()
 const channels = [
   { label: 'Discord', href: siteConfig.siteInfo.discord || '#' },
   { label: 'QQ 群', href: siteConfig.siteInfo.qqGroup ? `https://qm.qq.com/cgi-bin/qm/qr?k=${siteConfig.siteInfo.qqGroup}` : '#' },
   { label: 'Bilibili', href: siteConfig.contact.socialLinks.find((l) => l.platform === 'bilibili')?.url || '#' }
-]
+].filter(channel => channel.href !== '#')
 
 /**
  * 外链点击埋点
@@ -75,134 +78,17 @@ function handleChannelClick(channel) {
 </script>
 
 <style scoped>
-.site-footer {
-  position: relative;
-  background: rgba(5, 5, 8, 0.8);
-  border-top: 1px solid transparent;
-  border-image: linear-gradient(90deg, transparent, rgba(var(--raw-cyan-rgb), 0.3), transparent) 1;
-  margin-top: var(--space-16);
-}
-
-.site-footer__inner {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: var(--space-12);
-  padding-top: 6rem;
-  padding-bottom: 2rem;
-}
-
-/* Brand */
-.site-footer__brand {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.site-footer__logo {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.site-footer__logo-white {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  color: #ffffff;
-}
-
-.site-footer__logo-cyan {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  color: var(--color-accent);
-  text-shadow: 0 0 12px rgba(var(--raw-cyan-rgb), 0.4);
-}
-
-.site-footer__desc {
-  font-size: var(--text-sm);
-  color: var(--raw-gray-3);
-  line-height: 1.6;
-}
-
-.site-footer__tagline {
-  font-family: var(--font-data);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  letter-spacing: 0.25em;
-  color: var(--color-accent);
-  text-shadow: 0 0 8px rgba(var(--raw-cyan-rgb), 0.3);
-}
-
-/* Headings */
-.site-footer__heading {
-  font-family: var(--font-data);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--color-accent);
-  margin-bottom: var(--space-5);
-}
-
-/* Links */
-.site-footer__nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.site-footer__nav a {
-  font-size: var(--text-sm);
-  color: var(--raw-gray-2);
-  text-decoration: none;
-  transition: color var(--duration-fast) var(--ease-out),
-              text-shadow var(--duration-fast) var(--ease-out);
-  line-height: 1.5;
-}
-
-.site-footer__nav a:hover {
-  color: var(--color-accent);
-  text-shadow: 0 0 8px rgba(var(--raw-cyan-rgb), 0.3);
-}
-
-/* Bottom */
-.site-footer__bottom {
-  padding-top: var(--space-4);
-  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-.site-footer__divider {
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(var(--raw-cyan-rgb), 0.3), transparent);
-  margin-bottom: var(--space-4);
-}
-
-.site-footer__copyright {
-  font-size: var(--text-xs);
-  color: var(--color-text-dim);
-  letter-spacing: 0.02em;
-  text-align: center;
-}
-
-.site-footer__disclaimer {
-  max-width: 640px;
-  margin: var(--space-2) auto 0;
-  font-size: 11px;
-  color: var(--color-text-dim);
-  line-height: 1.6;
-  text-align: center;
-  opacity: 0.7;
-}
-
-/* Mobile */
-@media (max-width: 768px) {
-  .site-footer__inner {
-    grid-template-columns: 1fr;
-    gap: var(--space-8);
-    padding-top: var(--space-10);
-  }
-}
+.site-footer { background: var(--exp-paper); color: var(--exp-ink); border-top: 1px solid var(--exp-line); font-family: var(--exp-sans); }
+.site-footer__inner,.site-footer__bottom { width: min(calc(100% - 2 * var(--exp-gutter)),var(--exp-width)); max-width: none; margin-inline: auto; padding-inline: 0; }
+.site-footer__inner { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2rem; padding-block: clamp(2.6rem,5vw,5rem) 2rem; }
+.site-footer__logo { display: flex; gap: .3em; font: 660 clamp(1.25rem,2.6vw,2.35rem)/1.1 var(--exp-sans); letter-spacing: -.05em; }
+.site-footer__desc,.site-footer__heading { color: var(--exp-muted); margin: .65rem 0 0; font-size: .83rem; }
+.site-footer__heading { margin: 0 0 .6rem; font-weight: 600; }
+.site-footer__nav { display: flex; flex-wrap: wrap; gap: .1rem .95rem; }
+.site-footer a { display: inline-flex; align-items: center; min-height: 42px; text-decoration: none; color: var(--exp-ink); font-size: .9rem; }
+.site-footer a:hover { text-decoration: underline; }.site-footer a:focus-visible { outline: 2px solid var(--exp-accent); outline-offset: 2px; }
+.site-footer__bottom { padding-block: 1rem 1.55rem; border-top: 1px solid var(--exp-line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; }
+.site-footer__bottom p { margin: 0; color: var(--exp-muted); font-size: .75rem; line-height: 1.6; }
+.site-footer__divider { display: none; }
+@media(max-width:660px) { .site-footer__inner { grid-template-columns: 1fr 1fr; gap: 1.35rem; }.site-footer__brand { grid-column: 1 / -1; } }
 </style>

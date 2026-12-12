@@ -1,7 +1,7 @@
 /**
  * @file 申请审核管理视图测试（M4-II 补测重写）
  * @description 覆盖状态筛选、关键词搜索、审核操作（通过/拒绝后本地列表与弹窗同步）、
- *              分页翻页、详情弹窗开关、TD-27 pagination 兜底、加载失败静默。
+ *              分页翻页、详情弹窗开关、TD-27 pagination 兜底、加载失败可重试。
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -56,12 +56,12 @@ async function mountAdmin(loadResponse) {
 
 describe('ApplicationsAdmin 视图', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
   })
 
   it('挂载时加载申请列表', async () => {
     await mountAdmin()
-    expect(dataServiceMock.getApplications).toHaveBeenCalledWith({ limit: 20, offset: 0 })
+    expect(dataServiceMock.getApplications).toHaveBeenCalledWith({ limit: 20, page: 1 })
   })
 
   it('渲染申请表格行', async () => {
@@ -76,36 +76,49 @@ describe('ApplicationsAdmin 视图', () => {
     expect(wrapper.vm.pagination).toEqual({ total: 0, limit: 20, offset: 0, hasMore: false })
   })
 
-  it('加载失败静默处理不崩溃', async () => {
-    dataServiceMock.getApplications.mockRejectedValueOnce(new Error('network'))
+  it('翻页失败保留原记录并重试原页', async () => {
     const wrapper = await mountAdmin()
-    expect(wrapper.vm.applications).toEqual([]) // 失败时列表保持空，不抛错
+    dataServiceMock.getApplications.mockRejectedValueOnce(new Error('503'))
+    await wrapper.vm.loadApplications(20)
+    expect(wrapper.text()).toContain('Alice')
+    expect(wrapper.text()).not.toContain('暂无申请记录')
+    expect(wrapper.get('[role="alert"]').text()).toContain('重试')
+    dataServiceMock.getApplications.mockResolvedValueOnce({ success: true, data: [appRow('22')] })
+    await wrapper.get('[role="alert"] button').trigger('click')
+    expect(dataServiceMock.getApplications).toHaveBeenLastCalledWith({ limit: 20, page: 2 })
+    expect(wrapper.text()).toContain('申请人22')
   })
 
-  it('状态筛选：只显示匹配状态的申请', async () => {
+  it('跨页筛选和搜索交给服务端并回到第一页', async () => {
     const wrapper = await mountAdmin()
-    wrapper.vm.statusFilter = 'approved'
-    await wrapper.vm.$nextTick()
-    expect(wrapper.vm.filteredApplications.map(a => a.id)).toEqual(['a2'])
-  })
-
-  it('搜索：按姓名或邮箱模糊匹配（大小写不敏感）', async () => {
-    const wrapper = await mountAdmin()
-    wrapper.vm.searchQuery = 'ALICE'
-    await wrapper.vm.$nextTick()
-    expect(wrapper.vm.filteredApplications.map(a => a.id)).toEqual(['a1'])
-
-    wrapper.vm.searchQuery = 'test.com'
-    await wrapper.vm.$nextTick()
-    expect(wrapper.vm.filteredApplications.map(a => a.id)).toEqual(['a2'])
-  })
-
-  it('筛选与搜索叠加生效', async () => {
-    const wrapper = await mountAdmin()
+    dataServiceMock.getApplications.mockResolvedValueOnce({ success: true, data: [appRow('22')] })
+    wrapper.vm.searchQuery = '  22 '
     wrapper.vm.statusFilter = 'pending'
-    wrapper.vm.searchQuery = 'carol'
-    await wrapper.vm.$nextTick()
-    expect(wrapper.vm.filteredApplications).toEqual([])
+    await vi.waitFor(() => expect(wrapper.text()).toContain('申请人22'))
+    expect(dataServiceMock.getApplications).toHaveBeenLastCalledWith({
+      status: 'pending', search: '22', limit: 20, page: 1
+    })
+  })
+
+  it('搜索尚未完成时禁用旧的翻页入口', async () => {
+    const wrapper = await mountAdmin({
+      success: true, data: mockApplications, pagination: { total: 22, limit: 20, offset: 0, hasMore: true }
+    })
+    await wrapper.get('.search-input').setValue('待筛选')
+    expect(wrapper.get('.pagination button:last-child').element.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('较早请求晚返回时不能覆盖当前页', async () => {
+    const wrapper = await mountAdmin()
+    let resolve
+    dataServiceMock.getApplications.mockReturnValueOnce(new Promise(r => { resolve = r }))
+    const old = wrapper.vm.loadApplications()
+    dataServiceMock.getApplications.mockResolvedValueOnce({ success: true, data: [appRow('22')] })
+    await wrapper.vm.loadApplications(20)
+    resolve({ success: true, data: [] })
+    await old
+    expect(wrapper.text()).toContain('申请人22')
   })
 
   it('审核通过：调 API、更新本地行、同步打开中的弹窗', async () => {
@@ -154,7 +167,7 @@ describe('ApplicationsAdmin 视图', () => {
     wrapper.vm.loadPage(20)
     await wrapper.vm.$nextTick()
 
-    expect(dataServiceMock.getApplications).toHaveBeenCalledWith({ limit: 20, offset: 20 })
+    expect(dataServiceMock.getApplications).toHaveBeenCalledWith({ limit: 20, page: 2 })
   })
 
   it('formatDate 空值返回空串', async () => {

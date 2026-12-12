@@ -15,6 +15,7 @@ const SENSITIVE_FIELDS = [
   'ssn',
   'creditcard', // 覆盖 creditCard / credit_card
   'phone',
+  'search',
   'authorization',
   'cookie'
 ]

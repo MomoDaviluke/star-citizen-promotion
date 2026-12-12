@@ -17,6 +17,7 @@ const mockCommit = jest.fn()
 const mockRollback = jest.fn()
 
 const mockPool = {
+  pool: { on: jest.fn(), config: { connectionLimit: 12 } },
   query: mockQuery,
   getConnection: mockGetConnection
 }
@@ -53,7 +54,44 @@ jest.unstable_mockModule('../../src/utils/logger.js', () => ({
   }
 }))
 
-const { query, queryOne, queryWithTiming, createPool, getPool } = await import('../../src/database/pool.js')
+const { query, queryOne, queryWithTiming, createPool, getPool, getPoolStatus, testConnection, transaction } = await import('../../src/database/pool.js')
+
+describe('连接生命周期', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks()
+    await createPool()
+  })
+
+  it('无法读取时返回未知，正常时读取底层队列和真实上限', () => {
+    expect(getPoolStatus().waitingRequests).toBeNaN()
+    Object.assign(mockPool.pool, { _allConnections: [1, 2], _freeConnections: [1], _connectionQueue: [1, 2, 3] })
+    expect(getPoolStatus()).toEqual({ totalConnections: 2, activeConnections: 1, idleConnections: 1, waitingRequests: 3, connectionLimit: 12 })
+  })
+
+  it('探测失败也归还连接', async () => {
+    mockGetConnection.mockResolvedValueOnce({ ping: mockPing, release: mockRelease })
+    mockPing.mockRejectedValueOnce(new Error('failed'))
+    expect(await testConnection()).toBe(false)
+    expect(mockRelease).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, false])('命名锁覆盖提交或回滚，成功=%s', async ok => {
+    const execute = jest.fn().mockResolvedValue([[{ acquired: 1 }]])
+    mockGetConnection.mockResolvedValueOnce({
+      execute, beginTransaction: mockBeginTransaction, commit: mockCommit, rollback: mockRollback, release: mockRelease
+    })
+    const result = transaction(async () => {
+      if (!ok) throw new Error('failed')
+      return 1
+    }, 'key')
+    if (ok) await expect(result).resolves.toBe(1)
+    else await expect(result).rejects.toThrow('failed')
+    expect(execute.mock.calls[0][0]).toContain('GET_LOCK')
+    expect(execute.mock.calls[1][0]).toContain('RELEASE_LOCK')
+    expect(execute.mock.invocationCallOrder[1]).toBeGreaterThan((ok ? mockCommit : mockRollback).mock.invocationCallOrder[0])
+    expect(mockRelease.mock.invocationCallOrder[0]).toBeGreaterThan(execute.mock.invocationCallOrder[1])
+  })
+})
 
 describe('数据库连接池 - Bug 12 回归（query 使用 connection.query 而非 execute）', () => {
   beforeEach(async () => {

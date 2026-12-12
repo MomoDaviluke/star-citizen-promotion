@@ -16,6 +16,7 @@ export interface RetrievedChunk {
 }
 
 export interface SearchOpts {
+  signal?: AbortSignal
   topK?: number
   sourceType?: string
   metadata?: Record<string, unknown>
@@ -35,7 +36,8 @@ export class Retriever {
   async search(question: string, opts: SearchOpts = {}): Promise<RetrievedChunk[]> {
     const topK = opts.topK ?? 5
     try {
-      const queryVector = await this.embedder.embed(question)
+      const queryVector = await this.embedder.embed(question, opts.signal)
+      opts.signal?.throwIfAborted()
       const vectorStr = `[${queryVector.join(',')}]`
 
       let sql = `
@@ -73,9 +75,10 @@ export class Retriever {
         metadata: row.metadata,
         similarity: Number(row.similarity),
       }))
-    } catch (err) {
+    } catch {
+      opts.signal?.throwIfAborted()
       // pgvector 不可用时降级为空结果(让上层用无 RAG 上下文回答)
-      console.error('[Retriever] 检索失败,降级为空结果:', (err as Error).message)
+      console.error('[Retriever] 检索失败,降级为空结果')
       return []
     }
   }

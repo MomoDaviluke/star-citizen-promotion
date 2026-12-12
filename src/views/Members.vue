@@ -7,13 +7,16 @@
 <template>
   <div ref="rootRef" class="members-page">
 
-    <!-- Page header -->
-    <section class="page-header">
-      <div class="container">
-        <span class="pill-badge">// PILOT DATABASE</span>
-        <h1>飞行员档案</h1>
-      </div>
-    </section>
+    <RouteScene
+      heading-id="members-title"
+      title="飞行员档案"
+      eyebrow="机组名册"
+      code="CREW ROSTER"
+      summary="按姓名、呼号或职责查找公开成员。需要新人指导？先找训练官。"
+      image="/images/voyage/training.webp"
+      mobile-image="/images/voyage/training-small.webp"
+      tone="ice"
+    />
 
     <!-- Stats bar -->
     <section class="members-stats">
@@ -28,44 +31,47 @@
     </section>
 
     <!-- 角色筛选栏 -->
-    <section class="filter-bar-section">
+    <section ref="directory" id="crew-directory-title" tabindex="-1" class="filter-bar-section" aria-labelledby="crew-directory-heading">
       <div class="container">
-        <div class="filter-bar">
+        <h2 id="crew-directory-heading">查找队友</h2>
+        <form class="crew-query" role="search" @submit.prevent>
+          <label for="crew-search">搜索成员</label>
+          <input id="crew-search" ref="searchField" v-model="query" type="search" maxlength="80" placeholder="姓名、呼号或职责" autocomplete="off" />
+          <button v-if="query" class="filter-btn" type="button" @click="clearSearch">清除关键词</button>
+        </form>
+        <p v-if="sourceNotice" class="crew-notice" role="status">{{ sourceNotice }}</p>
+        <p v-if="roleNotice" class="crew-notice" role="status">{{ roleNotice }}</p>
+        <div class="filter-bar" role="group" aria-label="按职责筛选">
           <button
             v-for="role in roleFilters"
             :key="role"
             class="filter-btn"
             :class="{ 'filter-btn--active': activeRole === role }"
-            @click="activeRole = role"
+            type="button" :aria-pressed="activeRole === role" @click="selectRole(role)"
           >
             {{ role }}
           </button>
         </div>
+        <p v-if="!loading && !loadFailed && members.length" class="crew-notice" aria-live="polite">匹配 {{ filteredMembers.length }} 位 · 已载入 {{ members.length }} 位<span v-if="hasMore">，尚有其他页面可查。</span></p>
       </div>
     </section>
 
     <!-- Member grid -->
     <section class="members-grid-section section">
       <div class="container">
-        <!-- 空状态：API 失败或无数据 -->
-        <div v-if="members.length === 0" class="members-empty">
-          <div class="members-empty__icon" aria-hidden="true">
-            <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
-              <circle cx="12" cy="8" r="4" opacity="0.4"/>
-              <path d="M4 20c0-4 4-6 8-6s8 2 8 6" opacity="0.4"/>
-              <path d="M9 7l6 6M15 7l-6 6" stroke="var(--color-status-danger)" opacity="0.5"/>
-            </svg>
-          </div>
-          <h3 class="members-empty__title">数据库连接中断</h3>
-          <p class="members-empty__desc">飞行员档案系统暂时无法访问，请稍后再试。</p>
-          <div class="members-empty__fault font-data">
-            <span class="members-empty__dot"></span>
-            STATUS: OFFLINE · RETRY IN PROGRESS
-          </div>
+        <p v-if="loading" class="members-empty" role="status">正在读取成员档案…</p>
+        <div v-else-if="loadFailed" class="members-empty" role="alert">
+          <h3 class="members-empty__title">档案暂时无法读取</h3>
+          <button class="filter-btn" type="button" @click="loadMembers()">重新加载</button>
+        </div>
+        <p v-else-if="!members.length && !hasMore" class="members-empty">暂无活跃成员</p>
+        <div v-else-if="!filteredMembers.length" class="members-empty" role="status">
+          <p>{{ hasMore ? '已载入的页面没有匹配成员，可继续查下一页。' : '未找到符合条件的成员。' }}</p>
+          <button v-if="activeRole !== '全部' || query" type="button" class="filter-btn" @click="resetSearch">清除筛选</button>
         </div>
 
         <div v-else class="members-grid">
-          <div v-for="(member, i) in filteredMembers" :key="member.name" class="member-card">
+          <div v-for="member in filteredMembers" :key="member.id || member.name" class="member-card">
             <!-- Double-Bezel outer shell -->
             <div class="bezel-shell">
               <!-- Double-Bezel inner core -->
@@ -73,34 +79,22 @@
                 <!-- Avatar with conic-gradient ring -->
                 <div class="member-card__avatar-ring">
                   <div class="member-card__avatar">
-                    <img :src="member.avatar || '/images/pilots/default-avatar.svg'" :alt="member.name" loading="lazy" />
+                    <img :src="portrait(member)" :alt="member.name" loading="lazy" />
                   </div>
                 </div>
 
                 <div class="member-card__info">
                   <h3 class="member-card__name">{{ member.name }}</h3>
-                  <span class="member-card__callsign font-data">{{ member.callsign || `PILOT-${String(i + 1).padStart(3, '0')}` }}</span>
+                  <span v-if="member.callsign" class="member-card__callsign font-data">{{ member.callsign }}</span>
                   <span class="amber-pill">{{ member.role }}</span>
-                </div>
-
-                <!-- Stats row -->
-                <div class="member-card__stats">
-                  <div class="member-card__stat">
-                    <span class="member-card__stat-val font-data">{{ 100 + i * 28 }}</span>
-                    <span class="member-card__stat-lbl font-data">MISSIONS</span>
-                  </div>
-                  <div class="member-card__stat">
-                    <span class="member-card__stat-val font-data">{{ ['A+', 'A', 'B+', 'A', 'A+'][i % 5] }}</span>
-                    <span class="member-card__stat-lbl font-data">RATING</span>
-                  </div>
-                  <div class="member-card__stat">
-                    <span class="member-card__stat-val font-data">{{ 200 + i * 45 }}</span>
-                    <span class="member-card__stat-lbl font-data">HOURS</span>
-                  </div>
                 </div>
               </div>
             </div>
           </div>
+        </div>
+        <div v-if="hasMore && !loadFailed" class="crew-pagination">
+          <p v-if="moreError" role="alert">下一页暂时无法读取，之前的结果还在。</p>
+          <button type="button" class="filter-btn" :disabled="loadingMore" @click="loadMembers(true)">{{ loadingMore ? '读取中…' : moreError ? '重新加载下一页' : '加载更多成员' }}</button>
         </div>
       </div>
     </section>
@@ -108,11 +102,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useGSAPReveal } from '@/composables/useGSAPReveal'
+import RouteScene from '@/components/common/RouteScene.vue'
 
 const rootRef = ref(null)
 
+let revealCards
 // GSAP 滚动入场动画：统计条淡入 + 成员卡片交错
 useGSAPReveal(({ reveal, stagger }) => {
   nextTick(() => {
@@ -124,83 +121,133 @@ useGSAPReveal(({ reveal, stagger }) => {
       reveal(statsBar, { animation: 'fadeUp', duration: 0.6 })
     }
 
-    // 成员卡片交错揭示（延迟到数据加载后）
-    const observeGrid = () => {
+    revealCards = () => {
       const grid = rootRef.value?.querySelector('.members-grid')
-      if (grid && grid.children.length > 0) {
-        stagger(grid, '.member-card', {
-          animation: 'scaleIn',
-          stagger: 0.08,
-          duration: 0.6,
-          start: 'top 80%'
-        })
-      } else {
-        // 数据未加载完成，延迟重试
-        setTimeout(observeGrid, 300)
-      }
+      if (grid) stagger(grid, '.member-card', { animation: 'scaleIn', duration: 0.6, start: 'top 80%' })
     }
-    setTimeout(observeGrid, 200)
   })
 })
 
-const memberStats = ref([
-  { value: '128', label: '活跃成员' },
-  { value: '24', label: '核心成员' },
-  { value: '6', label: '指挥官' },
-  { value: '4', label: '小队' },
-])
-
+const route = useRoute()
+const router = useRouter()
+const directory = ref(null)
+const searchField = ref(null)
 const members = ref([])
-
-// 角色筛选
-const roleFilters = ['全部', '指挥官', '后勤', '训练官', '战斗员']
+const loading = ref(true)
+const loadFailed = ref(false)
+const loadingMore = ref(false)
+const moreError = ref(false)
+const hasMore = ref(false)
+const lastPage = ref(0)
+const activeTotal = ref(0)
+const source = ref('live')
+const roleNotice = ref('')
 const activeRole = ref('全部')
-
+const readText = value => typeof value === 'string' ? value.trim().slice(0, 80) : ''
+const query = ref(readText(route?.query?.q))
+const roles = computed(() => [...new Set(members.value.map(m => m.role).filter(Boolean))])
+const roleFilters = computed(() => ['全部', ...new Set([...roles.value, ...(activeRole.value === '全部' ? [] : [activeRole.value])])])
+const exampleSource = computed(() => source.value !== 'live')
+const sourceNotice = computed(() => source.value === 'fallback'
+  ? '名册连接中断，以下是本地示例，不是实时成员。'
+  : source.value === 'static' ? '当前为示例名册，不是实时成员。' : '')
+const memberStats = computed(() => [
+  { value: loading.value || loadFailed.value ? '—' : activeTotal.value, label: exampleSource.value ? '示例成员' : '活跃成员' },
+  { value: loading.value || loadFailed.value ? '—' : filteredMembers.value.length, label: '当前展示的核心成员' }
+])
+const normalized = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase().trim()
 const filteredMembers = computed(() => {
-  if (activeRole.value === '全部') return members.value
-  return members.value.filter((m) => m.role === activeRole.value)
+  const needle = normalized(query.value)
+  return members.value.filter(m => (activeRole.value === '全部' || activeRole.value === m.role) &&
+    (!needle || [m.name, m.callsign, m.role].some(v => normalized(v).includes(needle))))
 })
-
-onMounted(async () => {
+function portrait(member) {
+  return typeof member.avatar === 'string' && /^\/images\/[a-z0-9_./-]+$/i.test(member.avatar)
+    && !member.avatar.includes('..') ? member.avatar : '/images/pilots/default-avatar.svg'
+}
+function applyRole() {
+  const requested = readText(route?.query?.role)
+  if (requested && !roles.value.includes(requested) && !hasMore.value) {
+    activeRole.value = '全部'
+    roleNotice.value = '名册中没有这项职责，已显示全部职责。'
+  } else {
+    activeRole.value = requested || '全部'
+    roleNotice.value = requested && !roles.value.includes(requested) ? '当前页尚无这项职责，请继续加载。' : ''
+  }
+}
+watch(() => route?.query?.role, () => { if (!loading.value) applyRole() })
+watch(() => route?.query?.q, text => { query.value = readText(text) })
+function selectRole(role) {
+  activeRole.value = role; roleNotice.value = ''
+  if (!route || !router) return
+  const params = { ...route.query }; if (role === '全部') delete params.role; else params.role = role
+  router.replace({ path: '/members', query: params, hash: route.hash })
+}
+async function clearSearch() {
+  query.value = ''
+  if (route?.query?.q) { const params = { ...route.query }; delete params.q; await router.replace({ path: '/members', query: params, hash: route.hash }) }
+  await nextTick(); searchField.value?.focus({ preventScroll:true })
+}
+async function resetSearch() {
+  activeRole.value = '全部'; query.value = ''; roleNotice.value = ''
+  if (router && route) { const params = { ...route.query }; delete params.q; delete params.role
+    await router.replace({ path: '/members', query: params, hash: route.hash }) }
+  await nextTick(); searchField.value?.focus({ preventScroll:true })
+}
+async function loadMembers(append = false) {
+  if (loadingMore.value || (append && (!hasMore.value || loading.value))) return
+  if (append) loadingMore.value = true; else loading.value = true
+  moreError.value = false; loadFailed.value = false
+  const page = append ? lastPage.value + 1 : 1
   try {
     const { dataService } = await import('@/services/dataService')
-    const data = await dataService.getMembers()
-    members.value = Array.isArray(data) ? data : data?.data || []
+    const result = await dataService.getMembers({ status: 'active', limit: 200, page })
+    const records = Array.isArray(result) ? result : result?.data
+    const pageSource = ['fallback','static'].includes(result?.source) ? result.source : 'live'
+    if (!Array.isArray(records) || result?.success === false || (append && pageSource !== 'live'))
+      throw new Error('Roster unavailable')
+    const active = records.filter(m => m && typeof m.name === 'string' && (m.status === undefined || m.status === 'active'))
+    const combined = append ? [...members.value, ...active] : active
+    const distinct = new Set()
+    const next = combined.filter(m => {
+      const key = m.id ?? (m.name + '|' + (m.callsign ?? '') + '|' + (m.role ?? ''))
+      if (distinct.has(key)) return false
+      distinct.add(key); return true
+    })
+    if (append && result?.pagination?.hasMore && next.length === members.value.length && active.length) throw new Error('Repeated page')
+    members.value = next; source.value = pageSource; lastPage.value = page
+    hasMore.value = pageSource === 'live' && records.length > 0 && result?.pagination?.hasMore === true
+    const count = Number(result?.pagination?.total)
+    activeTotal.value = pageSource === 'live' && active.length === records.length && Number.isSafeInteger(count) && count >= next.length ? count : next.length
+    if (!append || route?.query?.role) applyRole()
   } catch {
-    members.value = []
+    if (append) moreError.value = true
+    else { members.value = []; loadFailed.value = true; hasMore.value = false; activeTotal.value = 0; source.value = 'live' }
+  } finally {
+    loading.value = false; loadingMore.value = false
   }
-})
+  await nextTick()
+  if (!append) revealCards?.()
+}
+onMounted(() => loadMembers())
 </script>
 
 <style scoped>
-/* ── Page Header ── */
-.page-header {
-  padding: var(--space-16) 0 var(--space-8);
-  background: linear-gradient(180deg, rgba(74, 158, 255, 0.04) 0%, transparent 100%);
+/* Ice paper keeps directory data readable below the photographic header. */
+.members-page {
+  --color-text-heading: #173543;
+  --color-text-dim: #3a5866;
+  --color-accent: #006071;
+  --color-highlight: #805015;
+  --color-border: #8faab4;
+  --color-border-hover: #a8c0c7;
+  --color-bg-glass: #ffffffc9;
+  --color-bg-card: #f9fdfe;
+  --color-bg-deep: #ddecf0;
+  color: #173543;
+  background: radial-gradient(at 90% 8%, #f4fbfc 0, transparent 56%), #e5eff2;
 }
-
-.page-header h1 {
-  font-size: var(--text-4xl);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  color: var(--color-text-heading);
-  margin-top: var(--space-3);
-}
-
-/* ── Pill Badge ── */
-.pill-badge {
-  display: inline-block;
-  padding: 6px 20px;
-  font-family: var(--font-data);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--color-accent);
-  border: 1px solid rgba(74, 158, 255, 0.3);
-  border-radius: 999px;
-  background: rgba(74, 158, 255, 0.08);
-}
+.members-stats { padding-top: clamp(1.2rem, 4vw, 3rem); }
 
 /* ── Stats Bar ── */
 .stats-bar {
@@ -269,7 +316,7 @@ onMounted(async () => {
   gap: var(--space-5);
 }
 
-/* ── Avatar with rotating conic-gradient ring ── */
+/* ── Avatar ring ── */
 .member-card__avatar-ring {
   position: relative;
   width: 100px;
@@ -286,13 +333,7 @@ onMounted(async () => {
     transparent 80%,
     var(--color-accent)
   );
-  animation: ringRotate 6s linear infinite;
   filter: drop-shadow(0 0 8px rgba(74, 158, 255, 0.3)) drop-shadow(0 0 16px rgba(255, 179, 0, 0.15));
-}
-
-@keyframes ringRotate {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
 }
 
 .member-card__avatar {
@@ -347,35 +388,6 @@ onMounted(async () => {
   background: rgba(255, 179, 0, 0.1);
 }
 
-/* ── Stats Row ── */
-.member-card__stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
-  width: 100%;
-}
-
-.member-card__stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
-.member-card__stat-val {
-  font-size: var(--text-base);
-  font-weight: 700;
-  color: var(--color-text-heading);
-}
-
-.member-card__stat-lbl {
-  font-size: 0.625rem;
-  color: var(--color-text-dim);
-  letter-spacing: 0.12em;
-}
-
 /* ── Responsive ── */
 @media (max-width: 1024px) {
   .members-grid {
@@ -397,14 +409,6 @@ onMounted(async () => {
     grid-template-columns: 1fr;
   }
 
-  .page-header {
-    padding: var(--space-10) 0 var(--space-6);
-  }
-
-  .page-header h1 {
-    font-size: var(--text-3xl);
-  }
-
   .stats-bar__value {
     font-size: var(--text-xl);
   }
@@ -423,6 +427,7 @@ onMounted(async () => {
 }
 
 .filter-btn {
+  min-height: 44px;
   padding: 6px 16px;
   font-family: var(--font-data);
   font-size: var(--text-xs);
@@ -443,9 +448,15 @@ onMounted(async () => {
 }
 
 .filter-btn--active {
-  color: var(--color-bg-deep);
+  color: #fff;
   background: var(--color-accent);
   border-color: var(--color-accent);
+}
+
+.filter-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .bezel-shell { transition: none; }
+  .member-card:hover .bezel-shell { transform: none; }
 }
 
 /* ═══ 空状态 UI ═══ */
@@ -458,17 +469,6 @@ onMounted(async () => {
   text-align: center;
 }
 
-.members-empty__icon {
-  color: var(--color-text-hint);
-  margin-bottom: var(--space-4);
-  animation: empty-pulse 2s ease-in-out infinite;
-}
-
-@keyframes empty-pulse {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 0.7; }
-}
-
 .members-empty__title {
   font-family: var(--font-display);
   font-size: var(--text-xl);
@@ -476,39 +476,13 @@ onMounted(async () => {
   color: var(--color-text-heading);
   margin-bottom: var(--space-2);
 }
-
-.members-empty__desc {
-  font-size: var(--text-md);
-  color: var(--color-text-body);
-  margin-bottom: var(--space-4);
-}
-
-.members-empty__fault {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-  color: var(--color-text-hint);
-  letter-spacing: 0.15em;
-}
-
-.members-empty__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-status-danger);
-  animation: empty-blink 1s ease-in-out infinite;
-}
-
-@keyframes empty-blink {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 1; box-shadow: 0 0 8px var(--color-status-danger); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .members-empty__icon,
-  .members-empty__dot {
-    animation: none;
-  }
-}
+.filter-bar-section { scroll-margin-top:calc(var(--header-h,64px) + 16px); }
+.filter-bar-section h2 { margin:0 0 .6rem; text-align:center; font-size:clamp(1.3rem,2vw,2rem); }
+.crew-query,.crew-pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.65rem; margin:.65rem 0 1rem; }
+.crew-query input { min-width:0; width:min(19rem,100%); min-height:44px; border:1px solid #557480; border-radius:4px; padding:.6rem .9rem; background:#fff; color:#172f3b; font:inherit; }
+.crew-query input:focus-visible,.filter-bar-section:focus-visible { outline:3px solid #276f80; outline-offset:3px; }
+.crew-notice,.crew-pagination p { text-align:center; line-height:1.6; color:#36535f; }
+.crew-pagination { margin-top:1.25rem; flex-direction:column; }
+.members-empty .filter-btn { margin-top:.65rem; }
+@media(max-width:480px){.crew-query label { width:100%; text-align:center; }}
 </style>

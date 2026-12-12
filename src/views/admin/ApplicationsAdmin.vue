@@ -8,7 +8,7 @@
   <div class="applications-admin">
     <div class="toolbar">
       <div class="filter-group">
-        <select v-model="statusFilter" class="filter-select">
+        <select v-model="statusFilter" class="filter-select" aria-label="申请状态">
           <option value="">全部状态</option>
           <option value="pending">待审核</option>
           <option value="approved">已通过</option>
@@ -18,14 +18,21 @@
       <div class="search-group">
         <input
           v-model="searchQuery"
+          maxlength="100"
           type="text"
           class="search-input"
+          aria-label="搜索姓名或邮箱"
           placeholder="搜索姓名或邮箱..."
         />
       </div>
     </div>
 
-    <div class="table-container">
+    <div v-if="loadError" role="alert">
+      申请列表加载失败，已保留上次结果。
+      <button class="btn btn-sm" @click="loadApplications(failedOffset)">重试</button>
+    </div>
+    <p v-if="reviewError" role="alert">审核失败，请刷新后重试。</p>
+    <div class="table-container" :aria-busy="loading">
       <table class="data-table">
         <thead>
           <tr>
@@ -38,7 +45,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="app in filteredApplications" :key="app.id">
+          <tr v-for="app in applications" :key="app.id">
             <td data-label="申请人">
               <div class="applicant-info">
                 <span class="applicant-name">{{ app.name }}</span>
@@ -94,7 +101,7 @@
         </tbody>
       </table>
 
-      <div v-if="filteredApplications.length === 0" class="empty-state">
+      <div v-if="!loading && !loadError && applications.length === 0" class="empty-state">
         暂无申请记录
       </div>
     </div>
@@ -102,7 +109,7 @@
     <div class="pagination" v-if="pagination?.total > pagination?.limit">
       <button
         class="btn btn-sm"
-        :disabled="pagination.offset === 0"
+        :disabled="loading || pagination.offset === 0"
         @click="loadPage(pagination.offset - pagination.limit)"
       >
         上一页
@@ -112,7 +119,7 @@
       </span>
       <button
         class="btn btn-sm"
-        :disabled="!pagination.hasMore"
+        :disabled="loading || !pagination.hasMore"
         @click="loadPage(pagination.offset + pagination.limit)"
       >
         下一页
@@ -121,11 +128,17 @@
   </div>
 
   <Teleport to="body">
-    <div v-if="selectedApplication" class="modal-overlay" @click.self="closeModal">
-      <div class="modal-content">
+    <div v-if="selectedApplication" class="modal-overlay admin-surface" @click.self="closeModal">
+      <div
+        class="modal-content"
+        v-dialog-focus
+        role="dialog" aria-modal="true"
+        @keydown.esc.stop="closeModal"
+        aria-labelledby="applications-dialog-title"
+      >
         <div class="modal-header">
-          <h3>申请详情</h3>
-          <button class="modal-close" @click="closeModal">×</button>
+          <h3 id="applications-dialog-title">申请详情</h3>
+          <button class="modal-close" type="button" aria-label="关闭弹窗" @click="closeModal">×</button>
         </div>
         <div class="modal-body">
           <div class="detail-row">
@@ -176,6 +189,7 @@
 </template>
 
 <script setup>
+import { vDialogFocus } from './dialogFocus'
 import { createLogger } from '../../utils/logger.js'
 const logger = createLogger('ApplicationsAdmin')
 
@@ -185,7 +199,7 @@ const logger = createLogger('ApplicationsAdmin')
  * @summary 提供完整的申请审核工作流，支持分页、搜索和状态管理
  */
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { dataService } from '@/services'
 import { getApplicationStatusLabel, getAvailabilityLabel } from '@/utils/labelMaps'
 
@@ -211,53 +225,42 @@ const pagination = ref({
   hasMore: false
 })
 
-/**
- * 筛选后的申请列表计算属性
- * @description 根据状态筛选和搜索关键词过滤申请列表
- * @returns {Array} 筛选后的申请数组
- */
-const filteredApplications = computed(() => {
-  let result = applications.value
+const loadError = ref(false)
+const reviewError = ref(false)
+const failedOffset = ref(0)
+const loading = ref(false)
+let requestId = 0
 
-  // 按状态筛选
-  if (statusFilter.value) {
-    result = result.filter(app => app.status === statusFilter.value)
-  }
-
-  // 按姓名或邮箱搜索
-  if (searchQuery.value) {
-    const query = searchQuery.value.toLowerCase()
-    result = result.filter(app =>
-      app.name.toLowerCase().includes(query) ||
-      app.email.toLowerCase().includes(query)
-    )
-  }
-
-  return result
+watch([statusFilter, searchQuery], ([, search], [, previous], onCleanup) => {
+  // 输入防抖等待期间，上一轮请求也不能覆盖新筛选。
+  requestId++
+  loading.value = true
+  loadError.value = false
+  const timer = setTimeout(() => loadApplications(), search === previous ? 0 : 250)
+  onCleanup(() => clearTimeout(timer))
 })
 
-/**
- * 加载申请列表
- * @description 从数据服务获取申请列表，支持分页
- * @param {number} offset - 分页偏移量
- * @async
- */
 async function loadApplications(offset = 0) {
+  const id = ++requestId
+  const { limit } = pagination.value
+  loading.value = true
+  loadError.value = false
   try {
     const response = await dataService.getApplications({
-      limit: pagination.value.limit,
-      offset
+      limit, page: Math.floor(offset / limit) + 1,
+      ...(statusFilter.value && { status: statusFilter.value }),
+      ...(searchQuery.value.trim() && { search: searchQuery.value.trim() })
     })
-
-    if (response.success) {
-      applications.value = response.data
-      // 后端未返回 pagination 时保留本地默认值，避免置为 undefined 导致模板渲染崩溃（TD-26）
-      if (response.pagination) {
-        pagination.value = { ...pagination.value, ...response.pagination }
-      }
-    }
+    if (id !== requestId) return
+    applications.value = response.data
+    if (response.pagination) pagination.value = { ...pagination.value, ...response.pagination }
   } catch (error) {
+    if (id !== requestId) return
+    failedOffset.value = offset
+    loadError.value = true
     logger.error('加载申请列表失败:', error)
+  } finally {
+    if (id === requestId) loading.value = false
   }
 }
 
@@ -269,20 +272,19 @@ async function loadApplications(offset = 0) {
  * @async
  */
 async function updateStatus(id, status) {
+  reviewError.value = false
   try {
     const response = await dataService.updateApplicationStatus(id, status)
-    if (response.success) {
-      // 更新本地列表中对应申请的状态
-      const index = applications.value.findIndex(app => app.id === id)
-      if (index > -1) {
-        applications.value[index] = response.data
-      }
-      // 如果当前弹窗展示的是该申请，同步更新弹窗数据
-      if (selectedApplication.value?.id === id) {
-        selectedApplication.value = response.data
-      }
+    if (!response.success) throw new Error('审核失败')
+    const index = applications.value.findIndex(app => app.id === id)
+    if (index > -1) applications.value[index] = response.data
+    if (selectedApplication.value?.id === id) selectedApplication.value = response.data
+    if (statusFilter.value) {
+      const { offset, limit } = pagination.value
+      await loadApplications(applications.value.length === 1 ? Math.max(0, offset - limit) : offset)
     }
   } catch (error) {
+    reviewError.value = true
     logger.error('更新状态失败:', error)
   }
 }
@@ -371,7 +373,7 @@ onMounted(() => {
 .filter-select,
 .search-input {
   padding: 0.5rem 0.75rem;
-  background: rgba(3, 8, 16, 0.6);
+  background: var(--exp-paper);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-body);
@@ -383,10 +385,10 @@ onMounted(() => {
 }
 
 .table-container {
-  background: rgba(15, 30, 50, 0.6);
+  background: var(--exp-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .data-table {
@@ -521,7 +523,7 @@ onMounted(() => {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .modal-header {
@@ -582,10 +584,10 @@ onMounted(() => {
 }
 
 /*
- * 移动端表格卡片化（≤768px）
+ * 审核表含 6 列与 3 个同行操作，窄屏和带侧栏的小桌面用卡片
  * 将 6 列表格转为卡片，避免 375px 屏横向溢出
  */
-@media (max-width: 768px) {
+@media (max-width: 1100px) {
   .toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -603,7 +605,12 @@ onMounted(() => {
   }
 
   .table-container {
-    border-radius: 8px;
+    border: 0;
+    background: transparent;
+  }
+
+  .data-table tr:last-child {
+    margin-bottom: 0;
   }
 
   .data-table thead {
@@ -622,18 +629,22 @@ onMounted(() => {
     margin-bottom: 0.75rem;
     border: 1px solid var(--color-border);
     border-radius: 6px;
-    background: rgba(15, 30, 50, 0.4);
+    background: var(--exp-surface);
   }
 
   .data-table td {
     padding: 0.625rem 0.875rem;
-    border-bottom: 1px solid rgba(95, 169, 255, 0.08);
+    border-bottom: 1px solid var(--color-border);
     text-align: right;
     min-height: 44px;
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 1rem;
+  }
+
+  .data-table td > * {
+    min-width: 0;
   }
 
   .data-table td::before {
@@ -672,7 +683,9 @@ onMounted(() => {
     min-height: 44px;
     padding: 0.5rem 1rem;
   }
+}
 
+@media (max-width: 560px) {
   .modal-content {
     width: 95%;
   }
@@ -682,6 +695,7 @@ onMounted(() => {
     gap: 0.5rem;
   }
 
+  .modal-footer .btn.btn-primary,
   .modal-footer .btn {
     width: 100%;
     min-height: 44px;

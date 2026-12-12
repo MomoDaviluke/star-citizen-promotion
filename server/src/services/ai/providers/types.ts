@@ -54,7 +54,7 @@ export interface LLMProvider {
    * 生成文本的向量嵌入
    * @returns 向量数组,外层对应输入文本顺序
    */
-  embed(texts: string[]): Promise<number[][]>
+  embed(texts: string[], signal?: AbortSignal): Promise<number[][]>
 }
 
 /**

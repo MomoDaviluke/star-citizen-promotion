@@ -52,7 +52,7 @@ export async function getMembers({ status, limit, offset }: GetMembersOptions): 
     from: 'members',
     conditions,
     params,
-    orderBy: 'created_at',
+    orderBy: 'created_at DESC, id',
     orderDir: 'DESC',
     limit,
     offset
@@ -80,7 +80,7 @@ export async function createMember(data: Partial<Member>): Promise<Member | null
 
   await query(
     'INSERT INTO members (id, name, role, intro, avatar, join_date, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, name, role, intro ?? null, avatar ?? null, joinDate ?? null, 'active']
+    [id, name, role, intro ?? null, avatar ?? null, joinDate ?? null, data.status ?? 'active']
   )
 
   return queryOne<Member>('SELECT * FROM members WHERE id = ?', [id])

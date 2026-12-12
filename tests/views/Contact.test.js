@@ -54,6 +54,19 @@ describe('Contact.vue', () => {
     })
   })
 
+  it('未接入的频道不显示空链接，草稿不会被假发送清空', async () => {
+    const wrapper = mount(Contact)
+    expect(wrapper.find('a[href="#"]').exists()).toBe(false)
+    expect(wrapper.get('.contact-channels a').attributes('href')).toMatch(
+      /^https:\/\/discord\.gg\//
+    )
+    await wrapper.get('#contact-message').setValue('本地草稿')
+    await wrapper.get('.contact-form').trigger('submit')
+    expect(wrapper.get('[role="status"]').text()).toContain('未发送')
+    expect(wrapper.get('#contact-message').element.value).toBe('本地草稿')
+    expect(wrapper.text()).not.toContain('消息已发送')
+  })
+
   describe('合作信息', () => {
     it('应该显示响应时间', () => {
       const wrapper = mount(Contact)

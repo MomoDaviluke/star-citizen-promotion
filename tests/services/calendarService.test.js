@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('@/services/http.js', () => ({
   default: {
     get: vi.fn(),
+    getBlob: vi.fn(),
     post: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn()
@@ -225,21 +226,21 @@ describe('calendarService', () => {
   describe('exportCalendar', () => {
     it('应该调用 GET /events/export 获取全部活动', async () => {
       const mockBlob = new Blob(['test'])
-      httpClient.get.mockResolvedValue({ data: mockBlob })
+      httpClient.getBlob.mockResolvedValue(mockBlob)
 
       const result = await exportCalendar()
 
-      expect(httpClient.get).toHaveBeenCalledWith('/events/export', { responseType: 'blob' })
+      expect(httpClient.getBlob).toHaveBeenCalledWith('/events/export')
       expect(result).toBe(mockBlob)
     })
 
     it('传入 eventId 应该导出单个活动', async () => {
       const mockBlob = new Blob(['test'])
-      httpClient.get.mockResolvedValue({ data: mockBlob })
+      httpClient.getBlob.mockResolvedValue(mockBlob)
 
       await exportCalendar('1')
 
-      expect(httpClient.get).toHaveBeenCalledWith('/events/1/ics', { responseType: 'blob' })
+      expect(httpClient.getBlob).toHaveBeenCalledWith('/events/1/ics')
     })
   })
 
@@ -278,7 +279,7 @@ describe('calendarService', () => {
     })
 
     it('exportCalendar 失败时重抛原始错误', async () => {
-      httpClient.get.mockRejectedValue(new Error('export failed'))
+      httpClient.getBlob.mockRejectedValue(new Error('export failed'))
       await expect(exportCalendar()).rejects.toThrow('export failed')
     })
 

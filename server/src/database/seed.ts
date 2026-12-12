@@ -45,9 +45,11 @@ interface StatSeed {
 }
 
 async function runSeed(): Promise<void> {
+  if (config.nodeEnv === 'production') throw new Error('Production demo seeding disabled')
   console.log('🌱 开始填充种子数据...\n')
 
   const connection = await mysql.createConnection({
+    serverPublicKey: config.database.serverPublicKey,
     host: config.database.host,
     port: config.database.port,
     user: config.database.user,
@@ -56,10 +58,13 @@ async function runSeed(): Promise<void> {
   })
 
   try {
-    const [userCount] = await connection.query('SELECT COUNT(*) as count FROM users') as [{ count: number }[], unknown]
+    await connection.beginTransaction()
+    const [userCount] = await connection.query(
+      'SELECT EXISTS(SELECT 1 FROM users) OR EXISTS(SELECT 1 FROM members) OR EXISTS(SELECT 1 FROM pilots) OR EXISTS(SELECT 1 FROM projects) OR EXISTS(SELECT 1 FROM stats) AS count'
+    ) as [{ count: number }[], unknown]
     if (userCount[0].count > 0) {
       console.log('⚠️ 数据库已有数据，跳过种子数据填充')
-      await connection.end()
+      await connection.rollback()
       return
     }
 
@@ -177,10 +182,12 @@ async function runSeed(): Promise<void> {
     }
     console.log(`   ✓ 插入 ${stats.length} 条统计数据`)
 
+    await connection.commit()
     console.log('\n✅ 种子数据填充完成!')
   } catch (error) {
+    await connection.rollback()
     console.error('\n❌ 种子数据填充失败:', (error as Error).message)
-    process.exit(1)
+    process.exitCode = 1
   } finally {
     await connection.end()
   }

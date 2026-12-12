@@ -25,8 +25,16 @@ vi.mock('@/services/http.js', () => ({
 }))
 
 const { dataService } = await import('@/services/dataService.js')
+const { default: http } = await import('@/services/http.js')
 
 describe('数据服务', () => {
+  it.each(['members', 'pilots', 'projects'])('管理端读取 %s 始终向 API 请求且不回退示例数据', async resource => {
+    const method = 'get' + resource[0].toUpperCase() + resource.slice(1)
+    http.get.mockRejectedValueOnce(new Error('offline'))
+    await expect(dataService[method]({ page: 2 }, { managed: true })).rejects.toThrow('offline')
+    expect(http.get).toHaveBeenCalledWith('/' + resource, { page: 2 })
+  })
+
   describe('getNavItems', () => {
     it('应返回导航菜单项', async () => {
       const result = await dataService.getNavItems()
@@ -73,12 +81,17 @@ describe('数据服务', () => {
   })
 
   describe('submitApplication', () => {
-    it('模拟模式应返回成功', async () => {
-      const result = await dataService.submitApplication({
-        name: '测试用户',
-        email: 'test@example.com'
-      })
-      expect(result.success).toBe(true)
+    it('静态读取模式也必须真实提交申请', async () => {
+      const form = { name: '测试用户', email: 'test@example.com' }
+      const saved = { success: true, data: { id: 'f661c393-1f44-44ee-9321-d74a820580b0', status: 'pending', receipt: 'a'.repeat(64) } }
+      http.post.mockResolvedValueOnce(saved)
+      expect(await dataService.submitApplication(form)).toEqual(saved)
+      expect(http.post).toHaveBeenCalledWith('/applications', form)
+    })
+
+    it.each([{ success: false, data: { id: 'a1' } }, { success: true }, { success: true, data: { id: ' ' } }])('未确认写入时拒绝成功响应 %j', async response => {
+      http.post.mockResolvedValueOnce(response)
+      await expect(dataService.submitApplication({})).rejects.toThrow()
     })
   })
 })

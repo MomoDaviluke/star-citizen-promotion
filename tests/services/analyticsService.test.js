@@ -81,6 +81,15 @@ describe('analyticsService', () => {
     })
   })
 
+  it('sendBeacon 抛错时回退一次，不能干扰对话请求', async () => {
+    globalThis.navigator = { sendBeacon: vi.fn(() => { throw new Error('not scheduled') }) }
+    const send = vi.fn().mockResolvedValue({ ok: true })
+    globalThis.fetch = send
+    await expect(trackEvent('agent_chat_attempt')).resolves.toBeUndefined()
+    expect(send).toHaveBeenCalledOnce()
+    expect(JSON.parse(send.mock.calls[0][1].body)).toMatchObject({ event: 'agent_chat_attempt', properties: {} })
+  })
+
   it('无 sendBeacon 时应降级到 fetch keepalive', async () => {
     const fetchMock = vi.fn(() => Promise.resolve({ ok: true }))
     globalThis.navigator = {}

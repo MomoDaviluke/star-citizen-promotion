@@ -14,6 +14,13 @@ const mockUpdateUserProfile = jest.fn()
 const mockChangePassword = jest.fn()
 const mockRefreshUserToken = jest.fn()
 
+const inspectAuthPolicy = jest.fn((_req: any, _res: any, next: any) => next())
+const inspectRefreshPolicy = jest.fn((_req: any, _res: any, next: any) => next())
+jest.unstable_mockModule('../../src/middleware/rateLimiters.js', () => ({
+  authLimiter: inspectAuthPolicy,
+  refreshLimiter: inspectRefreshPolicy
+}))
+
 jest.unstable_mockModule('../../src/services/authService.js', () => ({
   registerUser: mockRegisterUser,
   loginUser: mockLoginUser,
@@ -52,6 +59,22 @@ jest.unstable_mockModule('../../src/config/index.js', () => ({
 }))
 
 const { default: authRouter } = await import('../../src/routes/auth.js')
+
+describe.each(['/api/auth', '/api/v1/auth'])('认证策略 @ %s', (prefix) => {
+  it('普通请求在校验前经过正确的共享策略', async () => {
+    const app = express()
+    app.use(express.json())
+    app.use(prefix, authRouter)
+    app.use((_error: any, _req: any, res: any, _next: any) => res.sendStatus(400))
+    inspectAuthPolicy.mockClear()
+    inspectRefreshPolicy.mockClear()
+    await request(app).post(prefix + '/login').send({})
+    await request(app).post(prefix + '/register').send({})
+    await request(app).post(prefix + '/refresh').send({})
+    expect(inspectAuthPolicy).toHaveBeenCalledTimes(2)
+    expect(inspectRefreshPolicy).toHaveBeenCalledTimes(1)
+  })
+})
 
 function createApp() {
   const app = express()
@@ -245,6 +268,29 @@ describe('PUT /api/auth/profile', () => {
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
     expect(res.body.data.username).toBe('newname')
+    expect(mockUpdateUserProfile).toHaveBeenCalledWith('user-1', { username: 'newname' })
+  })
+
+  it('允许明确用 null 移除头像', async () => {
+    mockUpdateUserProfile.mockResolvedValueOnce({ id: 'user-1', avatar: null })
+    const res = await request(app)
+      .put('/api/auth/profile')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ avatar: null })
+
+    expect(res.status).toBe(200)
+    expect(mockUpdateUserProfile).toHaveBeenCalledWith('user-1', { avatar: null })
+    expect(res.body.data.avatar).toBeNull()
+  })
+
+  it.each(['', 'not-a-url'])('头像为无效字符串 %j 时仍拒绝更新', async (avatar) => {
+    const res = await request(app)
+      .put('/api/auth/profile')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ avatar })
+
+    expect(res.status).toBe(400)
+    expect(mockUpdateUserProfile).not.toHaveBeenCalled()
   })
 
   it('无令牌应返回 401', async () => {
