@@ -59,10 +59,14 @@
       <div v-if="open" class="site-header__scrim" aria-hidden="true" @click="closeAndFocus"></div>
       <nav
         id="site-nav"
+        ref="navEl"
         aria-label="主导航"
         class="site-header__nav"
         :class="{ 'site-header__nav--open': open }"
       >
+        <span class="site-header__rail" aria-hidden="true"
+          :data-ready="rail.visible ? 'true' : 'false'"
+          :style="{ '--rail-x': rail.x + 'px', '--rail-w': rail.w + 'px' }"></span>
         <RouterLink
           v-for="[path, label, icon] in links"
           :key="path"
@@ -112,7 +116,15 @@ const isDark = computed(getIsDark)
 const header = ref(null)
 const menuButton = ref(null)
 const open = ref(false)
-let mobile
+let mobile, observer
+const navEl = ref(null)
+const rail = ref({ visible: false, x: 0, w: 0 })
+function syncRail() {
+  const link = navEl.value?.querySelector('.site-header__link--active')
+  const w = link?.offsetWidth || 0
+  rail.value = { visible: w > 0, x: link?.offsetLeft || 0, w }
+}
+watch([() => route.path, links], syncRail, { flush: 'post' })
 
 function active(path) {
   return route.path === path || (path !== '/' && route.path.startsWith(path + '/'))
@@ -139,11 +151,19 @@ function onFocusOut(event) {
 }
 watch(() => route.fullPath, closeAndFocus)
 onMounted(() => {
+  syncRail()
+  window.addEventListener('resize', syncRail)
+  if (typeof ResizeObserver === 'function') {
+    observer = new ResizeObserver(syncRail)
+    observer.observe(navEl.value)
+  }
   document.addEventListener('pointerdown', onOutside)
   mobile = window.matchMedia?.('(max-width: 880px), (max-width: 1024px) and (max-height: 500px)')
   mobile?.addEventListener?.('change', close)
 })
 onUnmounted(() => {
+  observer?.disconnect()
+  window.removeEventListener('resize', syncRail)
   document.removeEventListener('pointerdown', onOutside)
   mobile?.removeEventListener?.('change', close)
 })
@@ -197,6 +217,7 @@ onUnmounted(() => {
   font-weight: 730;
 }
 .site-header__nav {
+  position: relative;
   grid-area: nav;
   display: flex;
   align-items: center;
@@ -220,6 +241,29 @@ onUnmounted(() => {
   inset: auto 0.2rem 0.3rem;
   height: 1px;
   background: linear-gradient(90deg, transparent, #c0e7f3 30%, #73adbf);
+}
+.site-header__rail {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: 0.3rem;
+  width: var(--rail-w);
+  transform: translateX(var(--rail-x));
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #c0e7f3 30%, #73adbf);
+  pointer-events: none;
+}
+[data-theme='light'] .site-header__rail { background: #145777; }
+@media (min-width: 881px) and (min-height: 501px), (min-width: 1025px) {
+  .site-header__rail[data-ready='true'] { display: block; }
+  .site-header__nav:has(.site-header__rail[data-ready='true']) .site-header__link--active::after {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .site-header__rail {
+    transition: transform 280ms cubic-bezier(.2,.8,.2,1), width 240ms ease-out;
+  }
 }
 .site-header__actions {
   grid-area: actions;

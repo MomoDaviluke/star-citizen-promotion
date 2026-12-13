@@ -68,3 +68,24 @@ describe('主导航', () => {
     expect(toggle.attributes('aria-expanded')).toBe('false')
   })
 })
+
+it('光轨按激活项测量并在没有匹配时隐藏', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/:any(.*)', component: { template: '<div />' } }
+  ] })
+  await router.push('/')
+  wrapper = mount(SiteHeader, { global: { plugins: [router, createPinia()] } })
+  const rail = wrapper.get('#site-nav .site-header__rail')
+  expect(rail.attributes('data-ready')).toBe('false')
+  Object.defineProperties(wrapper.get('nav a[href="/fleet"]').element, {
+    offsetLeft: { value: 122 }, offsetWidth: { value: 72 }
+  })
+  await router.push('/fleet')
+  await nextTick()
+  expect(rail.element.style.getPropertyValue('--rail-x')).toBe('122px')
+  expect(rail.element.style.getPropertyValue('--rail-w')).toBe('72px')
+  expect(rail.attributes('data-ready')).toBe('true')
+  await router.push('/unknown')
+  await nextTick()
+  expect(rail.attributes('data-ready')).toBe('false')
+})
