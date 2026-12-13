@@ -133,6 +133,13 @@ const related = recommendedShips
   background: repeating-linear-gradient(90deg, #287687 0 4px, transparent 4px 10px);
   transform: skewX(43deg);
 }
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .deck-joint::after {
+    transform-origin: left;
+    transform: skewX(43deg) scaleX(calc(.3 + .7 * var(--deck-seam, 1)));
+    opacity: calc(.35 + .65 * var(--deck-seam, 1));
+  }
+}
 .vessel-gallery__inner {
   width: var(--journal-width);
   margin: auto;

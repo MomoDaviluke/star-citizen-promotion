@@ -7,11 +7,21 @@ export function installHomeMotion(root) {
   )
   if (!desktop || !hero || !plate || typeof MutationObserver !== 'function') return
 
+  const seams = [
+    ['.flight-journey', '--journey-seam'],
+    ['.vessel-gallery', '--deck-seam'],
+    ['#enlist', '--enlist-seam']
+  ].map(([selector, key]) => [root.querySelector(selector), key]).filter(([node]) => node)
+
   let frame, pointer, enabled
   function paint() {
     frame = null
     const cover = hero.getBoundingClientRect()
     const ship = plate.getBoundingClientRect()
+    const progressBySeam = seams.map(([node]) =>
+      Math.max(0, Math.min(1, (innerHeight - node.getBoundingClientRect().top) / (innerHeight * 0.65)))
+    )
+    seams.forEach(([node, key], i) => node.style.setProperty(key, progressBySeam[i]))
     if (cover.bottom > 0 && cover.top < innerHeight) {
       const x = pointer ? 0.5 - (pointer.clientX - cover.left) / cover.width : 0
       const y = pointer ? 0.5 - (pointer.clientY - cover.top) / cover.height : 0
@@ -41,6 +51,7 @@ export function installHomeMotion(root) {
     frame = null
     pointer = null
     for (const key of ['--look-x', '--look-y', '--drift']) hero.style.removeProperty(key)
+    for (const [node, key] of seams) node.style.removeProperty(key)
     plate.style.removeProperty('--hull-shift')
   }
   function sync() {

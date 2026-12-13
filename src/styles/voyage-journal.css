@@ -174,6 +174,17 @@
   }
 }
 @media (min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .voyage-home .flight-journey ol::before {
+    transform-origin: left;
+    transform: scaleX(calc(.45 + .55 * var(--journey-seam, 1)));
+  }
+  body:not(.reduce-motion) .voyage-home .is-chapter-locked .journal-kicker b::after {
+    animation: journal-coordinate 420ms ease-out both;
+    transform-origin: left;
+  }
+  body:not(.reduce-motion) .voyage-home .is-chapter-locked :is(h1, h2) {
+    animation: chapter-lock 420ms ease-out;
+  }
   /* Overscan keeps the edge of each image outside its frame throughout the move. */
   body:not(.reduce-motion) .voyage-home .scene-aperture {
     translate: 0 var(--drift, 0px);
@@ -193,6 +204,9 @@
     scale: 1.08;
     translate: 0 var(--hull-shift, 0%);
   }
+}
+@keyframes chapter-lock {
+  35% { text-shadow: 0 0 12px var(--journal-accent); }
 }
 @keyframes journal-coordinate {
   from { transform: scaleX(.22); }

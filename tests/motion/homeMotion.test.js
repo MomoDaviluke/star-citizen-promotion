@@ -41,3 +41,25 @@ it('合并同帧滚动和指针更新，缩窄视口时限幅，离页取消待�
   expect(request).toHaveBeenCalledTimes(3)
   expect(Math.abs(offset)).toBeLessThanOrEqual(14)
 })
+
+it('交界随滚动双向更新，省流模式清空三处进度', async () => {
+  const root = document.createElement('div')
+  root.innerHTML = '<div class="journal-cover"></div><div class="hull-frame"><div class="journal-plate"></div></div><nav class="flight-journey"></nav><section class="vessel-gallery"></section><section id="enlist"></section>'
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  let paint
+  vi.stubGlobal('requestAnimationFrame', cb => { paint = cb; return 1 })
+  const nodes = [...root.children].slice(2)
+  const values = () => nodes.map((node, i) => node.style.getPropertyValue(['--journey-seam', '--deck-seam', '--enlist-seam'][i]))
+  const stop = installHomeMotion(root)
+  try {
+    for (const top of [innerHeight, 0, innerHeight]) {
+      nodes.forEach(node => { node.getBoundingClientRect = () => ({ top }) })
+      window.dispatchEvent(new Event('scroll'))
+      paint()
+      expect(values()).toEqual(Array(3).fill(top ? '0' : '1'))
+    }
+    document.body.classList.add('reduce-motion')
+    await Promise.resolve()
+    expect(values()).toEqual(['', '', ''])
+  } finally { stop() }
+})

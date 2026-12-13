@@ -181,7 +181,18 @@ onBeforeUnmount(() => release?.())
   clip-path: polygon(0 0, calc(100% - 1.8rem) 0, 100% 100%, 0 100%);
   pointer-events: none;
 }
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .journal-enlist::before {
+    transform-origin: left;
+    transform: scaleX(calc(.72 + .28 * var(--enlist-seam, 1)));
+  }
+  body:not(.reduce-motion) .journal-enlist picture img {
+    translate: calc(1.8% * (var(--enlist-seam, 1) - 1)) 0;
+    scale: 1.04;
+  }
+}
 .journal-enlist picture {
+  overflow: hidden;
   position: absolute;
   inset: 0 0 0 45%;
   display: block;
