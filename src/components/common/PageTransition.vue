@@ -1,23 +1,65 @@
 <template>
-  <div ref="frame" class="flight-page" :data-flight-route="path" :data-flight-surface="surface">
-    <!-- Keep route content in normal flow. Only individual landmarks animate. -->
+  <div ref="frame" class="flight-page" :data-flight-route="path"
+    :data-flight-surface="transition.surface" :data-flight-direction="transition.direction">
     <slot />
+  </div>
+  <div v-if="sweep" :key="sweep.seq" class="flight-sweep" aria-hidden="true"
+    :data-direction="sweep.direction" :data-tone="sweep.tone"
+    @animationend="sweep.finish" @animationcancel="sweep.finish">
+    <span class="flight-sweep__beam"></span>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { flightSurface, installFlightArrival } from '@/motion/flightArrival'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { installFlightArrival } from '@/motion/flightArrival'
+import { resolveRouteTransition } from '@/motion/routeTransition'
 
 const props = defineProps({ path: { type: String, required: true } })
-const surface = computed(() => flightSurface(props.path))
+const transition = ref(resolveRouteTransition(null, props.path))
 const frame = ref(null)
-let release
+const sweep = ref(null)
+const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+const reduced = () => preference?.matches || document.body.classList.contains('reduce-motion')
+let release, timer, classes
+let seq = 0
+
+function clearSweep() {
+  clearTimeout(timer)
+  sweep.value = null
+}
+function sync() {
+  if (reduced()) clearSweep()
+}
 function attach() {
   release?.()
-  release = installFlightArrival(frame.value, surface.value)
+  const { direction, surface } = transition.value
+  release = installFlightArrival(frame.value, surface, { direction })
 }
-onMounted(attach)
-watch(() => props.path, attach, { flush: 'post' })
-onBeforeUnmount(() => release?.())
+onMounted(() => {
+  attach()
+  preference?.addEventListener?.('change', sync)
+  if (typeof MutationObserver === 'function') {
+    classes = new MutationObserver(sync)
+    classes.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  }
+})
+watch(() => props.path, (next, prev) => {
+  clearSweep()
+  transition.value = resolveRouteTransition(prev, next)
+  attach()
+  if (reduced() || transition.value.direction === 'none') return
+  const id = ++seq
+  const finish = () => {
+    if (sweep.value?.seq === id) clearSweep()
+  }
+  sweep.value = { ...transition.value, seq: id, finish }
+  timer = setTimeout(finish, 360)
+}, { flush: 'post' })
+onBeforeUnmount(() => {
+  release?.()
+  clearSweep()
+  classes?.disconnect()
+  preference?.removeEventListener?.('change', sync)
+})
 </script>

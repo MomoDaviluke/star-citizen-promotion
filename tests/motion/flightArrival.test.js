@@ -103,3 +103,18 @@ describe('航迹动效的边界', () => {
     stop()
   })
 })
+
+it.each([['forward', '14px 0', '18px 0'], ['backward', '-14px 0', '-18px 0'], ['depth', '0 14px', '0 10px']])('landmarks %s', (direction, title, image) => {
+  const vista = document.createElement('div')
+  vista.className = 'route-scene__vista'
+  vista.animate = vi.fn(() => handle)
+  root.append(vista)
+  const stop = installFlightArrival(root, 'public', { direction })
+  callbacks.forEach(cb => cb())
+  for (const [el, translate, opacity, duration] of [[root.firstChild, title, 0.78, 340], [vista, image, 0.72, 360]]) {
+    const [frames, timing] = el.animate.mock.calls[0]
+    expect(frames[0]).toEqual({ translate, opacity })
+    expect(timing.duration).toBe(duration)
+  }
+  stop()
+})

@@ -1,6 +1,6 @@
 // A progressive enhancement: the DOM stays in its final, readable state without JS,
 // IntersectionObserver, Web Animations or a motion-capable media preference.
-const landmarks = 'h1,h2,[data-flight-reveal],.route-scene__mark,.route-scene__frame'
+const landmarks = 'h1,h2,[data-flight-reveal],.route-scene__mark,.route-scene__frame,.route-scene__vista'
 const skip = '[data-flight-skip], dialog, [role="dialog"]'
 
 // Animate the artwork and copy separately so links stay under the pointer.
@@ -35,7 +35,8 @@ export function flightSurface(path) {
   return 'public'
 }
 
-export function installFlightArrival(root, surface = 'public') {
+export function installFlightArrival(root, surface = 'public', options = {}) {
+  const direction = options.direction || 'none'
   if (!root || typeof IntersectionObserver !== 'function') return () => {}
   const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
   const calm = surface === 'admin'
@@ -61,18 +62,22 @@ export function installFlightArrival(root, surface = 'public') {
       seen.add(el)
       intersections.unobserve(el)
       if (el.contains(document.activeElement) || typeof el.animate !== 'function') continue
-      // Let the two existing frame edges settle around the title. Never move the page,
-      // the hero image, or an ancestor of an interactive element.
+      const vista = el.matches('.route-scene__vista')
+      const directed = !calm && direction !== 'none' && (vista || el.matches('h1'))
+      if (vista && !directed) continue
       const mark = el.matches('.route-scene__mark')
       const edge = el.matches('.route-scene__frame')
-      const offset = mark ? '-9px 0' : edge ? '12px 0' : calm ? '0 4px' : '0 7px'
+      const shift = vista ? 18 : 14
+      const entry = direction === 'depth' ? (vista ? '0 10px' : '0 14px')
+        : `${direction === 'backward' ? -shift : shift}px 0`
+      const offset = directed ? entry : mark ? '-9px 0' : edge ? '12px 0' : calm ? '0 4px' : '0 7px'
       const animation = journalArrival(el) ?? el.animate(
         [
-          { translate: offset, opacity: mark || edge ? 0.38 : calm ? 0.94 : 0.84 },
+          { translate: offset, opacity: directed ? (vista ? 0.72 : 0.78) : mark || edge ? 0.38 : calm ? 0.94 : 0.84 },
           { translate: '0 0', opacity: 1 }
         ],
         {
-          duration: calm ? 210 : edge ? 380 : 310,
+          duration: directed ? (vista ? 360 : 340) : calm ? 210 : edge ? 380 : 310,
           easing: 'cubic-bezier(.18,.82,.22,1)'
         }
       )

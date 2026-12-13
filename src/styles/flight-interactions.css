@@ -32,3 +32,37 @@
     animation: none !important; transition: none !important; scroll-behavior:auto !important;
   }
 }
+
+.flight-sweep {
+  position: fixed;
+  inset: var(--header-h) 0 0;
+  z-index: calc(var(--z-header) - 1);
+  pointer-events: none;
+  overflow: hidden;
+  --scan-time: 290ms;
+}
+.flight-sweep[data-tone='ice'] { --scan: 115 225 255; }
+.flight-sweep[data-tone='steel'] { --scan: 149 185 216; }
+.flight-sweep[data-tone='warm'] { --scan: 255 186 103; }
+.flight-sweep[data-tone='calm'] { --scan: 138 176 201; }
+.flight-sweep__beam {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 32%, rgb(var(--scan) / 12%) 50%, transparent 51%);
+  animation: flight-scan var(--scan-time) ease-out both;
+}
+.flight-sweep[data-direction='backward'] .flight-sweep__beam { animation-direction: reverse; }
+.flight-sweep[data-direction='depth'] .flight-sweep__beam {
+  background: linear-gradient(transparent 32%, rgb(var(--scan) / 11%) 50%, transparent 51%);
+  animation-name: flight-depth;
+}
+.flight-sweep[data-direction='calm'] .flight-sweep__beam {
+  background: rgb(var(--scan) / 5%);
+  animation: flight-calm 180ms ease-out both;
+}
+@keyframes flight-scan { from { translate: -65% 0; } to { translate: 75% 0; } }
+@keyframes flight-depth { from { translate: 0 -55%; } to { translate: 0 70%; } }
+@keyframes flight-calm { to { opacity: 0; } }
+@media (max-width: 760px) { .flight-sweep { --scan-time: 200ms; } }
+.reduce-motion .flight-sweep { display: none; }
+@media (prefers-reduced-motion: reduce) { .flight-sweep { display: none; } }
