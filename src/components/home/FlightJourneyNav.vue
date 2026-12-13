@@ -119,7 +119,11 @@ a:is(:hover, :focus-visible, [aria-current='location']) .beacon {
 }
 @media (prefers-reduced-motion: no-preference) {
   body:not(.reduce-motion) .beacon {
-    transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+    transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out,
+      scale 340ms cubic-bezier(.2, .85, .25, 1.5);
+  }
+  body:not(.reduce-motion) a:is(:hover, :focus-visible) .beacon {
+    scale: 1.1;
   }
 }
 @media (max-width: 480px) {

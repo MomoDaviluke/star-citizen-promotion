@@ -3,6 +3,31 @@
 const landmarks = 'h1,h2,[data-flight-reveal],.route-scene__mark,.route-scene__frame'
 const skip = '[data-flight-skip], dialog, [role="dialog"]'
 
+// Animate the artwork and copy separately so links stay under the pointer.
+function journalArrival(el) {
+  const cue = el.dataset.flightReveal
+  if (cue === 'route') {
+    return el.animate([{ strokeDashoffset: '110' }, { strokeDashoffset: '0' }], {
+      duration: 2200,
+      easing: 'ease-out'
+    })
+  }
+  const timing = { easing: 'cubic-bezier(.16,.84,.24,1)', fill: 'backwards' }
+  if (cue === 'hull') {
+    return el.animate(
+      [{ clipPath: 'inset(0 32% 0 0)', opacity: 0.38 }, { clipPath: 'inset(0)', opacity: 1 }],
+      { ...timing, duration: 1000, delay: 90 }
+    )
+  }
+  const delay = { journal: 0, plate: 50, ticket: 100, vessel: 0, specs: 180 }[cue]
+  if (delay === undefined) return
+  const hangar = cue === 'vessel' || cue === 'specs'
+  return el.animate(
+    [{ translate: hangar ? '0 24px' : '0 16px', opacity: 0.58 }, { translate: '0 0', opacity: 1 }],
+    { ...timing, duration: hangar ? 820 : 570, delay }
+  )
+}
+
 export function flightSurface(path) {
   if (path === '/admin' || path.startsWith('/admin/')) return 'admin'
   if (['/login', '/register', '/profile', '/application-status', '/join'].includes(path))
@@ -41,7 +66,7 @@ export function installFlightArrival(root, surface = 'public') {
       const mark = el.matches('.route-scene__mark')
       const edge = el.matches('.route-scene__frame')
       const offset = mark ? '-9px 0' : edge ? '12px 0' : calm ? '0 4px' : '0 7px'
-      const animation = el.animate(
+      const animation = journalArrival(el) ?? el.animate(
         [
           { translate: offset, opacity: mark || edge ? 0.38 : calm ? 0.94 : 0.84 },
           { translate: '0 0', opacity: 1 }

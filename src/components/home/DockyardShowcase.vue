@@ -19,11 +19,11 @@
             <span>本期选读</span>
             {{ ship.manufacturer }}
           </p>
-          <h2 id="vessel-name">{{ ship.name }}</h2>
+          <h2 id="vessel-name" data-flight-reveal="vessel">{{ ship.name }}</h2>
         </div>
         <figure>
           <div class="hull-frame">
-            <div class="journal-plate">
+            <div class="journal-plate" data-flight-reveal="hull">
               <img
                 :src="ship.image"
                 :srcset="`/images/ships/400i-480.webp 480w, /images/ships/400i-960.webp 960w, ${ship.image} 1820w`"
@@ -45,7 +45,7 @@
         <div class="exhibit-note">
           <h3>为深空探索而造。</h3>
           <p class="vessel-role">{{ ship.role }}</p>
-          <dl class="specimen-data">
+          <dl class="specimen-data" data-flight-reveal="specs">
             <div v-for="field in fields" :key="field.label">
               <dt>
                 <svg

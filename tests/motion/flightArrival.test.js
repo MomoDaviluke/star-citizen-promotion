@@ -37,6 +37,23 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 describe('航迹动效的边界', () => {
+  it('机库揭幕只播放一次，减少动态或离页时取消，忽略离页后送达的观察记录', async () => {
+    root.innerHTML = '<div data-flight-reveal="hull"></div><p data-flight-reveal="specs"></p>'
+    const [hull, specs] = root.children
+    hull.animate = vi.fn(() => handle)
+    specs.animate = vi.fn(() => handle)
+    const stop = installFlightArrival(root)
+    callbacks[0]()
+    callbacks[0]()
+    expect(hull.animate).toHaveBeenCalledOnce()
+    expect(hull.animate.mock.calls[0][0][0].clipPath).toMatch(/^inset/)
+    document.body.classList.add('reduce-motion')
+    await Promise.resolve()
+    expect(handle.cancel).toHaveBeenCalledOnce()
+    stop()
+    callbacks[1]()
+    expect(specs.animate).not.toHaveBeenCalled()
+  })
   it('章节进入视口才动，不隐藏文本，不移动输入框；实时减弱动态会取消动画', () => {
     const stop = installFlightArrival(root, 'public')
     const h2 = root.querySelector('h2')

@@ -10,6 +10,24 @@ async function loadRequestedPhoto(w) {
   await flushPromises()
 }
 describe('航行志封面', () => {
+  it('上一张从左进入，切图等待换景动画而不等待指针过渡', async () => {
+    const w = render()
+    await w.get('[aria-label="上一张场景"]').trigger('click')
+    const frame = w.get('.is-incoming')
+    expect(frame.classes()).toContain('from-previous')
+    let finish
+    frame.element.getAnimations = () => [
+      { finished: Promise.resolve() },
+      { animationName: 'dissolve-v-test', finished: new Promise(resolve => { finish = resolve }) }
+    ]
+    await loadRequestedPhoto(w)
+    expect(w.get('.scene-name').text()).toContain('轨道晨曦')
+    finish()
+    await flushPromises()
+    expect(w.get('.scene-name').text()).toContain('机库暮光')
+    await w.get('[aria-label="下一张场景"]').trigger('click')
+    expect(w.get('.is-incoming').classes()).not.toContain('from-previous')
+  })
   it('首屏只加载一张响应式场景配图，不伪装实拍或依赖画布', () => {
     const w = render()
     expect(w.get('h1').text()).toContain('下一次出航')

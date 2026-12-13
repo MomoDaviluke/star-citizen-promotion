@@ -1,5 +1,5 @@
 <template>
-  <div class="home voyage-home">
+  <div ref="home" class="home voyage-home">
     <div class="journey-opening">
       <HeroSection id="flight-launch" tabindex="-1" />
       <FlightJourneyNav />
@@ -25,14 +25,14 @@
             加入舰队
             <small aria-hidden="true">ENLIST</small>
           </p>
-          <h2 id="enlist-title">
+          <h2 id="enlist-title" data-flight-reveal="journal">
             想一起飞？
             <br />
             加入第四舰队。
           </h2>
         </div>
         <div class="journal-enlist__note">
-          <p>第一次出航也欢迎。已经申请过了？用提交时保存的私密回执查进度。</p>
+          <p data-flight-reveal="plate">第一次出航也欢迎。已经申请过了？用提交时保存的私密回执查进度。</p>
           <div class="journal-enlist__actions">
             <RouterLink
               class="journal-action journal-action--solid"
@@ -96,7 +96,8 @@
 <script setup>
 import '@/styles/voyage-journal.css'
 import VoyageActivity from '@/components/home/VoyageActivity.vue'
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { installHomeMotion } from '@/motion/homeMotion'
 import { RouterLink } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import DockyardShowcase from '@/components/home/DockyardShowcase.vue'
@@ -135,7 +136,13 @@ const recordedStats = computed(() =>
     .map(([key, label]) => ({ label, value: store.stats?.summary?.[key] }))
     .filter(item => typeof item.value === 'number' && Number.isFinite(item.value))
 )
-onMounted(() => store.fetchHomeData())
+const home = ref(null)
+let release
+onMounted(() => {
+  release = installHomeMotion(home.value)
+  store.fetchHomeData()
+})
+onBeforeUnmount(() => release?.())
 </script>
 <style scoped>
 /* 四个导航落点共用固定页头的留白；章节本身可接收焦点，不占用 Tab 顺序。 */

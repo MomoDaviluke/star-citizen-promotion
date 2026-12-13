@@ -58,6 +58,7 @@
           :class="{
             'is-opening': opening && id === index && !direction,
             'is-incoming': id !== index,
+            'from-previous': id !== index && pending.delta < 0,
             'is-ready': id === pending?.id && pending.ready
           }"
         >
@@ -71,6 +72,8 @@
             :alt="id === index ? (briefing ? briefingAlt : scenes[id].alt) : ''"
             decoding="async"
             fetchpriority="high"
+            @animationend="opening = false"
+            @animationcancel="opening = false"
             @load="onPhotoLoaded(id, $event.target)"
             @error="rejectFrame(id)"
           />
@@ -204,21 +207,19 @@ const ordinal = value => String(value).padStart(2, '0')
 const briefingAlt = '从轨道日出的舰影退入舷窗，三名队友围桌查看出航简报。场景演绎，非活动实拍。'
 const showWindow = ref(false)
 const briefing = ref(false)
-const opening = !introSeen
+const motionAllowed = () =>
+  window.matchMedia?.('(prefers-reduced-motion: no-preference)')?.matches &&
+  !document.body.classList.contains('reduce-motion')
+const opening = ref(!introSeen && motionAllowed())
 introSeen = true
 let untouched = true
 
 function onPhotoLoaded(id, image) {
   if (pending.value?.id === id) return reveal(id, image)
   // The first, high-priority image is useful by itself, even if this enhancement fails.
-  if (id !== 0 || !untouched || !opening) return
+  if (id !== 0 || !untouched || !opening.value) return
   untouched = false
-  if (
-    window.matchMedia?.('(prefers-reduced-motion: no-preference)')?.matches &&
-    !document.body.classList.contains('reduce-motion') &&
-    !navigator.connection?.saveData
-  )
-    showWindow.value = true
+  if (motionAllowed() && !navigator.connection?.saveData) showWindow.value = true
 }
 
 function move(delta) {
@@ -254,7 +255,7 @@ async function reveal(id, image) {
   await nextTick()
   if (!current()) return
   // Reduced motion has no animation. Changing preference cancels one already in flight.
-  const fade = image.parentElement.getAnimations?.()[0]
+  const fade = image.parentElement.getAnimations?.().find(a => a.animationName?.includes('dissolve'))
   if (fade) await fade.finished.catch(() => {})
   if (!current()) return
   showWindow.value = false
@@ -481,7 +482,10 @@ figcaption {
     transition: opacity 700ms 560ms;
   }
   body:not(.reduce-motion) .is-incoming.is-ready {
-    animation: dissolve 300ms cubic-bezier(0.32, 0, 0.24, 1);
+    animation: dissolve 680ms cubic-bezier(.18, .76, .24, 1);
+  }
+  .is-incoming.from-previous {
+    --scene-offset: -4%;
   }
   body:not(.reduce-motion) .scene-name:is(.from-next, .from-previous) {
     animation: caption-arrival 190ms ease-out;
@@ -501,9 +505,14 @@ figcaption {
 @keyframes dissolve {
   from {
     opacity: 0;
+    transform: translateX(var(--scene-offset, 4%)) scale(1.1);
+  }
+  76% {
+    opacity: 1;
   }
   to {
     opacity: 1;
+    transform: none;
   }
 }
 @keyframes caption-arrival {

@@ -2,7 +2,9 @@
   <!-- The cutout follows the actual bevels of the three panes in the flight deck artwork. -->
   <svg
     class="flight-window"
-    :class="{ 'is-developed': loaded }"
+    :class="{ 'is-developed': loaded, 'is-developing': loaded && !settled }"
+    @animationend.self="settled = true"
+    @animationcancel.self="settled = true"
     viewBox="0 0 1536 1024"
     preserveAspectRatio="xMaxYMin slice"
     aria-hidden="true"
@@ -37,6 +39,7 @@ import { ref, useId } from 'vue'
 const emit = defineEmits(['ready'])
 const glass = useId()
 const loaded = ref(false)
+const settled = ref(false)
 const requested = performance.now()
 const art = window.matchMedia('(max-width: 760px)').matches
   ? '/images/flight-window/crew-flightdeck-mobile.webp'
@@ -72,10 +75,10 @@ function begin() {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(.reduce-motion) .is-developed {
+  body:not(.reduce-motion) .is-developing {
     animation: passage 2.95s both;
   }
-  body:not(.reduce-motion) .is-developed .glass {
+  body:not(.reduce-motion) .is-developing .glass {
     animation: adapt 2.95s both;
   }
 }

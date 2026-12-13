@@ -51,7 +51,8 @@
   transition:
     color 180ms,
     background-color 180ms,
-    border-color 180ms;
+    border-color 180ms,
+    scale 140ms ease-out;
 }
 
 .voyage-home .journal-action--solid,
@@ -148,11 +149,49 @@
     transform-origin: left center;
     animation: journal-coordinate 320ms cubic-bezier(.2, .7, .3, 1) both;
   }
-  .voyage-home .journal-action > :is(span, svg) {
-    transition: transform 180ms ease;
+  body:not(.reduce-motion) .voyage-home .journal-action > :is(span, svg) {
+    transition: transform 300ms cubic-bezier(.2, .88, .25, 1.4);
   }
-  .voyage-home .journal-action:hover > :is(span, svg) {
-    transform: translateX(3px);
+  body:not(.reduce-motion) .voyage-home .journal-action:is(:hover, :focus-visible) > :is(span, svg) {
+    transform: translateX(4px);
+  }
+  body:not(.reduce-motion) .voyage-home :is(.journal-action, .scene-controls button):active {
+    scale: .97;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .voyage-home .flight-pass {
+    transition: box-shadow 320ms ease;
+  }
+  body:not(.reduce-motion) .voyage-home .flight-pass:is(:hover, :focus-within) {
+    box-shadow: 0 16px 32px -10px #10234240;
+  }
+  body:not(.reduce-motion) .voyage-home .journal-activity img {
+    transition: scale 640ms cubic-bezier(.18, .78, .22, 1);
+  }
+  body:not(.reduce-motion) .voyage-home .journal-activity__spread:is(:hover, :focus-within) img {
+    scale: 1.045;
+  }
+}
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* Overscan keeps the edge of each image outside its frame throughout the move. */
+  body:not(.reduce-motion) .voyage-home .scene-aperture {
+    translate: 0 var(--drift, 0px);
+    scale: 1.065;
+  }
+  body:not(.reduce-motion) .voyage-home .scene-aperture picture {
+    translate: var(--look-x, 0px) var(--look-y, 0px);
+    scale: 1.055;
+    transition: translate 540ms cubic-bezier(.18, .78, .22, 1);
+  }
+  body:not(.reduce-motion) .voyage-home .flight-window {
+    translate: calc(var(--look-x, 0px) * -.42) calc(var(--look-y, 0px) * -.42);
+    scale: 1.04;
+    transition: translate 440ms cubic-bezier(.18, .78, .22, 1);
+  }
+  body:not(.reduce-motion) .voyage-home .hull-frame img {
+    scale: 1.08;
+    translate: 0 var(--hull-shift, 0%);
   }
 }
 @keyframes journal-coordinate {

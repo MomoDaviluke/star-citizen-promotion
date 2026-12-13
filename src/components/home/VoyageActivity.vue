@@ -12,7 +12,7 @@
       stroke="currentColor"
       aria-hidden="true"
     >
-      <path d="M2 206C92 70 265 172 366 83S500 90 607 54" stroke-dasharray="5 6" />
+      <path data-flight-reveal="route" d="M2 206C92 70 265 172 366 83S500 90 607 54" stroke-dasharray="5 6" />
       <path d="M2 212C92 76 269 181 371 88S500 96 607 60" opacity=".35" />
       <circle cx="366" cy="83" r="49" opacity=".32" />
       <circle cx="366" cy="83" r="61" stroke-dasharray="1 5" />
@@ -26,14 +26,14 @@
           新人训练
           <small aria-hidden="true">FLIGHT SCHOOL</small>
         </p>
-        <h2 id="crew-activities-heading">一起飞，都做些什么？</h2>
+        <h2 id="crew-activities-heading" data-flight-reveal="journal">一起飞，都做些什么？</h2>
         <RouterLink to="/projects" class="journal-action journal-action--line">
           全部活动
           <span aria-hidden="true">↗</span>
         </RouterLink>
       </header>
       <div class="journal-activity__spread">
-        <figure class="journal-plate">
+        <figure class="journal-plate" data-flight-reveal="plate">
           <picture>
             <source media="(max-width:700px)" srcset="/images/voyage/training-small.webp" />
             <img
@@ -64,7 +64,7 @@
               {{ trainingProject.type }}
               <span>项目记录 · {{ trainingProject.date }}</span>
             </p>
-            <h3>{{ trainingProject.name }}</h3>
+            <h3 data-flight-reveal="ticket">{{ trainingProject.name }}</h3>
             <p>{{ trainingExcerpt }}</p>
             <RouterLink :to="{ path: '/projects', hash: '#' + trainingProject.slug }" class="journal-action flight-pass__link">
               看第 12 期训练记录
