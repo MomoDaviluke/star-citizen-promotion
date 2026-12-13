@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-14（V6 双层板块切换与本地回归）
+> **最后更新**: 2026-12-14（V6 航道跃迁 2.0 与本地回归）
 > **当前版本**: v1.9.0（V6 发布候选基线）
-> **当前阶段**: V6 双层板块切换已通过本地前端验证，未推送、未部署。上线收尾仍包括 Docker 冷构建、退出/改密会话服务端撤销、隔离预发布演练。
+> **当前阶段**: V6 航道跃迁 2.0 已通过本地前端验证，未推送、未部署。上线收尾仍包括 Docker 冷构建、退出/改密会话服务端撤销、隔离预发布演练。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -20,6 +20,8 @@
 - **安全**: JWT httpOnly cookie + helmet + 速率限制 + metrics IP 白名单
 
 ## 当前进度（2026-12-14）
+
+- [x] V6 [航道跃迁 2.0](docs/superpowers/specs/2026-12-14-v6-section-transitions-design.md)基于 aaa5018 完成，代码 7ee8153。Node v24.15.0 下 Vitest 64 文件 765 项、类型检查、构建、5 文件 ESLint 通过。Chromium 定向 20 项通过，全量 109 通过、0 失败、2 跳过（本地后端不可达、未启用隔离库写入）。未推送、未部署。
 
 - [x] V6 [双层板块切换](docs/superpowers/specs/2026-12-14-v6-section-transitions-design.md)已落地。[串行计划与复验](docs/superpowers/plans/2026-12-14-v6-section-transitions.md)对应代码 27c510e。Windows PowerShell、Node v24.15.0 下 Vitest 64 文件 745 项、类型检查、生产构建、9 文件 ESLint 通过。Chromium 109 通过、0 失败、2 跳过（本地后端不可达、未启用隔离库写入）。未推送、未部署。
 
@@ -206,6 +208,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-14 | 航道跃迁 2.0 更新路由航点、导航光轨、三层扫描、横幅揭幕和正文级联，补充单测、Chromium 命中与窄屏回归及设计规格。无新增依赖。 |
 | 2026-12-14 | V6 方案 A 新增 routeTransition.js、方向光幕、导航光轨、三处滚动交界和章节标尺。新增单测和 Chromium 回归，修复迟到事件与首屏扫光，规格及计划已留档。 |
 | 2026-12-14 | V6 首页接入首屏分层视差、方向切图、单次章节入场、机库揭幕与航标反馈。新增 homeMotion.js 和回归用例，保留现有加载失败回退和路由逻辑。 |
 | 2026-12-13 | **V6 基底收口**：将原桌面 `stellar-nexus-release-candidate` 的 524 个 V6 源码/资产/配置/测试文件完整同步至主仓库 `star-citizen-promotion`（完整保留 `.git`、`.env*`、`AGENTS.md`、`docs/`、`project_memory.md` 与 `dependabot.yml`），并将「唯一 V6 基底」约定写入 `AGENTS.md` 与长期记忆。主仓库实测验证全绿：前端 `typecheck` 通过、Vitest 60 文件 / 723 项通过、`npm run build` 通过（PWA 预缓存 81 项 / 1413.55 KiB）；后端 `typecheck` 通过、Jest 69 套件 / 822 项通过、`tsc` 构建通过。未执行 git 提交、推送或部署。 |
