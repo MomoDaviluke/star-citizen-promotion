@@ -1,8 +1,10 @@
 <template>
-  <nav class="flight-journey" aria-label="本页航线">
-    <ol>
+  <nav ref="journey" class="flight-journey" aria-label="本页航线">
+    <ol :style="{ '--journey-progress': reduced ? undefined : reading / (stops.length - 1) }">
       <li v-for="[id, label, path] in stops" :key="id">
-        <a :href="'#' + id" :aria-current="currentStop === id ? 'location' : undefined">
+        <a :href="'#' + id"
+          :data-reading="stops[reading][0] === id ? 'true' : undefined"
+          @click="lock(id)" :aria-current="currentStop === id ? 'location' : undefined">
           <span class="beacon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
               <path :d="path" />
@@ -13,20 +15,91 @@
       </li>
     </ol>
   </nav>
+  <nav class="chapter-rail" aria-label="章节进度" :data-visible="railVisible ? 'true' : 'false'"
+    :aria-hidden="railVisible ? undefined : 'true'">
+    <a v-for="([id, label], i) in stops" :key="id" :href="'#' + id" :aria-label="label"
+      :tabindex="railVisible ? undefined : -1" :data-reading="reading === i ? 'true' : undefined"
+      @click="lock(id)">0{{ i + 1 }}</a>
+  </nav>
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 const currentStop = ref('')
 function syncLocation() {
   currentStop.value = window.location.hash.slice(1)
 }
+const journey = ref(null)
+const reading = ref(0)
+const past = ref(false)
+const desktop = ref(false)
+const reduced = ref(false)
+const railVisible = computed(() => desktop.value && past.value)
+const wide = window.matchMedia?.('(min-width: 961px) and (hover: hover) and (pointer: fine)')
+const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+let railObserver, chapters, classes, timer, locked
+
+function unlock() {
+  clearTimeout(timer)
+  locked?.classList.remove('is-chapter-locked')
+  locked = null
+}
+function lock(id) {
+  unlock()
+  if (reduced.value) return
+  locked = document.getElementById(id)
+  if (!locked) return
+  locked.classList.add('is-chapter-locked')
+  timer = setTimeout(unlock, 420)
+}
+function syncMode() {
+  desktop.value = !!wide?.matches
+  reduced.value = preference?.matches || document.body.classList.contains('reduce-motion')
+  if (reduced.value) unlock()
+}
+function observeChapters() {
+  chapters?.disconnect()
+  // A narrow reading band at 35% of viewport height, in either scroll direction.
+  const line = Math.round(innerHeight * .35)
+  chapters = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) reading.value = stops.findIndex(([id]) => id === entry.target.id)
+    }
+  }, { rootMargin: `-${line}px 0px -${innerHeight - line - 1}px 0px` })
+  for (const [id] of stops) {
+    const section = document.getElementById(id)
+    if (section) chapters.observe(section)
+  }
+}
 onMounted(() => {
   syncLocation()
+  syncMode()
   window.addEventListener('hashchange', syncLocation)
+  wide?.addEventListener?.('change', syncMode)
+  preference?.addEventListener?.('change', syncMode)
+  if (typeof MutationObserver === 'function') {
+    classes = new MutationObserver(syncMode)
+    classes.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  }
+  if (typeof IntersectionObserver !== 'function') return
+  railObserver = new IntersectionObserver(([entry]) => {
+    past.value = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0
+  }, { rootMargin: '0px 0px 10000px' })
+  railObserver.observe(journey.value)
+  observeChapters()
+  window.addEventListener('resize', observeChapters)
 })
-onUnmounted(() => window.removeEventListener('hashchange', syncLocation))
+onUnmounted(() => {
+  unlock()
+  window.removeEventListener('hashchange', syncLocation)
+  window.removeEventListener('resize', observeChapters)
+  wide?.removeEventListener?.('change', syncMode)
+  preference?.removeEventListener?.('change', syncMode)
+  classes?.disconnect()
+  chapters?.disconnect()
+  railObserver?.disconnect()
+})
 
 // 顺序和章节标题一致。使用真正的页内链接，允许复制、开新标签、前进和后退。
 const stops = [
@@ -54,7 +127,7 @@ ol {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   position: relative;
 }
-ol::before {
+ol::before, ol::after {
   content: '';
   position: absolute;
   inset: 50% 12.5% auto;
@@ -62,7 +135,15 @@ ol::before {
   margin-top: -1px;
   background: var(--track);
 }
+ol::after {
+  background: #28d5ec;
+  transform: scaleX(var(--journey-progress, 0));
+  transform-origin: left;
+  pointer-events: none;
+}
+.flight-journey [data-reading='true'] .beacon { outline: 2px solid #39c2cf; }
 li {
+  z-index: 1;
   position: relative;
 }
 li:not(:last-child)::after {
@@ -77,7 +158,7 @@ li:not(:last-child)::after {
   transform: rotate(45deg);
   pointer-events: none;
 }
-a {
+.flight-journey a {
   display: grid;
   justify-items: center;
   align-items: center;
@@ -130,5 +211,37 @@ a:is(:hover, :focus-visible, [aria-current='location']) .beacon {
   ol {
     width: calc(100% - 1rem);
   }
+}
+.chapter-rail {
+  display: none;
+  pointer-events: none;
+  position: fixed;
+  z-index: calc(var(--z-header) - 2);
+  right: .5rem;
+  top: 50%;
+  translate: 0 -50%;
+  background: #102d3cf2;
+  border: 1px solid #73adbf;
+  border-radius: 1.25rem;
+  padding: .25rem;
+}
+.chapter-rail a {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2.5rem;
+  color: #d0edf4;
+  font: 600 .75rem monospace;
+  text-decoration: none;
+}
+.chapter-rail a:is([data-reading='true'], :hover, :focus-visible) {
+  color: #ffbf70;
+  box-shadow: inset 2px 0 currentColor;
+}
+@media (min-width: 961px) and (hover: hover) and (pointer: fine) {
+  .chapter-rail[data-visible='true'] { display: grid; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) ol::after { transition: transform 300ms ease-out; }
 }
 </style>
