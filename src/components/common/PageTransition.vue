@@ -5,7 +5,7 @@
   </div>
   <div v-if="sweep" :key="sweep.seq" class="flight-sweep" aria-hidden="true"
     :data-direction="sweep.direction" :data-tone="sweep.tone"
-    @animationend="sweep.finish" @animationcancel="sweep.finish">
+    :data-seq="sweep.seq" @animationend="finishSweep" @animationcancel="finishSweep">
     <span class="flight-sweep__beam"></span>
   </div>
 </template>
@@ -27,6 +27,9 @@ let seq = 0
 function clearSweep() {
   clearTimeout(timer)
   sweep.value = null
+}
+function finishSweep(event) {
+  if (sweep.value?.seq === Number(event.currentTarget.dataset.seq)) clearSweep()
 }
 function sync() {
   if (reduced()) clearSweep()
@@ -50,11 +53,10 @@ watch(() => props.path, (next, prev) => {
   attach()
   if (reduced() || transition.value.direction === 'none') return
   const id = ++seq
-  const finish = () => {
+  sweep.value = { ...transition.value, seq: id }
+  timer = setTimeout(() => {
     if (sweep.value?.seq === id) clearSweep()
-  }
-  sweep.value = { ...transition.value, seq: id, finish }
-  timer = setTimeout(finish, 360)
+  }, 360)
 }, { flush: 'post' })
 onBeforeUnmount(() => {
   release?.()

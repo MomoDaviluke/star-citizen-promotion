@@ -81,3 +81,9 @@ for (const width of [320, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   })
 }
+
+test('直接进入舰队页不把路由初始化当成切页', async ({ page }) => {
+  await page.goto('/fleet')
+  await expect(page.locator('.ship-card').first()).toBeVisible()
+  expect(await page.evaluate(() => window.sweeps)).toEqual([])
+})

@@ -28,3 +28,22 @@ it('首屏静止，连续切页独立计时，减弱动态立即清理', async (
     vi.useRealTimers()
   }
 })
+
+it('已移除光幕的迟到事件不会关闭新光幕或触发错误边界', async () => {
+  const errorHandler = vi.fn()
+  const page = mount(PageTransition, { props: { path: '/' }, global: { config: { errorHandler } } })
+  try {
+    await page.setProps({ path: '/about' })
+    const old = page.get('.flight-sweep').element
+    await page.setProps({ path: '/fleet' })
+    const current = page.get('.flight-sweep').element
+    old.dispatchEvent(new Event('animationcancel'))
+    await page.vm.$nextTick()
+    expect(page.find('.flight-sweep').exists()).toBe(true)
+    current.dispatchEvent(new Event('animationend'))
+    await page.vm.$nextTick()
+    current.dispatchEvent(new Event('animationcancel'))
+    expect(errorHandler).not.toHaveBeenCalled()
+    expect(page.find('.flight-sweep').exists()).toBe(false)
+  } finally { page.unmount() }
+})

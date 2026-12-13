@@ -16,7 +16,7 @@
     <main id="main-content" class="page-main" tabindex="-1">
       <ErrorBoundary @error="handleGlobalError">
         <router-view v-slot="{ Component, route }">
-          <PageTransition :path="route.path">
+          <PageTransition v-if="Component" :path="route.path">
             <component :is="Component" :key="route.matched[0]?.path === '/admin' ? '/admin' : route.path" />
           </PageTransition>
         </router-view>
