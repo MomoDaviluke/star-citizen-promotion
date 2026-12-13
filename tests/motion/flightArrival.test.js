@@ -19,7 +19,7 @@ beforeEach(() => {
         this.cb = cb
       }
       observe(el) {
-        callbacks.push(() => this.cb([{ isIntersecting: true, target: el }]))
+        callbacks.push((entries) => this.cb(entries || [{ isIntersecting: true, target: el }]))
       }
       unobserve() {}
       disconnect() {}
@@ -104,17 +104,51 @@ describe('航迹动效的边界', () => {
   })
 })
 
-it.each([['forward', '14px 0', '18px 0'], ['backward', '-14px 0', '-18px 0'], ['depth', '0 14px', '0 10px']])('landmarks %s', (direction, title, image) => {
+it.each([['forward', '14px 0', '16px 0'], ['backward', '-14px 0', '-16px 0'], ['depth', '0 14px', '0 10px']])('landmarks %s', (direction, title, image) => {
   const vista = document.createElement('div')
   vista.className = 'route-scene__vista'
   vista.animate = vi.fn(() => handle)
   root.append(vista)
   const stop = installFlightArrival(root, 'public', { direction })
   callbacks.forEach(cb => cb())
-  for (const [el, translate, opacity, duration] of [[root.firstChild, title, 0.78, 340], [vista, image, 0.72, 360]]) {
+  for (const [el, translate, opacity, duration] of [[root.firstChild, title, 0.78, 340], [vista, image, 0.72, 380]]) {
     const [frames, timing] = el.animate.mock.calls[0]
-    expect(frames[0]).toEqual({ translate, opacity })
+    expect(frames[0]).toMatchObject({ translate, opacity })
+    if (el === vista) {
+      const depth = direction === 'depth'
+      expect(frames[0].scale).toBe(depth ? '1.05' : '1.06')
+      expect(frames[0].clipPath).toBe({
+        forward: 'polygon(14% 0, 100% 0, 100% 100%, 4% 100%)',
+        backward: 'polygon(0 0, 86% 0, 96% 100%, 0 100%)',
+        depth: 'inset(10% 0 0 0)'
+      }[direction])
+      expect(frames[1]).toMatchObject({ scale: '1', clipPath: depth ? 'inset(0)' : 'polygon(0 0, 100% 0, 100% 100%, 0 100%)' })
+    }
     expect(timing.duration).toBe(duration)
   }
+  stop()
+})
+
+it('按批次级联并跳过焦点、输入框、弹窗和标记区块', () => {
+  const cards = ['dossier-card', 'timeline-node', 'ship-card', 'member-card', 'project-card', 'channel-card', 'data-panel', 'account-scene__body']
+  root.innerHTML = '<div class="ship-card"><button>focus</button></div><input class="data-panel"><dialog><div class="ship-card"></div></dialog><div data-flight-skip class="ship-card"></div>' +
+    cards.map(name => `<div class="${name}"></div>`).join('')
+  root.querySelector('button').focus()
+  for (const el of root.children) el.animate = vi.fn(() => handle)
+  const stop = installFlightArrival(root, 'public', { direction: 'forward' })
+  expect(callbacks.length).toBeGreaterThanOrEqual(cards.length)
+  callbacks[0](Array.from(root.children, target => ({ target, isIntersecting: true })))
+  Array.from(root.children).forEach((el, idx) => {
+    if (idx < 4) return expect(el.animate).not.toHaveBeenCalled()
+    expect(el.animate).toHaveBeenCalledWith([{ translate: '0 14px', opacity: 0.68 }, { translate: '0 0', opacity: 1 }],
+      expect.objectContaining({ delay: Math.min(idx - 4, 5) * 38, duration: 350, fill: 'backwards' }))
+  })
+  stop()
+})
+
+it.each([['admin', 'forward'], ['public', 'calm'], ['public', 'none']])('无级联 %s %s', (surface, direction) => {
+  root.innerHTML = '<div class="ship-card"></div>'
+  const stop = installFlightArrival(root, surface, { direction })
+  expect(callbacks).toHaveLength(0)
   stop()
 })

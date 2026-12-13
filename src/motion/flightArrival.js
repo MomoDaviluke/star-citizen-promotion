@@ -1,6 +1,7 @@
 // A progressive enhancement: the DOM stays in its final, readable state without JS,
 // IntersectionObserver, Web Animations or a motion-capable media preference.
 const landmarks = 'h1,h2,[data-flight-reveal],.route-scene__mark,.route-scene__frame,.route-scene__vista'
+const cards = '.dossier-card,.timeline-node,.ship-card,.member-card,.project-card,.channel-card,.data-panel,.account-scene__body'
 const skip = '[data-flight-skip], dialog, [role="dialog"]'
 
 // Animate the artwork and copy separately so links stay under the pointer.
@@ -28,6 +29,18 @@ function journalArrival(el) {
   )
 }
 
+function revealVista(el, direction) {
+  const depth = direction === 'depth'
+  const backward = direction === 'backward'
+  const clipPath = depth ? 'inset(10% 0 0 0)' : backward
+    ? 'polygon(0 0, 86% 0, 96% 100%, 0 100%)'
+    : 'polygon(14% 0, 100% 0, 100% 100%, 4% 100%)'
+  return el.animate([
+    { clipPath, scale: depth ? '1.05' : '1.06', translate: depth ? '0 10px' : backward ? '-16px 0' : '16px 0', opacity: 0.72 },
+    { clipPath: depth ? 'inset(0)' : 'polygon(0 0, 100% 0, 100% 100%, 0 100%)', scale: '1', translate: '0 0', opacity: 1 }
+  ], { duration: 380, easing: 'cubic-bezier(.18,.82,.22,1)' })
+}
+
 export function flightSurface(path) {
   if (path === '/admin' || path.startsWith('/admin/')) return 'admin'
   if (['/login', '/register', '/profile', '/application-status', '/join'].includes(path))
@@ -39,8 +52,9 @@ export function installFlightArrival(root, surface = 'public', options = {}) {
   const direction = options.direction || 'none'
   if (!root || typeof IntersectionObserver !== 'function') return () => {}
   const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-  const calm = surface === 'admin'
-  const selector = calm ? '.admin-header h1,.admin-content h2' : landmarks
+  const calm = surface === 'admin' || direction === 'calm'
+  const traveling = !calm && direction !== 'none'
+  const selector = calm ? '.admin-header h1,.admin-content h2' : traveling ? landmarks + ',' + cards : landmarks
   const active = new Set()
   const seen = new WeakSet()
   let intersections, additions, reduced
@@ -57,30 +71,40 @@ export function installFlightArrival(root, surface = 'public', options = {}) {
   function arrive(entries, observer) {
     // Queued records can arrive after unmount or a mid-navigation preference change.
     if (!intersections || (observer && observer !== intersections)) return
+    let batchIdx = 0
     for (const { isIntersecting, target: el } of entries) {
       if (!isIntersecting || seen.has(el) || !root.contains(el)) continue
       seen.add(el)
       intersections.unobserve(el)
+      if (el.matches('input,.route-scene') || el.closest(skip)) continue
       if (el.contains(document.activeElement) || typeof el.animate !== 'function') continue
-      const vista = el.matches('.route-scene__vista')
-      const directed = !calm && direction !== 'none' && (vista || el.matches('h1'))
-      if (vista && !directed) continue
-      const mark = el.matches('.route-scene__mark')
-      const edge = el.matches('.route-scene__frame')
-      const shift = vista ? 18 : 14
-      const entry = direction === 'depth' ? (vista ? '0 10px' : '0 14px')
-        : `${direction === 'backward' ? -shift : shift}px 0`
-      const offset = directed ? entry : mark ? '-9px 0' : edge ? '12px 0' : calm ? '0 4px' : '0 7px'
-      const animation = journalArrival(el) ?? el.animate(
-        [
-          { translate: offset, opacity: directed ? (vista ? 0.72 : 0.78) : mark || edge ? 0.38 : calm ? 0.94 : 0.84 },
-          { translate: '0 0', opacity: 1 }
-        ],
-        {
-          duration: directed ? (vista ? 360 : 340) : calm ? 210 : edge ? 380 : 310,
-          easing: 'cubic-bezier(.18,.82,.22,1)'
-        }
-      )
+      let animation
+      if (el.matches('.route-scene__vista')) {
+        if (!traveling) continue
+        animation = revealVista(el, direction)
+      } else if (traveling && el.matches(cards)) {
+        animation = el.animate(
+          [{ translate: '0 14px', opacity: 0.68 }, { translate: '0 0', opacity: 1 }],
+          { duration: 350, delay: Math.min(batchIdx++, 5) * 38, fill: 'backwards', easing: 'ease-out' }
+        )
+      } else {
+        const mark = el.matches('.route-scene__mark')
+        const edge = el.matches('.route-scene__frame')
+        const title = traveling && el.matches('h1')
+        const entry = direction === 'depth' ? '0 14px' : direction === 'backward' ? '-14px 0' : '14px 0'
+        const offset = title ? entry : mark ? '-9px 0' : edge ? '12px 0' : calm ? '0 4px' : '0 7px'
+        animation = journalArrival(el) ?? el.animate(
+          [
+            { translate: offset, opacity: title ? 0.78 : mark || edge ? 0.38 : calm ? 0.94 : 0.84 },
+            { translate: '0 0', opacity: 1 }
+          ],
+          {
+            duration: title ? 340 : calm ? 210 : edge ? 380 : 310,
+            ...(traveling && (edge || title) ? { delay: 90, fill: 'backwards' } : {}),
+            easing: 'cubic-bezier(.18,.82,.22,1)'
+          }
+        )
+      }
       animation.id = 'flight-arrival-' + surface
       active.add(animation)
       animation.finished.then(

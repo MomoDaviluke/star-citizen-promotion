@@ -14,6 +14,7 @@
       </div>
       <div class="route-scene__frame" aria-hidden="true"></div>
     </div>
+    <span class="route-scene__accent" aria-hidden="true"></span>
   </section>
 </template>
 
@@ -41,7 +42,14 @@ defineProps({
   overflow: clip;
   color: var(--scene-ink);
   background: radial-gradient(ellipse at 12% 0%, #ffffff13, transparent 56%), var(--scene-base);
-  border-block-end: 3px solid var(--scene-accent);
+  padding-block-end: 3px;
+}
+.route-scene__accent {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--scene-accent);
+  pointer-events: none;
 }
 .route-scene--ice { --scene-base: #153b49; --scene-accent: #85e2e7; }
 .route-scene--warm { --scene-base: #382b2b; --scene-accent: #ffcc8d; --scene-muted: #f1e4d5; }
