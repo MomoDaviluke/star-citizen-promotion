@@ -6,7 +6,11 @@
   <div v-if="sweep" :key="sweep.seq" class="flight-sweep" aria-hidden="true"
     :data-direction="sweep.direction" :data-tone="sweep.tone"
     :data-seq="sweep.seq" @animationend="finishSweep" @animationcancel="finishSweep">
+    <span class="flight-sweep__veil"></span>
     <span class="flight-sweep__beam"></span>
+    <span v-if="sweep.direction !== 'calm'" class="flight-sweep__tag">
+      <b>{{ sweep.index }}</b><i>//</i><span>{{ sweep.code }}</span><em>{{ sweep.direction === 'backward' ? '↖' : sweep.direction === 'depth' ? '↘' : '↗' }}</em>
+    </span>
   </div>
 </template>
 
@@ -29,6 +33,7 @@ function clearSweep() {
   sweep.value = null
 }
 function finishSweep(event) {
+  if (event.target !== event.currentTarget && !event.target.matches('.flight-sweep__beam')) return
   if (sweep.value?.seq === Number(event.currentTarget.dataset.seq)) clearSweep()
 }
 function sync() {
@@ -56,7 +61,7 @@ watch(() => props.path, (next, prev) => {
   sweep.value = { ...transition.value, seq: id }
   timer = setTimeout(() => {
     if (sweep.value?.seq === id) clearSweep()
-  }, 360)
+  }, 460)
 }, { flush: 'post' })
 onBeforeUnmount(() => {
   release?.()
