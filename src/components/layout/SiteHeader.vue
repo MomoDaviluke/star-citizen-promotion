@@ -65,6 +65,7 @@
         :class="{ 'site-header__nav--open': open }"
       >
         <span class="site-header__rail" aria-hidden="true"
+          :data-tone="railTone" :data-gliding="gliding"
           :data-ready="rail.visible ? 'true' : 'false'"
           :style="{ '--rail-x': rail.x + 'px', '--rail-w': rail.w + 'px' }"></span>
         <RouterLink
@@ -94,6 +95,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { resolveRouteTransition } from '@/motion/routeTransition'
 import { useRoute } from 'vue-router'
 import { useTheme } from '@/composables/useTheme'
 import { useAuthStore } from '@/stores/auth'
@@ -124,7 +126,27 @@ function syncRail() {
   const w = link?.offsetWidth || 0
   rail.value = { visible: w > 0, x: link?.offsetLeft || 0, w }
 }
-watch([() => route.path, links], syncRail, { flush: 'post' })
+const railTone = computed(() => resolveRouteTransition(null, route.path).tone)
+const gliding = ref(null)
+const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+const reduced = () => preference?.matches || document.body.classList.contains('reduce-motion')
+let glideTimer, classes
+function stopGlide() {
+  clearTimeout(glideTimer)
+  gliding.value = null
+}
+function syncMotion() {
+  if (reduced()) stopGlide()
+}
+watch(links, syncRail, { flush: 'post' })
+watch(() => route.path, () => {
+  const prev = rail.value
+  stopGlide()
+  syncRail()
+  if (!prev.visible || !rail.value.visible || prev.x === rail.value.x || reduced() || mobile?.matches) return
+  gliding.value = rail.value.x > prev.x ? 'forward' : 'backward'
+  glideTimer = setTimeout(stopGlide, 320)
+}, { flush: 'post' })
 
 function active(path) {
   return route.path === path || (path !== '/' && route.path.startsWith(path + '/'))
@@ -151,6 +173,9 @@ function onFocusOut(event) {
 }
 watch(() => route.fullPath, closeAndFocus)
 onMounted(() => {
+  preference?.addEventListener?.('change', syncMotion)
+  classes = new MutationObserver(syncMotion)
+  classes.observe(document.body, { attributes: true, attributeFilter: ['class'] })
   syncRail()
   window.addEventListener('resize', syncRail)
   if (typeof ResizeObserver === 'function') {
@@ -162,6 +187,9 @@ onMounted(() => {
   mobile?.addEventListener?.('change', close)
 })
 onUnmounted(() => {
+  stopGlide()
+  classes?.disconnect()
+  preference?.removeEventListener?.('change', syncMotion)
   observer?.disconnect()
   window.removeEventListener('resize', syncRail)
   document.removeEventListener('pointerdown', onOutside)
@@ -240,7 +268,12 @@ onUnmounted(() => {
   position: absolute;
   inset: auto 0.2rem 0.3rem;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #c0e7f3 30%, #73adbf);
+  --ice: #96eaff;
+  --steel: #abc8ff;
+  --warm: #ffc587;
+  --calm: #bccbd2;
+  color: var(--ice);
+  background: currentColor;
 }
 .site-header__rail {
   display: none;
@@ -253,7 +286,15 @@ onUnmounted(() => {
   background: linear-gradient(90deg, transparent, #c0e7f3 30%, #73adbf);
   pointer-events: none;
 }
-[data-theme='light'] .site-header__rail { background: #145777; }
+[data-theme='light'] .site-header__rail {
+  --ice: #006585;
+  --steel: #304e92;
+  --warm: #9b450d;
+  --calm: #445561;
+}
+.site-header__rail[data-tone='warm'] { color: var(--warm); }
+.site-header__rail[data-tone='steel'] { color: var(--steel); }
+.site-header__rail[data-tone='calm'] { color: var(--calm); }
 @media (min-width: 881px) and (min-height: 501px), (min-width: 1025px) {
   .site-header__rail[data-ready='true'] { display: block; }
   .site-header__nav:has(.site-header__rail[data-ready='true']) .site-header__link--active::after {
@@ -262,8 +303,26 @@ onUnmounted(() => {
 }
 @media (prefers-reduced-motion: no-preference) {
   body:not(.reduce-motion) .site-header__rail {
-    transition: transform 280ms cubic-bezier(.2,.8,.2,1), width 240ms ease-out;
+    transition: transform 310ms cubic-bezier(.22,1.18,.32,1), width 260ms cubic-bezier(.22,1.08,.32,1);
   }
+  body:not(.reduce-motion) .site-header__rail[data-gliding]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, transparent, currentColor 75%, white);
+    transform-origin: right;
+    box-shadow: 0 0 7px currentColor;
+    animation: rail-flare 320ms ease-out both;
+  }
+  body:not(.reduce-motion) .site-header__rail[data-gliding='backward']::after {
+    transform-origin: left;
+    background: linear-gradient(to left, transparent, currentColor 75%, white);
+  }
+}
+@keyframes rail-flare {
+  from { transform: scaleX(1); opacity: 0; }
+  32% { transform: scaleX(1.65); opacity: 1; }
+  to { transform: scaleX(1); opacity: 0; }
 }
 .site-header__actions {
   grid-area: actions;

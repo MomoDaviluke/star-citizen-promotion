@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createPinia } from 'pinia'
@@ -8,7 +8,7 @@ import SiteHeader from '@/components/layout/SiteHeader.vue'
 import SiteFooter from '@/components/layout/SiteFooter.vue'
 
 let wrapper
-afterEach(() => { wrapper?.unmount(); document.body.innerHTML = '' })
+afterEach(() => { wrapper?.unmount(); vi.useRealTimers(); document.body.classList.remove('reduce-motion'); document.body.innerHTML = '' })
 
 describe('主导航', () => {
   it.each([SiteHeader, SiteFooter])('导航中的账户入口随登录状态切换', async component => {
@@ -88,4 +88,36 @@ it('光轨按激活项测量并在没有匹配时隐藏', async () => {
   await router.push('/unknown')
   await nextTick()
   expect(rail.attributes('data-ready')).toBe('false')
+})
+
+it('仅路径变更触发有方向的光轨，减弱动态立即取消', async () => {
+  vi.useFakeTimers()
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/:any(.*)', component: { template: '<div />' } }
+  ] })
+  await router.push('/about')
+  wrapper = mount(SiteHeader, { global: { plugins: [router, createPinia()] } })
+  const rail = wrapper.get('.site-header__rail')
+  for (const [path, x] of [['/about', 30], ['/fleet', 150]]) {
+    Object.defineProperties(wrapper.get(`nav a[href="${path}"]`).element, {
+      offsetLeft: { value: x }, offsetWidth: { value: 72 }
+    })
+  }
+  window.dispatchEvent(new Event('resize'))
+  await nextTick()
+  expect(rail.attributes('data-tone')).toBe('warm')
+  expect(rail.attributes('data-gliding')).toBeUndefined()
+  await router.push('/fleet')
+  await nextTick()
+  expect(rail.attributes('data-tone')).toBe('steel')
+  expect(rail.attributes('data-gliding')).toBe('forward')
+  await vi.advanceTimersByTimeAsync(320)
+  expect(rail.attributes('data-gliding')).toBeUndefined()
+  await router.push('/about')
+  await nextTick()
+  expect(rail.attributes('data-gliding')).toBe('backward')
+  document.body.classList.add('reduce-motion')
+  await nextTick()
+  await nextTick()
+  expect(rail.attributes('data-gliding')).toBeUndefined()
 })
