@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # ============================================
 # Let's Encrypt 证书同步脚本
 # @description 将 certbot 续期后的证书同步到 nginx 读取的 ./ssl/ 目录
@@ -6,13 +6,14 @@
 #   或在 certbot 容器续期后手动执行
 # ============================================
 
-set -e
+set -eu
+umask 077
 
-DOMAIN="${1:?用法: sync-letsencrypt-certs.sh <domain>}"
 CERTBOT_CONF="${CERTBOT_CONF:-./certbot/conf}"
 SSL_DIR="${SSL_DIR:-./ssl}"
 
-LIVE_DIR="$CERTBOT_CONF/live/$DOMAIN"
+LIVE_DIR="${RENEWED_LINEAGE:-$CERTBOT_CONF/live/${1:?用法: sync-letsencrypt-certs.sh <domain>}}"
+DOMAIN="${LIVE_DIR##*/}"
 
 if [ ! -d "$LIVE_DIR" ]; then
     echo "❌ 错误: 证书目录 $LIVE_DIR 不存在"
@@ -37,4 +38,4 @@ echo "   - $SSL_DIR/fullchain.pem"
 echo "   - $SSL_DIR/privkey.pem"
 echo ""
 echo "👉 请重载 nginx 使新证书生效:"
-echo "   docker compose exec nginx nginx -s reload"
+echo "   docker compose --profile production exec -T nginx nginx -t && docker compose --profile production exec -T nginx nginx -s reload"

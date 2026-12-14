@@ -43,6 +43,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_RUM_ENABLED: ${VITE_RUM_ENABLED:-true}
+        VITE_RUM_SAMPLE_RATE: ${VITE_RUM_SAMPLE_RATE:-1}
       # 默认使用 production 阶段（不指定 target 即用最终阶段）
     restart: unless-stopped
     ports:
@@ -60,7 +64,7 @@ services:
       - NODE_ENV=production
       - PORT=3001
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
-      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-30d}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}
       - DB_HOST=${DB_HOST:-mysql}
       - DB_SERVER_PUBLIC_KEY=${DB_SERVER_PUBLIC_KEY:-}
       - DB_PORT=${DB_PORT:-3306}
@@ -73,10 +77,13 @@ services:
       - RATE_LIMIT_MAX=${RATE_LIMIT_MAX:-100}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://localhost}
       - FRONTEND_URL=${FRONTEND_URL:-https://localhost}
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
+      # 线上按实际受控反代 IP/CIDR 收窄，尤其是额外代理或共享宿主机网段。
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,uniquelocal}
+      - MONITOR_WEBHOOK_URL=${MONITOR_WEBHOOK_URL:-}
+      - MONITOR_WEBHOOK_FORMAT=${MONITOR_WEBHOOK_FORMAT:-generic}
+      - MONITOR_THRESHOLDS=${MONITOR_THRESHOLDS:-}
       - METRICS_ENABLED=${METRICS_ENABLED:-true}
       - METRICS_ALLOWED_IPS=${METRICS_ALLOWED_IPS:-127.0.0.1,::1}
-      - WS_PORT=${WS_PORT:-3003}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FILE_ENABLED=${LOG_FILE_ENABLED:-true}
       - LOG_FILE_ERROR=/app/logs/error.log
@@ -101,6 +108,8 @@ services:
       - LLM_CACHE_TTL=${LLM_CACHE_TTL:-86400}
       - LLM_REQUEST_TIMEOUT_MS=${LLM_REQUEST_TIMEOUT_MS:-30000}
     volumes:
+      # 宿主机预建 logs 目录并授权容器 UID 1001 写入。
+      - ./logs:/app/logs
       - ./server/data:/app/server/data
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3001/health/live"]
@@ -199,6 +208,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.nginx
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_RUM_ENABLED: ${VITE_RUM_ENABLED:-true}
+        VITE_RUM_SAMPLE_RATE: ${VITE_RUM_SAMPLE_RATE:-1}
     restart: unless-stopped
     ports:
       - "80:80"
@@ -235,6 +248,11 @@ services:
       - DB_USER=root
       - DB_PASSWORD=${DB_ROOT_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD must be set}}
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
+      - PG_HOST=postgres
+      - PG_PORT=5432
+      - PG_USER=${PG_USER:-app_user}
+      - PG_PASSWORD=${PG_PASSWORD:-}
+      - PG_DB=${PG_DB:-star_citizen_ai}
       - RETENTION_DAYS=30
       - TZ=Asia/Shanghai
     volumes:
@@ -258,8 +276,21 @@ services:
     volumes:
       - ./certbot/www:/var/www/certbot
       - ./certbot/conf:/etc/letsencrypt
-    # 每 12 小时检查一次续期
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $${!}; done'"
+      - ./ssl:/etc/nginx/ssl
+      - ./scripts/sync-letsencrypt-certs.sh:/sync-letsencrypt-certs.sh:ro
+    environment:
+      SSL_DIR: /etc/nginx/ssl
+    # 每 12 小时检查续期。宿主机定时执行下列命令使同步后的证书生效：
+    # docker compose --profile production exec -T nginx nginx -t && docker compose --profile production exec -T nginx nginx -s reload
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        trap 'exit 0' TERM
+        while :; do
+          certbot renew --quiet --deploy-hook 'sh /sync-letsencrypt-certs.sh'
+          sleep 12h & wait
+        done
     profiles: ["production"]
     logging:
       driver: json-file

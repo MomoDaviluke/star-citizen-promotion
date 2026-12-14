@@ -16,6 +16,7 @@ LABEL description="MySQL automated backup service"
 # - findutils: find 命令的完整版（支持 -mtime）
 # - tzdata: 时区数据，确保 cron 按正确时区执行
 RUN apk add --no-cache \
+    postgresql16-client \
     mysql-client \
     busybox-suid \
     gzip \

@@ -7,9 +7,23 @@ on:
     branches: [main, develop]
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
 
 jobs:
+  compose-check:
+    runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-placeholder-only
+      DB_PASSWORD: ci-placeholder-only
+      PG_PASSWORD: ci-placeholder-only
+      COMPOSE_DISABLE_ENV_FILE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose profiles
+        run: |
+          docker compose config --quiet
+          docker compose --profile production config --quiet
+
   lint:
     name: 代码检查
     runs-on: ubuntu-latest

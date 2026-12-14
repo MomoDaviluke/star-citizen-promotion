@@ -47,8 +47,25 @@ else
     exit 1
 fi
 
+# 向量库单独存档，共用保留策略。失败时保留已完成的 MySQL 备份。
+pg_status=0
+if [ -z "${PG_PASSWORD:-}" ] || ! command -v pg_dump >/dev/null 2>&1; then
+    echo "跳过 PostgreSQL 备份：未配置 PG_PASSWORD 或未安装 pg_dump"
+else
+    PG_FILE="$BACKUP_DIR/backup_pg_${TIMESTAMP}.sql.gz"
+    if PGPASSWORD="$PG_PASSWORD" pg_dump -h "${PG_HOST:-postgres}" -p "${PG_PORT:-5432}" \
+        -U "${PG_USER:-app_user}" -d "${PG_DB:-star_citizen_ai}" | gzip > "$PG_FILE"; then
+        echo "PostgreSQL 备份成功: $PG_FILE"
+    else
+        rm -f "$PG_FILE"
+        echo "PostgreSQL 备份失败" >&2
+        pg_status=1
+    fi
+fi
+
 # 清理过期备份
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 🧹 清理 $RETENTION_DAYS 天前的备份..."
 find "$BACKUP_DIR" -name "backup_*.sql.gz" -type f -mtime +$RETENTION_DAYS -delete
 REMAINING=$(find "$BACKUP_DIR" -name "backup_*.sql.gz" -type f | wc -l)
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 📊 当前保留备份文件数: $REMAINING"
+exit "$pg_status"

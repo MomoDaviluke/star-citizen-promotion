@@ -8,19 +8,16 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('加入申请页面结构', () => {
-  test('外部字体服务未响应时也能打开申请表', async ({ page }) => {
-    let release
-    const pending = new Promise(resolve => { release = resolve })
-    await page.route('https://fonts.googleapis.com/**', async route => {
-      await pending
-      await route.abort()
+  test('申请表可编辑且不请求 Google Fonts', async ({ page }) => {
+    const requests = []
+    await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, route => {
+      requests.push(route.request().url())
+      return route.abort()
     })
-    try {
-      await page.goto('/join', { timeout: 8000 })
-      await expect(page.locator('#join-email')).toBeEditable()
-    } finally {
-      release()
-    }
+    await page.goto('/join', { timeout: 8000 })
+    await expect(page.locator('#join-email')).toBeEditable()
+    await expect(page.locator('link[href*="fonts.googleapis.com"]')).toHaveCount(0)
+    expect(requests).toEqual([])
   })
 
   test('应渲染完整申请表单与必填字段', async ({ page }) => {

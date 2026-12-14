@@ -196,14 +196,6 @@ app.config.warnHandler = import.meta.env.PROD
  */
 app.mount('#app')
 
-// 外部字体服务不可用时，页面仍应使用本地回退字体完成加载。
-window.addEventListener('load', () => {
-  const fonts = document.createElement('link')
-  fonts.rel = 'stylesheet'
-  fonts.href = 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap'
-  document.head.appendChild(fonts)
-}, { once: true })
-
 /**
  * 注册 PWA Service Worker
  * @description 仅生产环境有效，提供离线访问与自动更新能力

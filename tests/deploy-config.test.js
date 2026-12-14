@@ -1,0 +1,92 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+
+const read = path => readFileSync(path, 'utf8').replaceAll('\r', '')
+const https = read('nginx.conf.tmpl').split('listen 443 ssl;')[1]
+const compose = read('docker-compose.yml')
+const service = name => compose.split('\n  ' + name + ':\n')[1].split(/\n {2}\w+:/)[0]
+const monitors = ['MONITOR_WEBHOOK_URL', 'MONITOR_WEBHOOK_FORMAT', 'MONITOR_THRESHOLDS']
+const vite = { VITE_SENTRY_DSN: '', VITE_RUM_ENABLED: 'true', VITE_RUM_SAMPLE_RATE: '1' }
+
+test('HTTPS only proxies public health probes', () => {
+  expect(https).not.toMatch(/location\s+=\s+\/health\s*\{/)
+  for (const probe of ['live', 'ready']) expect(https).toContain('location = /health/' + probe)
+})
+
+test('nginx owns security headers and preserves backend response metadata', () => {
+  expect(https).toContain('X-Content-Type-Options "nosniff"')
+  expect(https).not.toContain('"nosiff"')
+  const hidden = [...https.matchAll(/proxy_hide_header (.*?);/g)].map(match => match[1])
+  expect([...new Set(hidden)].sort()).toEqual(['Content-Security-Policy', 'X-Content-Type-Options', 'X-Frame-Options'])
+})
+
+test('AI streams use a dedicated unbuffered upstream', () => {
+  const ai = https.split('location ^~ /api/ {')[0].split('location ^~ /api/v1/ai/ {')[1]?.split('}')[0]
+  for (const directive of [
+    'proxy_pass http://backend', 'proxy_http_version 1.1', 'proxy_buffering off', 'gzip off',
+    'proxy_read_timeout 180s', 'proxy_send_timeout 180s', 'proxy_set_header Connection ""',
+    'proxy_set_header Host $host', 'proxy_set_header X-Real-IP $remote_addr',
+    'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for', 'proxy_set_header X-Forwarded-Proto $scheme'
+  ]) expect(ai).toContain(directive + ';')
+})
+
+test('frontend uses local fonts', () => {
+  expect(read('src/main.js')).not.toContain('fonts.googleapis.com')
+})
+
+test('backend receives proxy, session, alert and log settings', () => {
+  const backend = service('backend')
+  expect(backend).toContain('JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}')
+  expect(backend).toContain('TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,uniquelocal}')
+  for (const key of monitors) expect(backend).toContain(key + '=${' + key + ':-')
+  expect(backend).toContain('./logs:/app/logs')
+  expect(compose).not.toContain('WS_PORT')
+})
+
+test('certbot deploy hook copies renewed certificates with restricted key permissions', () => {
+  const certbot = service('certbot')
+  expect(certbot).toContain('./ssl:/etc/nginx/ssl')
+  expect(certbot).toMatch(/certbot renew .*--deploy-hook .*sync-letsencrypt-certs.sh/)
+  const hook = read('scripts/sync-letsencrypt-certs.sh')
+  for (const token of ['RENEWED_LINEAGE', 'fullchain.pem', 'privkey.pem', 'chmod 600', 'nginx -s reload']) {
+    expect(hook).toContain(token)
+  }
+})
+
+test('backup image can optionally dump the vector database', () => {
+  for (const key of ['PG_HOST=postgres', 'PG_PORT=5432', 'PG_USER=', 'PG_PASSWORD=', 'PG_DB=']) {
+    expect(service('backup')).toContain(key)
+  }
+  expect(read('backup/Dockerfile')).toContain('postgresql16-client')
+  const script = read('backup/backup.sh')
+  for (const token of ['command -v pg_dump', 'PG_PASSWORD', 'PGPASSWORD=', 'pg_dump ', 'mysqldump ']) {
+    expect(script).toContain(token)
+  }
+})
+
+test.each([['Dockerfile', 'backend'], ['Dockerfile.nginx', 'nginx']])('%s forwards public build settings', (file, name) => {
+  const stage = read(file).split('RUN npm run build')[0]
+  for (const [key, value] of Object.entries(vite)) {
+    expect(stage).toContain('ARG ' + key + '="' + value + '"')
+    expect(stage).toContain('ENV ' + key + '=${' + key + '}')
+    expect(service(name)).toContain(key + ': ${' + key + ':-')
+  }
+})
+
+test('production template covers Compose credentials, alerts and AI slots', () => {
+  const env = read('.env.production.example')
+  const slots = [...service('backend').matchAll(/- ((?:LLM_|ANTHROPIC_|EMBEDDING_)\w+)=/g)].map(match => match[1])
+  for (const key of ['PG_USER', 'PG_PASSWORD', 'PG_DB', 'TRUSTED_PROXIES', ...monitors, 'LLM_CHAT_API_KEY', ...slots]) {
+    expect(env).toContain('\n' + key + '=')
+  }
+  expect(env).toContain('JWT_EXPIRES_IN=7d')
+  expect(env).not.toMatch(/^(WS_PORT|USE_HTTPS|LOG_FILE_ERROR|LOG_FILE_COMBINED)=/m)
+})
+
+test('CI checks both Compose profiles with placeholders on Node 22', () => {
+  const ci = read('.github/workflows/ci.yml')
+  expect(ci).toContain("NODE_VERSION: '22'")
+  const job = ci.split('  compose-check:')[1]?.split(/\n {2}[\w-]+:/)[0]
+  for (const token of ['JWT_SECRET:', 'DB_PASSWORD:', 'PG_PASSWORD:', 'docker compose config --quiet',
+    'docker compose --profile production config --quiet']) expect(job).toContain(token)
+})

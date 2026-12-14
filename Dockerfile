@@ -23,6 +23,12 @@ COPY index.html vite.config.js ./
 COPY src/ ./src/
 COPY server/src/shared/chatAnalytics.js ./server/src/shared/chatAnalytics.js
 COPY public/ ./public/
+ARG VITE_SENTRY_DSN=""
+ENV VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
+ARG VITE_RUM_ENABLED="true"
+ENV VITE_RUM_ENABLED=${VITE_RUM_ENABLED}
+ARG VITE_RUM_SAMPLE_RATE="1"
+ENV VITE_RUM_SAMPLE_RATE=${VITE_RUM_SAMPLE_RATE}
 RUN npm run build
 
 # --------------------------------------------
