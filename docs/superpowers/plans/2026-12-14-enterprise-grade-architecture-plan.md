@@ -134,6 +134,8 @@ flowchart TB
 
 **Phase E2 验收门禁：** 本地同时起 2 个不同端口的后端实例连接同一 MySQL + Redis，验证限流共享、缓存跨节点失效、跨节点 WS 撤销、定时任务防重全部通过。
 
+**E2.1–E2.4 与 E1–E2 Claude 评审修复本地验收通过（2026-12-14，提交 `954418b` + `5c302ad`）**：后端 Jest 922/922、前端 Vitest 795/795、改动源码 lint 0 警告；实测双 API（38161/38162）+ 双 Worker + MySQL 8 + Redis 7 共享限流、跨节点 O(1) 缓存失效、WS 远端 `4001` 撤销、周期锁互斥，以及 504 迟到回包抑制与活跃 SSE 停机排空。
+
 ---
 
 ### Phase E3：企业级零信任安全、细粒度 RBAC 与审计合规
@@ -166,6 +168,8 @@ flowchart TB
 - **CI 供应链门禁：** `.github/workflows/ci.yml` 新增 **Gitleaks 密钥扫描**、**Trivy 镜像漏洞扫描** 与 **CycloneDX SBOM 生成**。
 
 **Phase E3 验收门禁：** Refresh 重放检测、设备踢出、真实忘密闭环、CSRF 跨站拒绝、RBAC 最小权限、Secrets 文件读取全部单测 + 集成测试通过；CI 安全扫描全绿。
+
+**E3.1–E3.3 本地实施验收通过（2026-12-14，提交 `38e3cd2`，待复工后执行 Claude 独立评审）**：后端 Jest 942/942、前端 Vitest 801/801、Chromium 账户用例 4/4、后端生产依赖审计 0 漏洞、18 条正向迁移路径与真实 MySQL 安全流程、Redis 7 并发配额、Gitleaks（0 泄露）、双端 CycloneDX SBOM 与 Trivy 生产 API 镜像（0 HIGH/CRITICAL）全过。Trivy 文件系统扫描对 `Dockerfile.nginx` 与 `backup/Dockerfile` 的 2 项 `AVD-DS-0002`（root 运行）按决策保留拦截，顺延至 Phase E4 统一完成非 root 部署改造。详见阶段交接文档 [2026-12-14-enterprise-e3-handoff.md](../handoffs/2026-12-14-enterprise-e3-handoff.md)。
 
 ---
 
