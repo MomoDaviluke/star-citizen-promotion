@@ -306,6 +306,22 @@ describe('WebSocket Server', () => {
   })
 
   describe('认证', () => {
+    it('远端用户消息仅投递一次，远端撤销关闭本地连接', async () => {
+      const { fakeBuses } = await import('./services/fakeBuses.js')
+      const [a, b] = fakeBuses()
+      await startWebSocket(createMockHttpServer(), b)
+      const ws = new MockWebSocket()
+      MockWSServer._instance!.simulateConnection(ws, createMockReq())
+      mockVerifyToken.mockReturnValueOnce({ userId: 'remote', tokenVersion: 1 })
+      ws.emit('message', JSON.stringify({ type: 'auth', data: { token: 'valid' } }))
+      await Promise.resolve()
+      await a.publishToUser('remote', { type: 'hello' })
+      expect(ws.sent.filter(s => JSON.parse(s).type === 'hello')).toHaveLength(1)
+      await a.publishRevoke('remote')
+      expect(ws.closeCode).toBe(4001)
+      await a.close()
+    })
+
     it('撤销时立即断开同一用户的全部连接，不影响其他用户', async () => {
       startWebSocket(createMockHttpServer())
       const sockets = ['u1', 'u1', 'u2'].map(userId => {

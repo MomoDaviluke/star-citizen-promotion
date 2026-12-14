@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
+import type { Request, Response } from 'express'
 import { EventEmitter } from 'node:events'
 
 // Mock logger
@@ -23,7 +24,7 @@ function createMockReq(overrides: Record<string, unknown> = {}) {
     path: '/api/members',
     headers: {} as Record<string, string | string[] | undefined>,
     ...overrides,
-  }
+  } as unknown as Request
 }
 
 function createMockRes() {
@@ -52,7 +53,7 @@ function createMockRes() {
       return res
     },
   })
-  return res
+  return res as typeof res & Response
 }
 
 function createNextFn() {
@@ -69,22 +70,22 @@ const {
 } = await import('../../src/middleware/cache.js')
 
 describe('MemoryCache', () => {
-  beforeEach(() => {
-    clearAllCache()
+  beforeEach(async () => {
+    await clearAllCache()
   })
 
   describe('get / set / delete', () => {
-    it('未设置的 key 应返回 undefined', () => {
+    it('未设置的 key 应返回 undefined', async () => {
       expect(memoryCache.get('test')).toBeUndefined()
     })
 
-    it('set 后 get 应返回相同值', () => {
+    it('set 后 get 应返回相同值', async () => {
       memoryCache.set('test', { body: 'hello', contentType: 'text/plain', timestamp: Date.now(), etag: 'abc', hits: 0 })
       const entry = memoryCache.get('test')
       expect(entry?.body).toBe('hello')
     })
 
-    it('delete 应移除条目', () => {
+    it('delete 应移除条目', async () => {
       memoryCache.set('test', { body: 'x', contentType: 'text/plain', timestamp: Date.now(), etag: 'abc', hits: 0 })
       expect(memoryCache.delete('test')).toBe(true)
       expect(memoryCache.get('test')).toBeUndefined()
@@ -92,7 +93,7 @@ describe('MemoryCache', () => {
   })
 
   describe('deleteByPrefix', () => {
-    it('应按前缀删除多条', () => {
+    it('应按前缀删除多条', async () => {
       const now = Date.now()
       memoryCache.set('GET:/api/members', { body: 'a', contentType: 'application/json', timestamp: now, etag: 'a', hits: 0 })
       memoryCache.set('GET:/api/members/123', { body: 'b', contentType: 'application/json', timestamp: now, etag: 'b', hits: 0 })
@@ -105,19 +106,20 @@ describe('MemoryCache', () => {
   })
 
   describe('clear', () => {
-    it('应清空所有条目', () => {
+    it('应清空所有条目', async () => {
       memoryCache.set('a', { body: '1', contentType: 'text/plain', timestamp: Date.now(), etag: '1', hits: 0 })
       memoryCache.set('b', { body: '2', contentType: 'text/plain', timestamp: Date.now(), etag: '2', hits: 0 })
-      const count = clearAllCache()
+      const count = await clearAllCache()
       expect(count).toBe(2)
       expect(memoryCache.get('a')).toBeUndefined()
     })
   })
 
   describe('getStats', () => {
-    it('应返回缓存统计', () => {
+    it('应返回缓存统计', async () => {
       memoryCache.set('test', { body: 'x', contentType: 'text/plain', timestamp: Date.now(), etag: 'abc', hits: 5 })
-      const stats = getCacheStats()
+      const stats = (await getCacheStats())
+      expect(stats.mode).toBe('memory')
       expect(stats.size).toBeGreaterThanOrEqual(1)
       expect(stats.totalHits).toBeGreaterThanOrEqual(5)
     })
@@ -127,68 +129,68 @@ describe('MemoryCache', () => {
 describe('cacheMiddleware', () => {
   const middleware = cacheMiddleware({ skipAuthRoutes: true })
 
-  beforeEach(() => {
-    clearAllCache()
+  beforeEach(async () => {
+    await clearAllCache()
   })
 
   describe('非 GET 请求', () => {
-    it('POST 应直接 next', () => {
+    it('POST 应直接 next', async () => {
       const req = createMockReq({ method: 'POST', path: '/api/members' })
       const next = createNextFn()
-      middleware(req as any, createMockRes() as any, next)
+      await middleware(req, createMockRes(), next)
       expect(next).toHaveBeenCalled()
     })
   })
 
   describe('认证路由跳过', () => {
-    it('/api/auth/login 应跳过缓存', () => {
+    it('/api/auth/login 应跳过缓存', async () => {
       const req = createMockReq({ method: 'GET', path: '/api/auth/login' })
       const next = createNextFn()
-      middleware(req as any, createMockRes() as any, next)
+      await middleware(req, createMockRes(), next)
       expect(next).toHaveBeenCalled()
     })
 
-    it('/api/admin 应跳过缓存', () => {
+    it('/api/admin 应跳过缓存', async () => {
       const req = createMockReq({ method: 'GET', path: '/api/admin/reset-db' })
       const next = createNextFn()
-      middleware(req as any, createMockRes() as any, next)
+      await middleware(req, createMockRes(), next)
       expect(next).toHaveBeenCalled()
     })
   })
 
   describe('缓存命中', () => {
-    it.each([404, 503, 200])('不缓存失败响应 %i', code => {
+    it.each([404, 503, 200])('不缓存失败响应 %i', async code => {
       const res = createMockRes()
-      middleware(createMockReq() as any, res as any, jest.fn())
+      await middleware(createMockReq(), res, jest.fn())
       res.status(code).json({ success: false })
-      expect(getCacheStats().size).toBe(0)
+      expect((await getCacheStats()).size).toBe(0)
     })
 
-    it('版本与兼容路径共享键，查询值中的分隔符不与独立参数冲突', () => {
-      const read = (path: string, query: string) => {
+    it('版本与兼容路径共享键，查询值中的分隔符不与独立参数冲突', async () => {
+      const read = async (path: string, query: string) => {
         const res = createMockRes()
-        middleware(createMockReq({ path, url: path + '?' + query }) as any, res as any, jest.fn())
+        await middleware(createMockReq({ path, url: path + '?' + query }), res, jest.fn())
         return res
       }
-      read('/api/v1/members', 'a=1&b=2').json({ success: true, data: [] })
-      expect(read('/api/members', 'b=2&a=1').headers['X-Cache']).toBe('HIT')
-      expect(read('/api/members', 'a=1%26b%3D2').headers['X-Cache']).toBeUndefined()
+      ;(await read('/api/v1/members', 'a=1&b=2')).json({ success: true, data: [] })
+      expect((await read('/api/members', 'b=2&a=1')).headers['X-Cache']).toBe('HIT')
+      expect((await read('/api/members', 'a=1%26b%3D2')).headers['X-Cache']).toBeUndefined()
     })
 
-    it('读请求晚于写操作完成时不回填旧数据', () => {
+    it('读请求晚于写操作完成时不回填旧数据', async () => {
       const stale = createMockRes()
-      middleware(createMockReq() as any, stale as any, jest.fn())
+      await middleware(createMockReq(), stale, jest.fn())
       const write = createMockRes()
-      cacheInvalidationMiddleware(createMockReq({ method: 'PUT', path: '/api/v1/members/id' }) as any, write as any, jest.fn())
+      cacheInvalidationMiddleware(createMockReq({ method: 'PUT', path: '/api/v1/members/id' }), write, jest.fn())
       write.emit('finish')
       stale.json({ success: true })
-      expect(getCacheStats().size).toBe(0)
+      expect((await getCacheStats()).size).toBe(0)
     })
-    it('命中时应返回 X-Cache: HIT', () => {
+    it('命中时应返回 X-Cache: HIT', async () => {
       const req1 = createMockReq({ method: 'GET', path: '/api/members' })
       const res1 = createMockRes()
       const next1 = createNextFn()
-      middleware(req1 as any, res1 as any, next1)
+      await middleware(req1, res1, next1)
       // 执行 next 回调以触发 res.json 拦截
       const nextCallback = next1.mock.calls[0]?.[0]
       if (typeof nextCallback === 'function') nextCallback()
@@ -197,16 +199,16 @@ describe('cacheMiddleware', () => {
       const req2 = createMockReq({ method: 'GET', path: '/api/members' })
       const res2 = createMockRes()
       const next2 = createNextFn()
-      middleware(req2 as any, res2 as any, next2)
+      await middleware(req2, res2, next2)
 
       expect(res2.headers['X-Cache']).toBe('HIT')
     })
 
-    it('ETag 匹配应返回 304', () => {
+    it('ETag 匹配应返回 304', async () => {
       const req1 = createMockReq({ method: 'GET', path: '/api/members' })
       const res1 = createMockRes()
       const next1 = createNextFn()
-      middleware(req1 as any, res1 as any, next1)
+      await middleware(req1, res1, next1)
       const nextCallback = next1.mock.calls[0]?.[0]
       if (typeof nextCallback === 'function') nextCallback()
       res1.json({ success: true, data: [{ id: 1 }] })
@@ -220,19 +222,19 @@ describe('cacheMiddleware', () => {
       })
       const res2 = createMockRes()
       const next2 = createNextFn()
-      middleware(req2 as any, res2 as any, next2)
+      await middleware(req2, res2, next2)
 
       expect(res2.statusCode).toBe(304)
     })
   })
 
   describe('缓存未命中', () => {
-    it('未命中时调用 next，后续 res.json 写入缓存', () => {
+    it('未命中时调用 next，后续 res.json 写入缓存', async () => {
       const req = createMockReq({ method: 'GET', path: '/api/members' })
       const res = createMockRes()
       const next = createNextFn()
 
-      middleware(req as any, res as any, next)
+      await middleware(req, res, next)
       expect(next).toHaveBeenCalled()
 
       // 模拟后续中间件返回
@@ -247,18 +249,18 @@ describe('cacheMiddleware', () => {
 })
 
 describe('cacheInvalidationMiddleware', () => {
-  beforeEach(() => {
-    clearAllCache()
+  beforeEach(async () => {
+    await clearAllCache()
   })
 
-  it('POST 写操作应清除相关 GET 缓存', () => {
+  it('POST 写操作应清除相关 GET 缓存', async () => {
     memoryCache.set('GET:/api/members', { body: '[]', contentType: 'application/json', timestamp: Date.now(), etag: 'abc', hits: 0 })
 
     const req = createMockReq({ method: 'POST', path: '/api/members' })
     const res = createMockRes()
     const next = createNextFn()
 
-    cacheInvalidationMiddleware(req as any, res as any, next)
+    cacheInvalidationMiddleware(req, res, next)
 
     expect(next).toHaveBeenCalled()
     expect(memoryCache.get('GET:/api/members')).toBeDefined()
@@ -266,14 +268,14 @@ describe('cacheInvalidationMiddleware', () => {
     expect(memoryCache.get('GET:/api/members')).toBeUndefined()
   })
 
-  it('GET 请求应跳过失效', () => {
+  it('GET 请求应跳过失效', async () => {
     memoryCache.set('GET:/api/members', { body: '[]', contentType: 'application/json', timestamp: Date.now(), etag: 'abc', hits: 0 })
 
     const req = createMockReq({ method: 'GET', path: '/api/members' })
     const res = createMockRes()
     const next = createNextFn()
 
-    cacheInvalidationMiddleware(req as any, res as any, next)
+    cacheInvalidationMiddleware(req, res, next)
 
     expect(next).toHaveBeenCalled()
     expect(memoryCache.get('GET:/api/members')).toBeDefined()
@@ -281,11 +283,11 @@ describe('cacheInvalidationMiddleware', () => {
 })
 
 describe('setCacheRules', () => {
-  beforeEach(() => {
-    clearAllCache()
+  beforeEach(async () => {
+    await clearAllCache()
   })
 
-  it('私有规则不进入共享缓存', () => {
+  it('私有规则不进入共享缓存', async () => {
     setCacheRules([
       { path: '/api/custom', ttl: 120, public: false }
     ])
@@ -295,7 +297,7 @@ describe('setCacheRules', () => {
     const res = createMockRes()
     const next = createNextFn()
 
-    middleware(req as any, res as any, next)
+    await middleware(req, res, next)
     expect(next).toHaveBeenCalled()
 
     res.json({ success: true })

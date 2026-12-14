@@ -13,6 +13,10 @@ import type { RedisLike } from './sessionStore.js'
 let _client: Redis | null = null
 const circuit = new CircuitBreaker({ name: 'redis' })
 
+export const redisCircuit = circuit
+export const sharedRedisEnabled = () => Boolean(process.env.REDIS_URL) &&
+  (process.env.NODE_ENV !== 'test' || process.env.ENABLE_SHARED_REDIS === 'true')
+
 export const getRedisCircuitState = () => circuit.getState()
 export const resetRedisCircuit = () => circuit.reset()
 
@@ -31,6 +35,24 @@ export function getRedis(): Redis {
     })
   }
   return _client
+}
+
+// 禁用离线队列后，首次请求必须等连接就绪，否则每个副本都会独立计数。
+export async function prepareSharedRedis() {
+  if (!sharedRedisEnabled()) return
+  const client = getRedis()
+  if (client.status === 'ready') return
+  await new Promise<void>(resolve => {
+    const done = () => {
+      clearTimeout(timer)
+      client.off('ready', done)
+      client.off('error', done)
+      resolve()
+    }
+    const timer = setTimeout(done, 2500)
+    client.once('ready', done)
+    client.once('error', done)
+  })
 }
 
 /**

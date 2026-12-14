@@ -12,7 +12,7 @@ import { validate } from '../middleware/validator.js'
 import { initDatabase } from '../database/init.js'
 import { ApiError } from '../middleware/errorHandler.js'
 import { verifyAdminPassword } from '../services/adminService.js'
-import { clearAllCache, getCacheStats } from '../middleware/cache.js'
+import { activeCache, clearAllCache, getCacheStats } from '../middleware/cache.js'
 import logger from '../utils/logger.js'
 
 const router = Router()
@@ -61,8 +61,11 @@ router.post(
       }
 
       logger.warn(`[SECURITY] 管理员 ${req.user!.id} 正在执行缓存清除操作`)
-      const clearedCount = clearAllCache()
-      res.json({ success: true, message: '当前服务进程的 HTTP 缓存已清除', cleared: clearedCount })
+      const cacheStore = activeCache()
+      const clearedCount = await clearAllCache(cacheStore)
+      res.json({ success: true, mode: cacheStore.mode, ...(cacheStore.mode === 'redis'
+        ? { message: '集群 HTTP 缓存已失效', namespaces: clearedCount }
+        : { message: '当前服务进程的 HTTP 缓存已清除', cleared: clearedCount }) })
     } catch (error) {
       next(error)
     }
@@ -74,9 +77,9 @@ router.get(
   adminLimiter,
   authenticate,
   requireAdmin,
-  (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const stats = getCacheStats()
+      const stats = await getCacheStats()
       res.json({ success: true, data: stats })
     } catch (error) {
       next(error)

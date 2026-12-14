@@ -5,6 +5,7 @@
  */
 
 import { Router, Response, NextFunction } from 'express'
+import { limiterOptions } from '../middleware/rateLimiters.js'
 import rateLimit from 'express-rate-limit'
 import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
 import { paginate, PaginatedRequest } from '../middleware/pagination.js'
@@ -17,14 +18,14 @@ const router = Router()
  * @description 1 分钟内最多 30 次请求，比全局 apiLimiter 更严格
  *   显式 inline 调用 rateLimit() 以满足 CodeQL 静态分析（跨文件 import 无法识别）
  */
-const adminRateLimiter = rateLimit({
+const adminRateLimiter = rateLimit(limiterOptions({
+  prefix: 'activity',
   windowMs: 60 * 1000,
   max: 30,
-  keyGenerator: (req) => req.ip || 'unknown',
   message: { error: '管理员操作过于频繁，请稍后再试' },
   standardHeaders: true,
   legacyHeaders: false
-})
+}))
 
 /**
  * 获取活动日志列表

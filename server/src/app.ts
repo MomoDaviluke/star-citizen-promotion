@@ -26,12 +26,9 @@ import { auditLogger } from './middleware/auditLogger.js'
 import { metricsMiddleware, metricsEndpoint } from './middleware/metrics.js'
 import { cacheMiddleware, cacheInvalidationMiddleware } from './middleware/cache.js'
 import { apiLimiter } from './middleware/rateLimiters.js'
-import { MetricsCollector } from './monitoring/collector.js'
-import { AlertEngine } from './monitoring/alertEngine.js'
-import { MonitorScheduler } from './monitoring/scheduler.js'
-import { MysqlAlertRepository, purgeReportsBefore } from './database/monitorStore.js'
+import { createMonitoring } from './worker.js'
+import type { MetricsCollector } from './monitoring/collector.js'
 import { createMonitorRouter } from './routes/monitor.js'
-import { WebhookNotifier, type WebhookFormat as WebhookNotifierFormat } from './monitoring/webhookNotifier.js'
 
 import authRoutes from './routes/auth.js'
 import memberRoutes from './routes/members.js'
@@ -156,21 +153,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
    *              配置 MONITOR_WEBHOOK_URL 后告警事件（新开/恢复/升级）会推送到外部 webhook；
    *              未配置时使用 NullNotifier，零开销。
    */
-  const metricsCollector = deps.metricsCollector ?? new MetricsCollector()
-  const alertRepository = new MysqlAlertRepository()
-  const alertEngine = new AlertEngine({
-    repository: alertRepository,
-    notifier: process.env.MONITOR_WEBHOOK_URL
-      ? new WebhookNotifier({
-          url: process.env.MONITOR_WEBHOOK_URL,
-          format: process.env.MONITOR_WEBHOOK_FORMAT as WebhookNotifierFormat | undefined
-        })
-      : undefined
-  })
-  const monitorScheduler = new MonitorScheduler(metricsCollector, alertEngine, {
-    purger: alertRepository,
-    reportPurger: { purgeResolvedBefore: purgeReportsBefore }
-  })
+  const { metricsCollector, alertEngine, monitorScheduler } = createMonitoring(deps.metricsCollector)
 
   /**
    * 请求 ID 追踪

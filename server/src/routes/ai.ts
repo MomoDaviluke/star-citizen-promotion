@@ -6,7 +6,7 @@
 
 import { Router, type Request, type Response } from 'express'
 import logger from '../utils/logger.js'
-import rateLimit from 'express-rate-limit'
+import { createRateLimiter } from '../middleware/rateLimiters.js'
 import { aiConfig } from '../config/ai.js'
 import { getRegistry } from '../services/ai/providers/index.js'
 import type { RagService } from '../services/ai/ragService.js'
@@ -67,7 +67,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * @description inline 定义以满足 CodeQL 静态分析(SEC-12)
    *              未登录: 10 次/分钟/IP
    */
-  const recruiterLimiter = rateLimit({
+  const recruiterLimiter = createRateLimiter({
+    prefix: 'recruiter',
     windowMs: 60 * 1000,
     max: 10,
     message: { error: '请求过于频繁,请稍后再试' },
@@ -80,7 +81,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * @description Agent 单次对话可能触发多轮 LLM 调用与工具执行,成本更高,限流更紧:
    *              6 次/分钟/IP
    */
-  const agentLimiter = rateLimit({
+  const agentLimiter = createRateLimiter({
+    prefix: 'agent',
     windowMs: 60 * 1000,
     max: 6,
     message: { error: '请求过于频繁,请稍后再试' },
@@ -106,7 +108,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * POST /api/v1/ai/retrieve
    * RAG 检索 + 回答
    */
-  router.post('/retrieve', rateLimit({ windowMs: 60_000, max: 10, standardHeaders: true, legacyHeaders: false }), async (req: Request, res: Response) => {
+  router.post('/retrieve', createRateLimiter({ prefix: 'retrieve', windowMs: 60_000, max: 10, standardHeaders: true, legacyHeaders: false }), async (req: Request, res: Response) => {
     const { question, history, sourceType } = req.body ?? {}
     const safeHistory = sanitizeHistory(history)
     if (typeof question === 'string' && question.length > 500) {
@@ -139,7 +141,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * POST /api/v1/ai/recruiter/session
    * 创建新会话
    */
-  router.post('/recruiter/session', rateLimit({ windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false }), async (_req: Request, res: Response) => {
+  router.post('/recruiter/session', createRateLimiter({ prefix: 'session', windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false }), async (_req: Request, res: Response) => {
     if (!deps.recruiterService) {
       res.status(503).json({ error: '招募官服务未启用' })
       return

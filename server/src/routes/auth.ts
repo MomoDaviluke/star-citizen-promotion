@@ -111,7 +111,7 @@ router.put(
       const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string }
       const result = await changePassword(req.user!.id, currentPassword, newPassword)
       res.cookie('auth_token', result.token, COOKIE_OPTIONS)
-      disconnectUserSessions(req.user!.id)
+      await disconnectUserSessions(req.user!.id)
       res.json({ success: true, message: '密码修改成功' })
     } catch (error) {
       next(error)
@@ -135,7 +135,7 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next
 router.post('/logout', authenticate, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     await revokeUserSessions(req.user!.id)
-    disconnectUserSessions(req.user!.id)
+    await disconnectUserSessions(req.user!.id)
     const clearOptions: CookieOptions = { ...COOKIE_OPTIONS }
     delete clearOptions.maxAge
     res.clearCookie('auth_token', clearOptions)

@@ -13,6 +13,10 @@ import { queryOne } from './database/pool.js'
 import { verifyToken } from './utils/jwt.js'
 import logger from './utils/logger.js'
 
+import { createWsEventBus, LocalWsEventBus, type WsEventBus } from './services/wsEventBus.js'
+
+let bus: WsEventBus = new LocalWsEventBus()
+
 interface ClientInfo {
   ws: WebSocket
   userId: string | null
@@ -86,7 +90,9 @@ function cleanupRateLimitRecords(): void {
   }
 }
 
-export function startWebSocket(server: HttpServer): void {
+export function startWebSocket(server: HttpServer, events = createWsEventBus()) {
+  bus = events
+  const ready = bus.start({ revoke: revokeLocal, user: sendLocal, broadcast: broadcastLocal })
   wss = new WebSocketServer({
     server,
     path: '/ws',
@@ -188,6 +194,7 @@ export function startWebSocket(server: HttpServer): void {
   })
 
   logger.info('🔌 WebSocket 服务已启动，路径: /ws')
+  return ready
 }
 
 /**
@@ -230,7 +237,7 @@ function safeSend(ws: WebSocket, data: string): void {
   }
 }
 
-export function disconnectUserSessions(userId: string): void {
+function revokeLocal(userId: string): void {
   const now = Date.now()
   for (const [id, timestamp] of recentlyRevoked) {
     if (now - timestamp > 60_000) recentlyRevoked.delete(id)
@@ -295,7 +302,7 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
   }
 }
 
-export function sendToUser(userId: string, message: Record<string, unknown>): void {
+function sendLocal(userId: string, message: Record<string, unknown>): void {
   for (const [, client] of clients) {
     if (client.userId === userId) {
       safeSend(client.ws, JSON.stringify(message))
@@ -303,18 +310,23 @@ export function sendToUser(userId: string, message: Record<string, unknown>): vo
   }
 }
 
-export function broadcast(message: Record<string, unknown>): void {
+function broadcastLocal(message: Record<string, unknown>): void {
   const data = JSON.stringify(message)
   for (const [, client] of clients) {
     safeSend(client.ws, data)
   }
 }
 
-export function closeWebSocket(): void {
+export const disconnectUserSessions = (id: string) => bus.publishRevoke(id)
+export const sendToUser = (id: string, message: Record<string, unknown>) => bus.publishToUser(id, message)
+export const broadcast = (message: Record<string, unknown>) => bus.publishBroadcast(message)
+
+export function closeWebSocket() {
   if (wss) {
     // ws 等待所有客户端断开才发出 close，必须主动启动关闭握手。
     for (const socket of wss.clients) socket.close(1001, '服务器关闭')
     wss.close()
     wss = null
   }
+  return bus.close()
 }

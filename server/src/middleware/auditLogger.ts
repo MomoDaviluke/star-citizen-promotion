@@ -4,6 +4,7 @@
  * @module server/middleware/auditLogger
  */
 
+import { claimPeriod, type AcquireLock } from '../utils/distributedLock.js'
 import { v4 as uuidv4 } from 'uuid'
 import { Response, NextFunction } from 'express'
 import { query } from '../database/pool.js'
@@ -57,8 +58,9 @@ function getEntityId(path: string, params?: Record<string, string>): string | nu
 
 const AUDIT_LOG_RETENTION_DAYS = 90
 
-export async function cleanupAuditLogs(): Promise<number> {
+export async function cleanupAuditLogs(acquire?: AcquireLock): Promise<number> {
   try {
+    if (!await claimPeriod(acquire, 'audit', 86_400_000)) return 0
     const result = await query<ResultSetHeader>(
       'DELETE FROM activity_logs WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)',
       [AUDIT_LOG_RETENTION_DAYS]
@@ -76,15 +78,15 @@ export async function cleanupAuditLogs(): Promise<number> {
   }
 }
 
-export function startAuditCleanupJob(): () => void {
+export function startAuditCleanupJob(acquire?: AcquireLock): () => void {
   const now = new Date()
   const next3am = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 3, 0, 0)
   const msUntil3am = next3am.getTime() - now.getTime()
 
   let interval: NodeJS.Timeout | undefined
   const initial = setTimeout(() => {
-    cleanupAuditLogs()
-    interval = setInterval(cleanupAuditLogs, 24 * 60 * 60 * 1000).unref()
+    void cleanupAuditLogs(acquire)
+    interval = setInterval(() => cleanupAuditLogs(acquire), 24 * 60 * 60 * 1000).unref()
   }, msUntil3am).unref()
 
   logger.info('审计日志定时清理任务已启动', { firstRun: next3am.toISOString() })

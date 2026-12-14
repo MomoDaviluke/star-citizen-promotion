@@ -6,6 +6,7 @@
  * @module server/monitoring/scheduler
  */
 
+import { claimPeriod, type AcquireLock } from '../utils/distributedLock.js'
 import type { MetricsCollector } from './collector.js'
 import type { AlertEngine } from './alertEngine.js'
 import logger from '../utils/logger.js'
@@ -26,6 +27,7 @@ export interface PurgeCapable {
 }
 
 export interface SchedulerOptions {
+  acquireLock?: AcquireLock
   intervalMs?: number
   /** 告警快照中保留的错误请求条数 */
   snapshotErrors?: number
@@ -75,6 +77,7 @@ export interface SchedulerLike {
 }
 
 export class MonitorScheduler {
+  private readonly acquireLock?: AcquireLock
   private readonly collector: MetricsCollector
   private readonly alertEngine: AlertEngine
   private readonly intervalMs: number
@@ -103,6 +106,7 @@ export class MonitorScheduler {
   private lastPurgeReportsError: string | null = null
 
   constructor(collector: MetricsCollector, alertEngine: AlertEngine, options: SchedulerOptions = {}) {
+    this.acquireLock = options.acquireLock
     this.collector = collector
     this.alertEngine = alertEngine
     this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS
@@ -125,6 +129,7 @@ export class MonitorScheduler {
     this.lastTickAt = Date.now()
 
     try {
+      if (!await claimPeriod(this.acquireLock, 'monitor', this.intervalMs)) return
       await this.maybePurge()
       const sample = await this.collector.collect()
       this.alertEngine.setRecentErrors(this.collector.recentErrors(this.snapshotErrors))
@@ -182,6 +187,7 @@ export class MonitorScheduler {
     if (!this.purger && !this.reportPurger) return
     const now = Date.now()
     if (now - this.lastPurgeAt < this.purgeIntervalMs) return
+    if (!await claimPeriod(this.acquireLock, 'purge', this.purgeIntervalMs)) return
     this.lastPurgeAt = now
 
     if (this.purger) {
@@ -245,7 +251,7 @@ export class MonitorScheduler {
     }
   }
 
-  start(): void {
+  start(keepAlive = false): void {
     if (this.timer) return
     this.startedAt = Date.now()
     this.tick().catch((error: Error) => {
@@ -256,7 +262,7 @@ export class MonitorScheduler {
         logger.error('监控调度异常逃逸', { error: error.message })
       })
     }, this.intervalMs)
-    this.timer.unref?.()
+    if (!keepAlive) this.timer.unref?.()
   }
 
   stop(): void {

@@ -6,6 +6,8 @@ import type { RowDataPacket } from 'mysql2/promise'
 import { config } from '../config/index.js'
 import { closePool, createPool, transaction } from '../database/pool.js'
 
+import { createWsEventBus } from '../services/wsEventBus.js'
+
 type Options = { mode: 'promote'; email: string }
   | { mode: 'create'; email: string; username: string; password: string }
 
@@ -24,11 +26,13 @@ export async function bootstrapAdmin(options: Options, deps = { transaction }): 
     }
   }
 
+  let promotedId: string | undefined
   await deps.transaction(async conn => {
     if (options.mode === 'promote') {
       const [users] = await conn.execute<RowDataPacket[]>('SELECT id, role FROM users WHERE email = ? FOR UPDATE', [input.email])
       if (!users.length) throw new BootstrapError('用户不存在')
       if (users[0].role !== 'admin') {
+        promotedId = users[0].id
         await conn.execute("UPDATE users SET role = 'admin', token_version = token_version + 1 WHERE id = ?", [users[0].id])
       }
       return
@@ -41,6 +45,14 @@ export async function bootstrapAdmin(options: Options, deps = { transaction }): 
       [randomUUID(), options.username, input.email, hash]
     )
   }, 'bootstrap-admin')
+  if (promotedId) {
+    const bus = createWsEventBus()
+    try {
+      await bus.publishRevoke(promotedId)
+    } finally {
+      await bus.close()
+    }
+  }
 }
 
 async function main(args: string[]) {

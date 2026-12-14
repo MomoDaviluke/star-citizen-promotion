@@ -112,6 +112,9 @@ services:
       - PG_USER=${PG_USER:-app_user}
       - PG_PASSWORD=${PG_PASSWORD:?PG_PASSWORD must be set}
       - PG_DB=${PG_DB:-star_citizen_ai}
+      # 单机默认 all。集群将 backend 设为 api，另以同一镜像和数据库配置运行
+      # RUN_MODE=worker 的独立副本（无需发布端口，移除 HTTP 健康检查）。
+      - RUN_MODE=${RUN_MODE:-all}
       - REDIS_URL=redis://redis:6379
       - LLM_CACHE_TTL=${LLM_CACHE_TTL:-86400}
       - LLM_REQUEST_TIMEOUT_MS=${LLM_REQUEST_TIMEOUT_MS:-30000}

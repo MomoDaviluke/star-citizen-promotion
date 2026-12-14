@@ -27,7 +27,7 @@ interface HttpServer {
   closeIdleConnections?(): void
 }
 
-export function registerLifecycle(server: HttpServer, hooks: Hooks) {
+export function registerLifecycle(server: HttpServer | null, hooks: Hooks) {
   const events = hooks.processLike ?? process
   const exit = hooks.exit ?? process.exit
   let stopping = false
@@ -43,6 +43,7 @@ export function registerLifecycle(server: HttpServer, hooks: Hooks) {
     timer.unref()
 
     const drained = new Promise<void>(resolve => {
+      if (!server) return resolve()
       server.close(error => {
         if (error) code = 1
         resolve()
