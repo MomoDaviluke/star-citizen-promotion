@@ -1,28 +1,27 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
 import request from 'supertest'
 import express from 'express'
-import { createAiRouter } from '../../src/routes/ai.js'
+import { createAiRouter, type AiRouterDeps } from '../../src/routes/ai.js'
 
 describe('AI 路由', () => {
   let app: express.Application
-  let mockRagService: any
+  let mockRagService: { query: jest.Mock<AiRouterDeps['ragService']['query']> }
 
   beforeEach(() => {
     mockRagService = {
-      query: jest.fn().mockResolvedValue({ content: '回答', sources: [] }),
+      query: jest.fn<AiRouterDeps['ragService']['query']>().mockResolvedValue({ content: '回答', sources: [] }),
     }
     app = express()
     app.use(express.json())
-    app.use('/api/v1/ai', createAiRouter({ ragService: mockRagService }))
+    app.use('/api/v1/ai', createAiRouter({ ragService: mockRagService as unknown as AiRouterDeps['ragService'] }))
   })
 
   it('bounds questions and sends only the last 12 whitelisted history entries', async () => {
     const post = (body: object) => request(app).post('/api/v1/ai/retrieve').send(body)
     await post({ question: 'a'.repeat(501) }).expect(400)
-    await post({ question: 'q', history: [{ role: 'user', content: 'a'.repeat(2001) }] }).expect(400)
     expect(mockRagService.query).not.toHaveBeenCalled()
     const history = Array.from({ length: 13 }, (_, i) => ({ role: 'user', content: String(i), extra: true }))
-    await post({ question: 'q', history: [...history, { role: 'system', content: 'secret' }] }).expect(200)
+    await post({ question: 'q', history: [...history, { role: 'assistant', content: 'a'.repeat(2001) }, { role: 'system', content: 'secret' }] }).expect(200)
     expect(mockRagService.query.mock.calls[0][0].history).toEqual(history.slice(1).map(({ role, content }) => ({ role, content })))
   })
 
@@ -50,14 +49,12 @@ describe('AI 路由', () => {
 
 describe('AI 招募官路由', () => {
   let app: express.Application
-  let mockRecruiterService: any
-  let mockRagService: any
 
   beforeEach(() => {
-    mockRagService = {
+    const mockRagService = {
       query: jest.fn().mockResolvedValue({ content: '回答', sources: [] }),
     }
-    mockRecruiterService = {
+    const mockRecruiterService = {
       initSession: jest.fn().mockResolvedValue({ sessionId: 'recruiter:test', welcome: '欢迎' }),
       chatStream: async function* () { yield 'hi' },
       getSuggestions: jest.fn().mockResolvedValue({ suggestions: ['如何加入?'] }),
@@ -65,7 +62,7 @@ describe('AI 招募官路由', () => {
     }
     app = express()
     app.use(express.json())
-    app.use('/api/v1/ai', createAiRouter({ ragService: mockRagService, recruiterService: mockRecruiterService }))
+    app.use('/api/v1/ai', createAiRouter({ ragService: mockRagService, recruiterService: mockRecruiterService } as unknown as AiRouterDeps))
   })
 
   it('limits retrieval and session creation independently', async () => {

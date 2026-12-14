@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { replayIntegration } from '@sentry/vue'
+import { init, replayIntegration } from '@sentry/vue'
 
 vi.mock('@sentry/vue', () => ({
   init: vi.fn(),
@@ -15,5 +15,13 @@ it('masks text and blocks media in production replays', async () => {
   const { initErrorReporting } = await import('@/services/errorReporting')
   initErrorReporting({}, {})
   await vi.dynamicImportSettled()
+  const options = init.mock.lastCall[0]
+  expect(options.sendDefaultPii).toBe(false)
+  const event = options.beforeSend({
+    request: { url: 'https://example.org/status?token=x' },
+    breadcrumbs: [{ data: { url: '/api?key=x', from: '/?a=b', to: '/next?secret=x' } }, {}]
+  })
+  expect(event.request.url).toBe('https://example.org/status')
+  expect(event.breadcrumbs[0].data).toEqual({ url: '/api', from: '/', to: '/next' })
   expect(replayIntegration).toHaveBeenCalledWith({ maskAllText: true, blockAllMedia: true })
 })

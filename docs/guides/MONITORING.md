@@ -27,13 +27,12 @@
 
 | 端点 | 方法 | 用途 | 生产环境行为 |
 |:---|:---|:---|:---|
-| `/health/live` | GET | 存活探针（Kubernetes liveness） | 始终返回 `{ status: "ok" }` |
-| `/health/ready` | GET | 就绪探针（Kubernetes readiness） | 仅返回状态码，不暴露内部详情 |
-| `/health` | GET | 综合健康检查 | 仅返回状态码，不暴露内部详情 |
+| `/health/live` | GET | 公网 HTTPS 存活探针（不查库） | 始终返回 `{ status: "ok" }` |
+| `http://127.0.0.1:3001/health/ready` | GET | 宿主机内网就绪探针 | 数据库就绪 200，否则 503 |
 | `/metrics` | GET | Prometheus 指标抓取 | IP 白名单限制，未启用时返回 404 |
 | `/api/v1/ai/health`（v1.5.0） | GET | AI 服务健康检查 | 返回已启用 Provider 列表与模型配置（未配置 Provider 时列表为空） |
 
-### 综合健康检查内容
+### 内部综合健康检查内容（仅开发和测试环境示例，公网不开放）
 
 ```json
 {

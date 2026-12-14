@@ -5,8 +5,6 @@ export async function up(knex) {
   })
 }
 
-export async function down(knex) {
-  if (await knex.schema.hasColumn('users', 'token_version')) {
-    await knex.schema.alterTable('users', table => table.dropColumn('token_version'))
-  }
+export async function down() {
+  throw new Error('forward-only: users.token_version is required by active sessions. Apply a new migration instead.')
 }

@@ -36,7 +36,7 @@ http {
     # 正常访问日志不保留查询字符串、Referrer、用户代理或个人回执。
     map $request_uri $safe_log_path {
         default /other;
-        ~^/(?<public_path>(?:join|members|calendar|projects|application-status|contact|api/v1/(?:analytics|rum)|health/(?:live|ready)))(?:\?.*)?$ /$public_path;
+        ~^/(?<public_path>(?:join|members|calendar|projects|application-status|contact|api/v1/(?:analytics|rum)|health/live))(?:\?.*)?$ /$public_path;
         ~^/(?:api/)?(?:v1/)?applications(?:/|\?|$) /applications;
         ~^/api(?:/|\?|$) /api;
         ~^/assets/ /assets;
@@ -148,6 +148,8 @@ http {
         proxy_hide_header X-Content-Type-Options;
         proxy_hide_header Content-Security-Policy;
         proxy_hide_header X-Frame-Options;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header Referrer-Policy;
 
         location ^~ /api/v1/ai/ {
             proxy_pass http://backend;
@@ -197,9 +199,6 @@ http {
         # ============================================
         location = /health/live {
             proxy_pass http://backend/health/live;
-        }
-        location = /health/ready {
-            proxy_pass http://backend/health/ready;
         }
 
         # 资源不存在时给出 404，而不是把 index.html 交给脚本加载器。

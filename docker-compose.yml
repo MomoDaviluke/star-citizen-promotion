@@ -103,14 +103,17 @@ services:
       - ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
       - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
       - EMBEDDING_DIM=${EMBEDDING_DIM:-1024}
-      - PGVECTOR_URL=postgres://${PG_USER:-app_user}:${PG_PASSWORD}@postgres:5432/${PG_DB:-star_citizen_ai}
+      - PG_HOST=postgres
+      - PG_PORT=5432
+      - PG_USER=${PG_USER:-app_user}
+      - PG_PASSWORD=${PG_PASSWORD:?PG_PASSWORD must be set}
+      - PG_DB=${PG_DB:-star_citizen_ai}
       - REDIS_URL=redis://redis:6379
       - LLM_CACHE_TTL=${LLM_CACHE_TTL:-86400}
       - LLM_REQUEST_TIMEOUT_MS=${LLM_REQUEST_TIMEOUT_MS:-30000}
     volumes:
-      # 宿主机预建 logs 目录并授权容器 UID 1001 写入。
-      - ./logs:/app/logs
-      - ./server/data:/app/server/data
+      - backend_logs:/app/logs
+      - backend_data:/app/server/data
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3001/health/live"]
       interval: 15s
@@ -260,6 +263,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
     profiles: ["production"]
     logging:
       driver: json-file
@@ -280,8 +285,7 @@ services:
       - ./scripts/sync-letsencrypt-certs.sh:/sync-letsencrypt-certs.sh:ro
     environment:
       SSL_DIR: /etc/nginx/ssl
-    # 每 12 小时检查续期。宿主机定时执行下列命令使同步后的证书生效：
-    # docker compose --profile production exec -T nginx nginx -t && docker compose --profile production exec -T nginx nginx -s reload
+    # 宿主机定时运行 scripts/reload-nginx-after-cert.sh 使同步后的证书生效。
     entrypoint:
       - /bin/sh
       - -c
@@ -299,6 +303,8 @@ services:
         max-file: "3"
 
 volumes:
+  backend_logs:
+  backend_data:
   mysql_data:
   postgres_data:
   redis_data:

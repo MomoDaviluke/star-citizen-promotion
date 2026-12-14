@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { Server } from 'node:http'
 
 import { config } from './config/index.js'
-import { trustProxy } from './config/proxy.js'
+import { hasBroadProxyTrust, trustProxy } from './config/proxy.js'
 import { initDatabase, closePool } from './database/init.js'
 import logger from './utils/logger.js'
 import { query, getPoolStatus } from './database/pool.js'
@@ -72,6 +72,9 @@ import * as eventService from './services/eventService.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 app.set('trust proxy', trustProxy)
+if (config.nodeEnv === 'production' && hasBroadProxyTrust(process.env.TRUSTED_PROXIES)) {
+  logger.warn('TRUSTED_PROXIES 信任范围过宽，上线前请收窄至受控反向代理 IP/CIDR')
+}
 
 /**
  * 安全中间件配置

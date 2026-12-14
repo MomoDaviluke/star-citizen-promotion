@@ -121,13 +121,13 @@ export function startWebSocket(server: HttpServer): void {
         const message = JSON.parse(data.toString())
         if (!isValidMessage(message)) {
           logger.warn('WebSocket 收到非法消息类型', { clientId, messageType: (message as Record<string, unknown>)?.type })
-          ws.send(JSON.stringify({ type: 'error', message: '消息类型不合法' }))
+          safeSend(ws, JSON.stringify({ type: 'error', message: '消息类型不合法' }))
           return
         }
         handleMessage(clientId, message)
       } catch (err) {
         logger.warn('WebSocket 消息解析失败', { error: (err as Error).message, clientId })
-        ws.send(JSON.stringify({ type: 'error', message: '无效的消息格式' }))
+        safeSend(ws, JSON.stringify({ type: 'error', message: '无效的消息格式' }))
       }
     })
 
@@ -143,7 +143,7 @@ export function startWebSocket(server: HttpServer): void {
       wsToClientId.delete(ws)
     })
 
-    ws.send(JSON.stringify({
+    safeSend(ws, JSON.stringify({
       type: 'connected',
       data: { clientId, timestamp: new Date().toISOString() }
     }))
@@ -213,16 +213,34 @@ function isValidMessage(message: unknown): message is WSMessage {
   return true
 }
 
+function safeSend(ws: WebSocket, data: string): void {
+  if (ws.readyState !== WebSocket.OPEN) return
+  try {
+    ws.send(data)
+  } catch (error) {
+    logger.warn('WebSocket 发送失败', { error })
+  }
+}
+
+export function disconnectUserSessions(userId: string): void {
+  for (const [id, client] of clients) {
+    if (client.userId !== userId) continue
+    clients.delete(id)
+    wsToClientId.delete(client.ws)
+    client.ws.close(4001, 'Session revoked')
+  }
+}
+
 function handleMessage(clientId: string, message: WSMessage): void {
   const client = clients.get(clientId)
   if (!client) return
 
   switch (message.type) {
     case 'auth':
-      void handleAuth(clientId, message.data)
+      void handleAuth(clientId, message.data).catch(error => logger.warn('WebSocket 认证异常', { error }))
       break
     case 'ping':
-      client.ws.send(JSON.stringify({ type: 'pong', timestamp: new Date().toISOString() }))
+      safeSend(client.ws, JSON.stringify({ type: 'pong', timestamp: new Date().toISOString() }))
       break
     default:
       logger.debug('收到未处理的消息类型', { type: message.type, clientId })
@@ -235,7 +253,7 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
 
   // 验证 token 字段类型，防止非字符串输入
   if (typeof data.token !== 'string') {
-    client.ws.send(JSON.stringify({
+    safeSend(client.ws, JSON.stringify({
       type: 'auth_error',
       data: { message: '认证令牌格式无效' }
     }))
@@ -245,16 +263,16 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
   try {
     const decoded = verifyToken(data.token)
     const user = await queryOne<{ token_version: number }>('SELECT token_version FROM users WHERE id = ?', [decoded.userId])
-    if (!clients.has(clientId)) return
+    if (!clients.has(clientId) || client.ws.readyState !== WebSocket.OPEN) return
     if (!user || decoded.tokenVersion !== user.token_version) throw new Error('Session revoked')
     client.userId = decoded.userId
-    client.ws.send(JSON.stringify({
+    safeSend(client.ws, JSON.stringify({
       type: 'auth_success',
       data: { userId: decoded.userId }
     }))
     logger.info('WebSocket 客户端认证成功', { clientId, userId: decoded.userId })
   } catch {
-    client.ws.send(JSON.stringify({
+    safeSend(client.ws, JSON.stringify({
       type: 'auth_error',
       data: { message: '认证令牌无效或已过期' }
     }))
@@ -263,8 +281,8 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
 
 export function sendToUser(userId: string, message: Record<string, unknown>): void {
   for (const [, client] of clients) {
-    if (client.userId === userId && client.ws.readyState === WebSocket.OPEN) {
-      client.ws.send(JSON.stringify(message))
+    if (client.userId === userId) {
+      safeSend(client.ws, JSON.stringify(message))
     }
   }
 }
@@ -272,9 +290,7 @@ export function sendToUser(userId: string, message: Record<string, unknown>): vo
 export function broadcast(message: Record<string, unknown>): void {
   const data = JSON.stringify(message)
   for (const [, client] of clients) {
-    if (client.ws.readyState === WebSocket.OPEN) {
-      client.ws.send(data)
-    }
+    safeSend(client.ws, data)
   }
 }
 

@@ -28,6 +28,48 @@ describe('BaseModal 组件', () => {
     vi.restoreAllMocks()
   })
 
+  it('栈顶独占键盘，关闭后恢复下层焦点和原始滚动状态', async () => {
+    document.body.style.overflow = 'clip'
+    const lower = await openModal({}, { default: '<button id="launch">打开</button>' })
+    const dialog = document.querySelector('[role="dialog"]')
+    const trigger = dialog.querySelector('#launch')
+    trigger.focus()
+    const upper = await openModal({}, { default: '<input>' })
+    try {
+      expect(dialog.hasAttribute('inert')).toBe(true)
+      expect(dialog.getAttribute('aria-hidden')).toBe('true')
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true }))
+      expect(document.activeElement).toBe(document.querySelector('input'))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      expect(upper.emitted('close')).toHaveLength(1)
+      expect(lower.emitted('close')).toBeUndefined()
+      await upper.setProps({ modelValue: false })
+      expect(dialog.hasAttribute('inert')).toBe(false)
+      expect(dialog.hasAttribute('aria-hidden')).toBe(false)
+      expect(document.activeElement).toBe(trigger)
+      expect(document.body.style.overflow).toBe('hidden')
+      await lower.setProps({ modelValue: false })
+      expect(document.body.style.overflow).toBe('clip')
+    } finally {
+      upper.unmount()
+      lower.unmount()
+    }
+  })
+
+  it('无 checkVisibility 时跳过隐藏祖先内的按钮', async () => {
+    const wrapper = await openModal({}, {
+      default: '<input><div style="display:none"><button>隐藏</button></div>'
+    })
+    try {
+      const button = document.querySelector('.modal-body button')
+      Object.defineProperty(button, 'checkVisibility', { value: undefined })
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true }))
+      expect(document.activeElement).toBe(document.querySelector('input'))
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('关联标题、循环键盘焦点并在关闭时归还焦点', async () => {
     const trigger = document.body.appendChild(document.createElement('button'))
     trigger.focus()

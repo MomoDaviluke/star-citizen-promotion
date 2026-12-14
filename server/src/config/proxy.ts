@@ -6,4 +6,9 @@ export function compileTrustedProxies(value = '') {
   return proxyAddr.compile(sources)
 }
 
+export function hasBroadProxyTrust(value = '') {
+  const broad = ['uniquelocal', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', '0.0.0.0/0', '::/0']
+  return value.split(',').some(source => broad.includes(source.trim().toLowerCase()))
+}
+
 export const trustProxy = compileTrustedProxies(process.env.TRUSTED_PROXIES)

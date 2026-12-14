@@ -14,11 +14,11 @@ let sentryPromise = null
 
 /**
  * 按需加载 Sentry SDK
- * @returns {Promise<import('@sentry/vue')>} Sentry 命名空间
+ * @returns {Promise<import('./sentrySdk.js')>} Sentry 命名空间
  */
 function loadSentry() {
   if (!sentryPromise) {
-    sentryPromise = import('@sentry/vue')
+    sentryPromise = import('./sentrySdk.js')
   }
   return sentryPromise
 }
@@ -37,18 +37,19 @@ export function initErrorReporting(app, router) {
   loadSentry().then((Sentry) => {
     Sentry.init({
       app,
+      sendDefaultPii: false,
       dsn: import.meta.env.VITE_SENTRY_DSN,
-      integrations: [
-        Sentry.browserTracingIntegration({ router }),
-        Sentry.replayIntegration({
-          maskAllText: true,
-          blockAllMedia: true
-        })
-      ],
+      integrations: Sentry.createIntegrations(router),
       tracesSampleRate: 0.1,
       replaysSessionSampleRate: 0.01,
       replaysOnErrorSampleRate: 1.0,
       beforeSend(event) {
+        if (event.request?.url) event.request.url = event.request.url.split('?')[0]
+        for (const { data } of event.breadcrumbs || []) {
+          for (const key of ['url', 'from', 'to']) {
+            if (typeof data?.[key] === 'string') data[key] = data[key].split('?')[0]
+          }
+        }
         if (event.exception) {
           const values = event.exception.values || []
           for (const ex of values) {

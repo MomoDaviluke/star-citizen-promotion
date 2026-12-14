@@ -10,14 +10,15 @@ const vite = { VITE_SENTRY_DSN: '', VITE_RUM_ENABLED: 'true', VITE_RUM_SAMPLE_RA
 
 test('HTTPS only proxies public health probes', () => {
   expect(https).not.toMatch(/location\s+=\s+\/health\s*\{/)
-  for (const probe of ['live', 'ready']) expect(https).toContain('location = /health/' + probe)
+  expect(https).toContain('location = /health/live')
+  expect(https).not.toContain('/health/ready')
 })
 
 test('nginx owns security headers and preserves backend response metadata', () => {
   expect(https).toContain('X-Content-Type-Options "nosniff"')
   expect(https).not.toContain('"nosiff"')
   const hidden = [...https.matchAll(/proxy_hide_header (.*?);/g)].map(match => match[1])
-  expect([...new Set(hidden)].sort()).toEqual(['Content-Security-Policy', 'X-Content-Type-Options', 'X-Frame-Options'])
+  expect([...new Set(hidden)].sort()).toEqual(['Content-Security-Policy', 'Referrer-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options'])
 })
 
 test('AI streams use a dedicated unbuffered upstream', () => {
@@ -39,11 +40,16 @@ test('backend receives proxy, session, alert and log settings', () => {
   expect(backend).toContain('JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}')
   expect(backend).toContain('TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,uniquelocal}')
   for (const key of monitors) expect(backend).toContain(key + '=${' + key + ':-')
-  expect(backend).toContain('./logs:/app/logs')
+  expect(backend).toContain('backend_logs:/app/logs')
+  expect(backend).toContain('backend_data:/app/server/data')
+  expect(backend).not.toContain('PGVECTOR_URL')
   expect(compose).not.toContain('WS_PORT')
 })
 
 test('certbot deploy hook copies renewed certificates with restricted key permissions', () => {
+  const reload = read('scripts/reload-nginx-after-cert.sh')
+  expect(reload).toContain('nginx -t')
+  expect(reload).toContain('nginx -s reload')
   const certbot = service('certbot')
   expect(certbot).toContain('./ssl:/etc/nginx/ssl')
   expect(certbot).toMatch(/certbot renew .*--deploy-hook .*sync-letsencrypt-certs.sh/)
@@ -55,8 +61,11 @@ test('certbot deploy hook copies renewed certificates with restricted key permis
 
 test('backup image can optionally dump the vector database', () => {
   for (const key of ['PG_HOST=postgres', 'PG_PORT=5432', 'PG_USER=', 'PG_PASSWORD=', 'PG_DB=']) {
+    expect(service('backend')).toContain(key)
     expect(service('backup')).toContain(key)
   }
+  expect(service('backup')).toMatch(/postgres:\s+condition: service_healthy/)
+  expect(read('backup/crontab')).toContain('/proc/1/fd/1 2>&1')
   expect(read('backup/Dockerfile')).toContain('postgresql16-client')
   const script = read('backup/backup.sh')
   for (const token of ['command -v pg_dump', 'PG_PASSWORD', 'PGPASSWORD=', 'pg_dump ', 'mysqldump ']) {
@@ -86,6 +95,9 @@ test('production template covers Compose credentials, alerts and AI slots', () =
 test('CI checks both Compose profiles with placeholders on Node 22', () => {
   const ci = read('.github/workflows/ci.yml')
   expect(ci).toContain("NODE_VERSION: '22'")
+  const notify = ci.split('  notify:')[1]
+  expect(notify).toMatch(/needs: .*compose-check/)
+  expect(notify).toMatch(/needs\.compose-check\.result .*!= "success"/)
   const job = ci.split('  compose-check:')[1]?.split(/\n {2}[\w-]+:/)[0]
   for (const token of ['JWT_SECRET:', 'DB_PASSWORD:', 'PG_PASSWORD:', 'docker compose config --quiet',
     'docker compose --profile production config --quiet']) expect(job).toContain(token)

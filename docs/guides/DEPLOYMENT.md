@@ -146,8 +146,8 @@ docker compose --profile production ps
 curl -k https://localhost/health/live
 # 期望: {"status":"ok"}
 
-curl -k https://localhost/health
-# 期望: {"status":"ok","checks":{"database":true,...}}
+curl -fsS http://127.0.0.1:3001/health/ready
+# 期望 HTTP 200，数据库未就绪时返回 503
 
 # API 冒烟
 curl -k https://localhost/api/fleet
@@ -180,7 +180,6 @@ curl -k https://localhost/
 | 变量 | 默认值 | 说明 |
 |:---|:---|:---|
 | `SERVER_NAME` | `localhost` | nginx server_name，生产环境填真实域名 |
-| `USE_HTTPS` | `true` | 是否启用 HTTPS |
 | `DB_HOST` | `mysql` | 数据库主机（Docker 服务名） |
 | `DB_PORT` | `3306` | 数据库端口 |
 | `DB_USER` | `app_user` | 数据库用户 |
@@ -292,18 +291,42 @@ gunzip < backups/backup_20260725_030000.sql.gz | \
 
 ### 证书续期（Let's Encrypt）
 
-Let's Encrypt 证书有效期 90 天，certbot 容器每 12 小时自动检查续期：
+Certbot 每 12 小时检查一次，续期成功后由 Compose 已配置的 `--deploy-hook` 将证书和私钥复制到 `./ssl`。宿主机必须再配置以下任一种定时任务。示例假设项目位于 `/opt/stellar-nexus`，运行账户须能读取私钥、写入 ssl 目录并执行 Docker Compose。
 
-```bash
-# 查看 certbot 日志
-docker compose logs certbot
+**root crontab**
 
-# 续期后需同步证书到 nginx 路径并重载
-./scripts/sync-letsencrypt-certs.sh your-domain.com
-docker compose exec nginx nginx -s reload
+```cron
+*/5 * * * * /bin/sh /opt/stellar-nexus/scripts/reload-nginx-after-cert.sh
 ```
 
-> **提示**：可配置 certbot 的 `--deploy-hook` 自动调用 sync 脚本，避免手动操作。
+**systemd timer**
+
+将以下两段分别保存到 `/etc/systemd/system/stellar-cert.service` 和 `/etc/systemd/system/stellar-cert.timer`。
+
+```ini
+[Unit]
+Description=Reload nginx after certificate renewal
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/stellar-nexus/scripts/reload-nginx-after-cert.sh
+```
+
+```ini
+[Unit]
+Description=Check nginx certificate changes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+```
+
+执行 `systemctl daemon-reload && systemctl enable --now stellar-cert.timer`。用 `journalctl -u stellar-cert.service` 查看执行结果。
+
+首次执行或证书、私钥内容有变化时，脚本先执行 `nginx -t`，再执行 `nginx -s reload`。仅成功后记录摘要，失败会在下一轮重试。用 `docker compose --profile production logs certbot` 查看续期记录。
 
 ### 自签名证书重新生成
 
@@ -314,15 +337,16 @@ docker compose exec nginx nginx -s reload
 
 ---
 
+升级旧部署前先停写并备份原 `./server/data` 和 `./logs`。将所需内容分别迁入 `backend_data`、`backend_logs` 命名卷并确认 UID 1001 可写后再启动。新卷不会自动导入原绑定目录。
+
 ## 健康检查
 
-项目提供三个健康检查端点：
+公网只开放存活探针。就绪探针仅从宿主机或 Compose 内网访问（容器内使用 `http://backend:3001/health/ready`）。
 
 | 端点 | 用途 | 响应 |
 |:---|:---|:---|
 | `GET /health/live` | 存活探针 | `{ "status": "ok" }` |
-| `GET /health/ready` | 就绪探针 | 200 就绪 / 503 未就绪 |
-| `GET /health` | 综合健康检查 | 数据库连接 + 内存使用 + 连接池状态 |
+| `GET http://127.0.0.1:3001/health/ready` | 内网就绪探针 | 200 就绪 / 503 未就绪 |
 
 Docker 健康检查配置已内置在 `Dockerfile` 和 `docker-compose.yml` 中，间隔 15~30 秒自动探测。
 
@@ -361,7 +385,8 @@ docker compose logs -f backend
 # 查看最近 100 行
 docker compose logs --tail 100 nginx
 
-# 应用层日志（winston）保存在容器内 /app/logs/
+# 应用日志保存在 backend_logs 卷，备份日志由容器标准输出收集
+docker compose --profile production logs backup
 docker compose exec backend ls /app/logs/
 ```
 

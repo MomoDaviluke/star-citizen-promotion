@@ -56,10 +56,23 @@ if (config.logging?.file?.enabled) {
   )
 }
 
+function reportLogError(error: Error) {
+  process.stderr.write('日志写入失败: ' + error.message + '\n')
+}
+
+for (const transport of transports) {
+  if (transport instanceof DailyRotateFile) transport.on('error', reportLogError)
+}
+
 const logger = winston.createLogger({
   level: config.logging?.level || 'info',
   defaultMeta: { service: 'star-citizen-api' },
   transports
+})
+
+// Winston 会把 transport 错误再次转发给 logger，避免重复输出或递归写文件。
+logger.on('error', (error: Error, transport?: winston.transport) => {
+  if (!(transport instanceof DailyRotateFile)) reportLogError(error)
 })
 
 export default logger

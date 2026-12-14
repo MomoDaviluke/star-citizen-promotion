@@ -73,6 +73,11 @@
   </Teleport>
 </template>
 
+<script>
+const modalStack = []
+let previousOverflow = ''
+</script>
+
 <script setup>
 /**
  * 基础弹窗组件
@@ -147,12 +152,21 @@ const emit = defineEmits(['update:modelValue', 'open', 'close'])
 const modalRef = ref(null)
 const titleId = useId()
 
+function isVisible(el) {
+  if (el.closest('[hidden], [inert]')) return false
+  if (el.checkVisibility) return el.checkVisibility({ checkVisibilityCSS: true })
+  for (let node = el; node; node = node.parentElement) {
+    const style = getComputedStyle(node)
+    if (style.display === 'none' || style.visibility === 'hidden') return false
+  }
+  return true
+}
+
 function focusableElements() {
   const selector = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]'
   return Array.from(modalRef.value.querySelectorAll(selector)).filter(el =>
     el.tabIndex >= 0 && !el.matches(':disabled, input[type="hidden"]') &&
-    !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden' &&
-    (el.checkVisibility?.() ?? getComputedStyle(el).display !== 'none')
+    isVisible(el)
   )
 }
 
@@ -228,6 +242,7 @@ function handleDragEnd() {
  * @param {KeyboardEvent} event - 键盘事件
  */
 function handleKeydown(event) {
+  if (modalStack[modalStack.length - 1] !== modalRef.value) return
   if (event.key === 'Tab' && modalRef.value) {
     const items = focusableElements()
     const first = items[0] || modalRef.value
@@ -246,15 +261,27 @@ function handleKeydown(event) {
 watch(modalRef, (modal, _, onCleanup) => {
   if (!modal) return
   const trigger = document.activeElement
+  const lower = modalStack[modalStack.length - 1]
+  if (!lower) previousOverflow = document.body.style.overflow
+  modalStack.push(modal)
   emit('open')
   document.addEventListener('keydown', handleKeydown)
   document.body.style.overflow = 'hidden'
   const first = focusableElements()[0] || modal
   first.focus()
+  lower?.setAttribute('inert', '')
+  lower?.setAttribute('aria-hidden', 'true')
   onCleanup(() => {
     document.removeEventListener('keydown', handleKeydown)
-    document.body.style.overflow = ''
-    trigger?.focus()
+    const index = modalStack.indexOf(modal)
+    modalStack.splice(index, 1)
+    if (index !== modalStack.length) return
+    const top = modalStack[index - 1]
+    top?.removeAttribute('inert')
+    top?.removeAttribute('aria-hidden')
+    if (!top) document.body.style.overflow = previousOverflow
+    if (top && !top.contains(trigger)) top.focus()
+    else trigger?.focus()
   })
 })
 </script>

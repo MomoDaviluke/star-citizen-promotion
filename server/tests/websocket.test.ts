@@ -113,7 +113,7 @@ jest.unstable_mockModule('ws', () => ({
 
 // ---- Import after mocks ----------------------------------------------
 
-const { startWebSocket, sendToUser, broadcast, closeWebSocket } = await import('../src/websocket.js')
+const { disconnectUserSessions, startWebSocket, sendToUser, broadcast, closeWebSocket } = await import('../src/websocket.js')
 
 // ---- Helpers ---------------------------------------------------------
 
@@ -125,7 +125,7 @@ function createMockReq(ip = '127.0.0.1') {
 }
 
 function createMockHttpServer() {
-  return {} as any
+  return {} as import('node:http').Server
 }
 
 // ---- Tests -----------------------------------------------------------
@@ -305,6 +305,32 @@ describe('WebSocket Server', () => {
   })
 
   describe('认证', () => {
+    it('撤销时立即断开同一用户的全部连接，不影响其他用户', async () => {
+      startWebSocket(createMockHttpServer())
+      const sockets = ['u1', 'u1', 'u2'].map(userId => {
+        const ws = new MockWebSocket()
+        MockWSServer._instance!.simulateConnection(ws, createMockReq())
+        mockVerifyToken.mockReturnValueOnce({ userId, tokenVersion: 1 })
+        ws.emit('message', JSON.stringify({ type: 'auth', data: { token: 'valid' } }))
+        return ws
+      })
+      await Promise.resolve()
+      disconnectUserSessions('u1')
+      expect(sockets.map(ws => ws.closeCode)).toEqual([4001, 4001, undefined])
+    })
+
+    it('异步认证失败时跳过已关闭连接，避免未处理的拒绝', async () => {
+      startWebSocket(createMockHttpServer())
+      const ws = new MockWebSocket()
+      MockWSServer._instance!.simulateConnection(ws, createMockReq())
+      mockVerifyToken.mockReturnValueOnce({ userId: 'u1', tokenVersion: 0 })
+      const send = jest.spyOn(ws, 'send')
+      ws.emit('message', JSON.stringify({ type: 'auth', data: { token: 'old' } }))
+      ws.close()
+      await Promise.resolve()
+      expect(send).not.toHaveBeenCalled()
+    })
+
     it('有效 token 应该认证成功', async () => {
       startWebSocket(createMockHttpServer())
       const wss = MockWSServer._instance!

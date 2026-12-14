@@ -211,7 +211,7 @@ export default defineConfig(({ mode }) => {
            * @description 将 Vue 核心库单独打包，利用浏览器缓存
            */
           manualChunks(id) {
-            if (id.includes('node_modules/@sentry/')) {
+            if (id.includes('node_modules/@sentry') || id.endsWith('/src/services/sentrySdk.js')) {
               return 'vendor-sentry'
             }
             if (id.includes('node_modules/vue') || id.includes('node_modules/vue-router')) {

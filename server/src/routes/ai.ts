@@ -5,6 +5,7 @@
  */
 
 import { Router, type Request, type Response } from 'express'
+import logger from '../utils/logger.js'
 import rateLimit from 'express-rate-limit'
 import { aiConfig } from '../config/ai.js'
 import { getRegistry } from '../services/ai/providers/index.js'
@@ -42,15 +43,12 @@ function endStreamWithError(res: Response, emitted: boolean) {
   res.end(`event: error\ndata: ${JSON.stringify({ error })}\n\n`)
 }
 
-function sanitizeHistory(history: unknown, rejectLong = false) {
+function sanitizeHistory(history: unknown) {
   const messages: { role: 'user' | 'assistant'; content: string }[] = []
   if (!Array.isArray(history)) return messages
   for (const item of history) {
     if ((item?.role !== 'user' && item?.role !== 'assistant') || typeof item.content !== 'string') continue
-    if (item.content.length > 2000) {
-      if (rejectLong) return null
-      continue
-    }
+    if (item.content.length > 2000) continue
     messages.push({ role: item.role, content: item.content })
   }
   return messages.slice(-12)
@@ -109,9 +107,9 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    */
   router.post('/retrieve', rateLimit({ windowMs: 60_000, max: 10, standardHeaders: true, legacyHeaders: false }), async (req: Request, res: Response) => {
     const { question, history, sourceType } = req.body ?? {}
-    const safeHistory = sanitizeHistory(history, true)
-    if (!safeHistory || (typeof question === 'string' && question.length > 500)) {
-      res.status(400).json({ error: '问题最多 500 字，历史消息每条最多 2000 字' })
+    const safeHistory = sanitizeHistory(history)
+    if (typeof question === 'string' && question.length > 500) {
+      res.status(400).json({ error: '问题最多 500 字' })
       return
     }
     if (!question || typeof question !== 'string') {
@@ -131,7 +129,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       if (!signal.aborted) res.json(result)
     } catch {
       if (signal.aborted) return
-      console.error('[AI /retrieve] unavailable')
+      logger.error('[AI /retrieve] unavailable')
       res.status(500).json({ error: 'AI 服务暂时不可用' })
     }
   })
@@ -149,7 +147,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       const result = await deps.recruiterService.initSession()
       res.json(result)
     } catch {
-      console.error('[AI /recruiter/session] unavailable')
+      logger.error('[AI /recruiter/session] unavailable')
       res.status(500).json({ error: '创建会话失败' })
     }
   })
@@ -228,7 +226,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       const result = await deps.recruiterService.getSuggestions(sessionId)
       res.json(result)
     } catch {
-      console.error('[AI /recruiter/suggest] unavailable')
+      logger.error('[AI /recruiter/suggest] unavailable')
       res.status(500).json({ error: '获取推荐失败' })
     }
   })
@@ -255,7 +253,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       return
     }
     // history 白名单校验:仅接受 role/content 结构
-    const safeHistory = sanitizeHistory(history) ?? []
+    const safeHistory = sanitizeHistory(history)
 
     const signal = startStream(res)
     let emitted = false

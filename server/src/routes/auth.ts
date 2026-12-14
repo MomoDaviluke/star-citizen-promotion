@@ -4,12 +4,13 @@
  * @module server/routes/auth
  */
 
-import { Router, Request, Response, NextFunction } from 'express'
+import { Router, Request, Response, NextFunction, type CookieOptions } from 'express'
 import { body } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
 import { authenticate, AuthenticatedRequest } from '../middleware/auth.js'
 import { validate } from '../middleware/validator.js'
 import { authLimiter, refreshLimiter } from '../middleware/rateLimiters.js'
+import { disconnectUserSessions } from '../websocket.js'
 import { COOKIE_OPTIONS } from '../config/index.js'
 import {
   revokeUserSessions,
@@ -110,6 +111,7 @@ router.put(
       const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string }
       const result = await changePassword(req.user!.id, currentPassword, newPassword)
       res.cookie('auth_token', result.token, COOKIE_OPTIONS)
+      disconnectUserSessions(req.user!.id)
       res.json({ success: true, message: '密码修改成功' })
     } catch (error) {
       next(error)
@@ -133,8 +135,10 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next
 router.post('/logout', authenticate, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     await revokeUserSessions(req.user!.id)
-    const { httpOnly, secure, sameSite } = COOKIE_OPTIONS
-    res.clearCookie('auth_token', { httpOnly, secure, sameSite })
+    disconnectUserSessions(req.user!.id)
+    const clearOptions: CookieOptions = { ...COOKIE_OPTIONS }
+    delete clearOptions.maxAge
+    res.clearCookie('auth_token', clearOptions)
     res.json({ success: true, message: '登出成功' })
   } catch (error) {
     next(error)
