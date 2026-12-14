@@ -21,6 +21,7 @@
           <router-link to="/members">成员</router-link>
           <router-link to="/join">加入</router-link>
           <router-link to="/contact">联系</router-link>
+          <router-link to="/privacy">隐私说明</router-link>
           <router-link v-if="authStore.isAuthenticated" to="/profile">个人中心</router-link>
           <router-link v-else to="/login">登录</router-link>
         </nav>

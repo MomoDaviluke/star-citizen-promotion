@@ -14,7 +14,8 @@ const mockLogger = {
   debug: jest.fn()
 }
 
-jest.unstable_mockModule('../src/database/pool.js', () => ({ queryOne: async () => ({ token_version: 1 }) }))
+const queryOne = jest.fn(async () => ({ token_version: 1 }))
+jest.unstable_mockModule('../src/database/pool.js', () => ({ queryOne }))
 const mockVerifyToken = jest.fn()
 
 jest.unstable_mockModule('../src/utils/logger.js', () => ({
@@ -415,6 +416,32 @@ describe('WebSocket Server', () => {
       // 没有 token 时 handleAuth 直接 return，不发送任何消息
       expect(ws.sent.length).toBe(0)
     })
+  })
+
+  it('认证查询未完成时撤销会话，应拒绝迟到的认证结果', async () => {
+    startWebSocket(createMockHttpServer())
+    const ws = new MockWebSocket()
+    MockWSServer._instance!.simulateConnection(ws, createMockReq())
+    ws.sent = []
+    let finish!: (row: { token_version: number }) => void
+    queryOne.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    mockVerifyToken.mockReturnValueOnce({ userId: 'pending', tokenVersion: 1 })
+    ws.emit('message', Buffer.from(JSON.stringify({ type: 'auth', data: { token: 'test' } })))
+    expect(queryOne).toHaveBeenCalled()
+    disconnectUserSessions('pending')
+    finish({ token_version: 1 })
+    await Promise.resolve()
+    sendToUser('pending', { type: 'private' })
+    expect(ws.closeCode).toBe(4001)
+    expect(ws.sent).toEqual([])
+  })
+
+  it('发送异常保留错误消息', () => {
+    startWebSocket(createMockHttpServer())
+    const ws = new MockWebSocket()
+    ws.send = () => { throw new Error('send failed') }
+    MockWSServer._instance!.simulateConnection(ws, createMockReq())
+    expect(mockLogger.warn).toHaveBeenCalledWith('WebSocket 发送失败', { error: 'send failed' })
   })
 
   describe('消息路由', () => {

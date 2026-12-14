@@ -18,7 +18,7 @@ test('nginx owns security headers and preserves backend response metadata', () =
   expect(https).toContain('X-Content-Type-Options "nosniff"')
   expect(https).not.toContain('"nosiff"')
   const hidden = [...https.matchAll(/proxy_hide_header (.*?);/g)].map(match => match[1])
-  expect([...new Set(hidden)].sort()).toEqual(['Content-Security-Policy', 'Referrer-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options'])
+  expect([...new Set(hidden)].sort()).toEqual(['Content-Security-Policy', 'Referrer-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options', 'X-XSS-Protection'])
 })
 
 test('AI streams use a dedicated unbuffered upstream', () => {
@@ -38,8 +38,14 @@ test('frontend uses local fonts', () => {
 test('backend receives proxy, session, alert and log settings', () => {
   const backend = service('backend')
   expect(backend).toContain('JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}')
-  expect(backend).toContain('TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,uniquelocal}')
+  expect(backend).toContain('TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,172.30.0.10}')
   for (const key of monitors) expect(backend).toContain(key + '=${' + key + ':-')
+  expect(compose).toContain('subnet: 172.30.0.0/24')
+  for (const name of ['nginx', 'backend', 'mysql', 'postgres', 'redis', 'migrate', 'backup']) {
+    expect(service(name)).toMatch(/networks:\s+app_net:/)
+  }
+  expect(service('nginx')).toContain('ipv4_address: 172.30.0.10')
+  expect(read('.env.production.example')).toContain('TRUSTED_PROXIES=loopback,172.30.0.10')
   expect(backend).toContain('backend_logs:/app/logs')
   expect(backend).toContain('backend_data:/app/server/data')
   expect(backend).not.toContain('PGVECTOR_URL')
@@ -48,6 +54,8 @@ test('backend receives proxy, session, alert and log settings', () => {
 
 test('certbot deploy hook copies renewed certificates with restricted key permissions', () => {
   const reload = read('scripts/reload-nginx-after-cert.sh')
+  expect(reload).toContain('shasum -a 256')
+  expect(reload).toContain('[ -f ssl/fullchain.pem ] && [ -f ssl/privkey.pem ] || exit 0')
   expect(reload).toContain('nginx -t')
   expect(reload).toContain('nginx -s reload')
   const certbot = service('certbot')
@@ -65,10 +73,10 @@ test('backup image can optionally dump the vector database', () => {
     expect(service('backup')).toContain(key)
   }
   expect(service('backup')).toMatch(/postgres:\s+condition: service_healthy/)
-  expect(read('backup/crontab')).toContain('/proc/1/fd/1 2>&1')
+  expect(read('backup/crontab').trim()).toMatch(/0 3 \* \* \* \/backup\/backup.sh$/)
   expect(read('backup/Dockerfile')).toContain('postgresql16-client')
   const script = read('backup/backup.sh')
-  for (const token of ['command -v pg_dump', 'PG_PASSWORD', 'PGPASSWORD=', 'pg_dump ', 'mysqldump ']) {
+  for (const token of ['[ -w /proc/1/fd/1 ]', 'exec >>/proc/1/fd/1 2>&1', 'exec >>/var/log/backup.log 2>&1', 'command -v pg_dump', 'PG_PASSWORD', 'PGPASSWORD=', 'pg_dump ', 'mysqldump ']) {
     expect(script).toContain(token)
   }
 })

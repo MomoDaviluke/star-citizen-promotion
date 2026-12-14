@@ -53,6 +53,7 @@
         {{ isSubmitting ? '验证中...' : '登录' }}
         <span v-if="!isSubmitting" aria-hidden="true">→</span>
       </button>
+      <p>忘记密码？请联系舰队管理员协助重置。</p>
     </form>
     <p class="account-alternate">
       还没有账户？

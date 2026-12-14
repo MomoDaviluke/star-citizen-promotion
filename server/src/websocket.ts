@@ -27,6 +27,14 @@ interface ConnectionAttempt {
 
 let wss: WebSocketServer | null = null
 const clients = new Map<string, ClientInfo>()
+const recentlyRevoked = new Map<string, number>()
+
+function closeRevoked(id: string, client: ClientInfo): void {
+  clients.delete(id)
+  wsToClientId.delete(client.ws)
+  client.ws.close(4001, 'Session revoked')
+}
+
 /** WebSocket 实例到 clientId 的反向映射，用于 O(1) 心跳检测 */
 const wsToClientId = new Map<WebSocket, string>()
 
@@ -218,16 +226,18 @@ function safeSend(ws: WebSocket, data: string): void {
   try {
     ws.send(data)
   } catch (error) {
-    logger.warn('WebSocket 发送失败', { error })
+    logger.warn('WebSocket 发送失败', { error: error instanceof Error ? error.message : String(error) })
   }
 }
 
 export function disconnectUserSessions(userId: string): void {
+  const now = Date.now()
+  for (const [id, timestamp] of recentlyRevoked) {
+    if (now - timestamp > 60_000) recentlyRevoked.delete(id)
+  }
+  recentlyRevoked.set(userId, now)
   for (const [id, client] of clients) {
-    if (client.userId !== userId) continue
-    clients.delete(id)
-    wsToClientId.delete(client.ws)
-    client.ws.close(4001, 'Session revoked')
+    if (client.userId === userId) closeRevoked(id, client)
   }
 }
 
@@ -262,8 +272,14 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
 
   try {
     const decoded = verifyToken(data.token)
+    const startedAt = Date.now()
     const user = await queryOne<{ token_version: number }>('SELECT token_version FROM users WHERE id = ?', [decoded.userId])
     if (!clients.has(clientId) || client.ws.readyState !== WebSocket.OPEN) return
+    // 超出撤销记录保留期的查询也不能再用于授权。
+    if (Date.now() - startedAt > 60_000 || (recentlyRevoked.get(decoded.userId) ?? 0) >= startedAt) {
+      closeRevoked(clientId, client)
+      return
+    }
     if (!user || decoded.tokenVersion !== user.token_version) throw new Error('Session revoked')
     client.userId = decoded.userId
     safeSend(client.ws, JSON.stringify({

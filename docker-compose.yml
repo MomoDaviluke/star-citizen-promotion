@@ -13,6 +13,8 @@ services:
   # 数据库迁移服务（一次性运行）
   # ============================================
   migrate:
+    networks:
+      app_net:
     build:
       context: .
       dockerfile: Dockerfile
@@ -40,6 +42,8 @@ services:
   # 后端 API 服务
   # ============================================
   backend:
+    networks:
+      app_net:
     build:
       context: .
       dockerfile: Dockerfile
@@ -78,7 +82,7 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://localhost}
       - FRONTEND_URL=${FRONTEND_URL:-https://localhost}
       # 线上按实际受控反代 IP/CIDR 收窄，尤其是额外代理或共享宿主机网段。
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,uniquelocal}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,172.30.0.10}
       - MONITOR_WEBHOOK_URL=${MONITOR_WEBHOOK_URL:-}
       - MONITOR_WEBHOOK_FORMAT=${MONITOR_WEBHOOK_FORMAT:-generic}
       - MONITOR_THRESHOLDS=${MONITOR_THRESHOLDS:-}
@@ -130,6 +134,8 @@ services:
   # MySQL 数据库
   # ============================================
   mysql:
+    networks:
+      app_net:
     image: mysql:8.0
     restart: unless-stopped
     # 使用 mysql_native_password 认证插件，兼容 alpine mysql-client（mariadb-client）
@@ -160,6 +166,8 @@ services:
   # PostgreSQL + pgvector(向量知识库)
   # ============================================
   postgres:
+    networks:
+      app_net:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
@@ -186,6 +194,8 @@ services:
   # Redis(LLM 响应缓存)
   # ============================================
   redis:
+    networks:
+      app_net:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
@@ -208,6 +218,9 @@ services:
   # nginx 反向代理 + SSL 终止（production profile）
   # ============================================
   nginx:
+    networks:
+      app_net:
+        ipv4_address: 172.30.0.10
     build:
       context: .
       dockerfile: Dockerfile.nginx
@@ -242,6 +255,8 @@ services:
   # 数据库自动备份服务（production profile）
   # ============================================
   backup:
+    networks:
+      app_net:
     build:
       context: ./backup
     restart: unless-stopped
@@ -301,6 +316,12 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  app_net:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   backend_logs:

@@ -13,12 +13,12 @@ describe('站点配置', () => {
 
   describe('siteInfo 配置', () => {
     it('应包含必要的站点信息', () => {
-      expect(siteConfig.siteInfo).toBeDefined()
-      expect(siteConfig.siteInfo.name).toBeDefined()
+      expect(siteConfig.home.hero.title).toBe('第四舰队')
+      expect(siteConfig.siteInfo.name).toBe('第四舰队')
       expect(siteConfig.siteInfo.nameEn).toBeDefined()
       expect(siteConfig.siteInfo.description).toBeDefined()
       expect(siteConfig.siteInfo.version).toBeDefined()
-      expect(siteConfig.siteInfo.author).toBeDefined()
+      expect(siteConfig.siteInfo.author).toBe('第四舰队')
     })
 
     it('版本号应符合语义化版本规范', () => {

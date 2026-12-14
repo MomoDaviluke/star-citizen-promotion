@@ -185,7 +185,7 @@ curl -k https://localhost/
 | `DB_USER` | `app_user` | 数据库用户 |
 | `DB_NAME` | `star_citizen_promotion` | 数据库名 |
 | `DB_CONNECTION_LIMIT` | `20` | 连接池大小 |
-| `JWT_EXPIRES_IN` | `30d` | JWT 过期时间 |
+| `JWT_EXPIRES_IN` | `7d` | JWT 过期时间 |
 | `BCRYPT_SALT_ROUNDS` | `12` | bcrypt 加盐轮数 |
 | `RATE_LIMIT_WINDOW_MS` | `900000` | 限流窗口（15 分钟） |
 | `RATE_LIMIT_MAX` | `100` | 窗口内最大请求数 |
@@ -193,12 +193,14 @@ curl -k https://localhost/
 | `FRONTEND_URL` | `https://localhost` | 前端 URL（用于 CORS） |
 | `METRICS_ENABLED` | `true` | 是否启用 /metrics 端点 |
 | `METRICS_ALLOWED_IPS` | `127.0.0.1,::1` | /metrics 访问白名单 |
-| `WS_PORT` | `3001` | WebSocket 端口 |
+| `TRUSTED_PROXIES` | `loopback,172.30.0.10` | 仅信任本机和 app_net 中的 Nginx。若 172.30.0.0/24 冲突，同步调整子网、固定地址和信任列表，避免使用 uniquelocal |
 | `LOG_LEVEL` | `info` | 日志级别 |
 | `LOG_FILE_ENABLED` | `true` | 是否启用文件日志 |
 | `PG_USER` | `app_user` | pgvector 数据库用户（v1.5.0） |
 | `PG_DB` | `star_citizen_ai` | pgvector 数据库名（v1.5.0） |
-| `PGVECTOR_URL` | `postgres://app_user:${PG_PASSWORD}@postgres:5432/star_citizen_ai` | 向量库连接串（Docker 内用服务名 `postgres`） |
+| `PG_HOST` | `postgres` | Compose 固定注入服务名，与 PG_PASSWORD 同时设置时优先采用分离参数 |
+| `PG_PORT` | `5432` | Compose 固定注入，合法范围 1–65535，非法值回退 5432 |
+| `PGVECTOR_URL` | 可选 | 仅供裸机或本地开发使用，容器通过 PG_HOST、PG_PORT、PG_USER、PG_PASSWORD、PG_DB 连接 |
 | `REDIS_URL` | `redis://redis:6379` | Redis 连接串（Docker 内用服务名 `redis`） |
 | `DOUBAO_API_KEY` | - | 豆包 API Key（LLM Provider，至少配置一个） |
 | `DEEPSEEK_API_KEY` | - | DeepSeek API Key（LLM Provider） |
@@ -254,7 +256,9 @@ docker compose start backend
 
 ```bash
 # 查看备份服务日志
-docker compose logs backup
+docker compose --profile production logs backup
+# 容器无法追加写入 /proc/1/fd/1 时，查看回退日志
+docker compose --profile production exec backup tail -n 100 /var/log/backup.log
 
 # 查看已生成的备份文件
 ls -la backups/
@@ -326,7 +330,7 @@ WantedBy=timers.target
 
 执行 `systemctl daemon-reload && systemctl enable --now stellar-cert.timer`。用 `journalctl -u stellar-cert.service` 查看执行结果。
 
-首次执行或证书、私钥内容有变化时，脚本先执行 `nginx -t`，再执行 `nginx -s reload`。仅成功后记录摘要，失败会在下一轮重试。用 `docker compose --profile production logs certbot` 查看续期记录。
+证书或私钥尚未生成时，脚本直接正常退出。摘要优先用 `sha256sum`，没有时用 `shasum -a 256`。首次执行或证书、私钥内容有变化时，脚本先执行 `nginx -t`，再执行 `nginx -s reload`。仅成功后记录摘要，失败会在下一轮重试。用 `docker compose --profile production logs certbot` 查看续期记录。
 
 ### 自签名证书重新生成
 
@@ -385,7 +389,7 @@ docker compose logs -f backend
 # 查看最近 100 行
 docker compose logs --tail 100 nginx
 
-# 应用日志保存在 backend_logs 卷，备份日志由容器标准输出收集
+# 应用日志保存在 backend_logs 卷，备份日志优先写入容器标准输出，不可写时追加至容器内 /var/log/backup.log
 docker compose --profile production logs backup
 docker compose exec backend ls /app/logs/
 ```

@@ -75,6 +75,7 @@
 
 <script>
 const modalStack = []
+const previousAriaHidden = new WeakMap()
 let previousOverflow = ''
 </script>
 
@@ -269,19 +270,26 @@ watch(modalRef, (modal, _, onCleanup) => {
   document.body.style.overflow = 'hidden'
   const first = focusableElements()[0] || modal
   first.focus()
+  if (lower) previousAriaHidden.set(lower, lower.getAttribute('aria-hidden'))
   lower?.setAttribute('inert', '')
   lower?.setAttribute('aria-hidden', 'true')
   onCleanup(() => {
     document.removeEventListener('keydown', handleKeydown)
     const index = modalStack.indexOf(modal)
+    if (index === -1) return
     modalStack.splice(index, 1)
     if (index !== modalStack.length) return
     const top = modalStack[index - 1]
     top?.removeAttribute('inert')
-    top?.removeAttribute('aria-hidden')
+    if (top) {
+      const hidden = previousAriaHidden.get(top)
+      if (hidden == null) top.removeAttribute('aria-hidden')
+      else top.setAttribute('aria-hidden', hidden)
+      previousAriaHidden.delete(top)
+    }
     if (!top) document.body.style.overflow = previousOverflow
     if (top && !top.contains(trigger)) top.focus()
-    else trigger?.focus()
+    else if (trigger?.isConnected) trigger.focus()
   })
 })
 </script>

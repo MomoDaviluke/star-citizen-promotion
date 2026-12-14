@@ -132,6 +132,7 @@ async function refreshToken() {
 
 /**
  * 请求密码重置
+ * 以下两个重置接口保留供兼容测试使用，服务端目前返回 501，登录页引导联系管理员。
  * @param {string} email - 用户邮箱
  * @returns {Promise<Object>} 请求结果
  */

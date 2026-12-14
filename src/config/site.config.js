@@ -15,11 +15,11 @@ export const siteConfig = {
    * 站点基本信息
    */
   siteInfo: {
-    name: '星际公民团队站',
-    nameEn: 'Star Citizen Team Portal',
+    name: '第四舰队',
+    nameEn: 'Stellar Nexus',
     description: '面向星际公民玩家的团队门户，展示组织定位、核心成员、活动任务与招募信息',
     version: '1.0.0',
-    author: '星际公民战队',
+    author: '第四舰队',
     email: 'contact@star-citizen-team.cn',
     discord: 'https://discord.gg/star-citizen-cn',
     qqGroup: '',
@@ -50,7 +50,7 @@ export const siteConfig = {
   home: {
     hero: {
       badge: 'UEE STYLE ORGANIZATION PORTAL',
-      title: '星际公民战队',
+      title: '第四舰队',
       subtitle: '官方招募站',
       description: '面向星际公民玩家的团队门户，支持展示组织定位、核心成员、活动任务与招募信息。',
       primaryButton: {

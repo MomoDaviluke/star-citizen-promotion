@@ -5,6 +5,12 @@
 # @usage 由 crond 每天 03:00 自动调用
 # ============================================
 
+if [ -w /proc/1/fd/1 ] && ( : >>/proc/1/fd/1 ) 2>/dev/null; then
+    exec >>/proc/1/fd/1 2>&1
+else
+    exec >>/var/log/backup.log 2>&1
+fi
+
 set -e
 set -o pipefail
 

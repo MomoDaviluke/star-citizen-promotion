@@ -4,7 +4,12 @@ set -eu
 cd "$(dirname "$0")/.."
 umask 077
 state=ssl/.nginx-loaded.sha256
-current=$(sha256sum ssl/fullchain.pem ssl/privkey.pem)
+[ -f ssl/fullchain.pem ] && [ -f ssl/privkey.pem ] || exit 0
+if command -v sha256sum >/dev/null 2>&1; then
+    current=$(sha256sum ssl/fullchain.pem ssl/privkey.pem)
+else
+    current=$(shasum -a 256 ssl/fullchain.pem ssl/privkey.pem)
+fi
 if [ -f "$state" ] && [ "$(cat "$state")" = "$current" ]; then
     exit 0
 fi

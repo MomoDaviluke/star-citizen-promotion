@@ -18,9 +18,10 @@ it('masks text and blocks media in production replays', async () => {
   const options = init.mock.lastCall[0]
   expect(options.sendDefaultPii).toBe(false)
   const event = options.beforeSend({
-    request: { url: 'https://example.org/status?token=x' },
-    breadcrumbs: [{ data: { url: '/api?key=x', from: '/?a=b', to: '/next?secret=x' } }, {}]
+    request: { url: 'https://example.org/status#token=x', query_string: 'token=x' },
+    breadcrumbs: [{ data: { url: '/api?key=x', Token: 'x', apiKEY: 'x', secret: 'x', Password: 'x', receiptId: 'x', from: '/#a=b', to: '/next?secret=x' } }, {}]
   })
+  expect(event.request).not.toHaveProperty('query_string')
   expect(event.request.url).toBe('https://example.org/status')
   expect(event.breadcrumbs[0].data).toEqual({ url: '/api', from: '/', to: '/next' })
   expect(replayIntegration).toHaveBeenCalledWith({ maskAllText: true, blockAllMedia: true })

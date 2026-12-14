@@ -8,11 +8,16 @@ import pg from 'pg'
 import { aiConfig } from '../../config/ai.js'
 
 const { Pool } = pg
+const useParams = Boolean(process.env.PG_HOST && process.env.PG_PASSWORD)
+const port = /^\d+$/.test(process.env.PG_PORT || '') ? Number(process.env.PG_PORT) : 0
+if (useParams) {
+  process.stderr.write('[pgPool] Warning: PG_HOST and PG_PASSWORD take precedence over PGVECTOR_URL\n')
+}
 
 export const pgPool = new Pool({
-  ...(process.env.PG_HOST ? {
+  ...(useParams ? {
     host: process.env.PG_HOST,
-    port: Number(process.env.PG_PORT || 5432),
+    port: port >= 1 && port <= 65535 ? port : 5432,
     user: process.env.PG_USER,
     password: process.env.PG_PASSWORD,
     database: process.env.PG_DB,

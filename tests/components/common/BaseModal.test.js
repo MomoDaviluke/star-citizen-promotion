@@ -28,6 +28,29 @@ describe('BaseModal 组件', () => {
     vi.restoreAllMocks()
   })
 
+  it('中层先卸载时仍精确恢复底层 aria-hidden', async () => {
+    const lower = await openModal()
+    const dialog = document.querySelector('[role="dialog"]')
+    dialog.setAttribute('aria-hidden', 'false')
+    const middle = await openModal()
+    const upper = await openModal()
+    middle.unmount()
+    upper.unmount()
+    lower.unmount()
+    expect(dialog.getAttribute('aria-hidden')).toBe('false')
+  })
+
+  it('不尝试聚焦已移除的触发器', async () => {
+    const trigger = document.createElement('button')
+    document.body.append(trigger)
+    trigger.focus()
+    const focus = vi.spyOn(trigger, 'focus')
+    const modal = await openModal()
+    trigger.remove()
+    modal.unmount()
+    expect(focus).not.toHaveBeenCalled()
+  })
+
   it('栈顶独占键盘，关闭后恢复下层焦点和原始滚动状态', async () => {
     document.body.style.overflow = 'clip'
     const lower = await openModal({}, { default: '<button id="launch">打开</button>' })

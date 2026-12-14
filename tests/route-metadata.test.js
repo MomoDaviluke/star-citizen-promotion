@@ -3,6 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { applyRouteMetadata, getRouteMetadata, indexablePaths } from '../src/config/routeMetadata.js'
 
 describe('route metadata', () => {
+  it('indexes the privacy notice', () => {
+    expect(indexablePaths).toHaveLength(21)
+    expect(indexablePaths).toContain('/privacy')
+    expect(getRouteMetadata('/privacy')).toMatchObject({
+      title: '隐私说明 | 第四舰队', canonical: 'https://star-citizen-team.cn/privacy'
+    })
+  })
+
   it('shares the same absolute PNG before and after hydration', () => {
     const image = 'https://star-citizen-team.cn/og-cover.png'
     expect(getRouteMetadata('/').image).toBe(image)

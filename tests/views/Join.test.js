@@ -61,6 +61,7 @@ describe('Join 视图', () => {
   it('渲染申请表单、加入要求与流程步骤', async () => {
     const wrapper = await mountJoin()
     expect(wrapper.find('form').exists()).toBe(true)
+    expect(wrapper.find('form [to="/privacy"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('年满 16 周岁')
     expect(wrapper.text()).toContain('指挥官审核（1-3 天）')
   })

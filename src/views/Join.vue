@@ -185,6 +185,7 @@
                     <span v-if="isSubmitting" class="join-submit__signal" aria-hidden="true"></span>
                     {{ isSubmitting ? '提交中...' : '提交申请' }}
                   </button>
+                  <p>提交前请阅读<RouterLink to="/privacy">隐私说明</RouterLink>。</p>
                 </form>
                 <!-- 提交成功完整面板 -->
                 <Transition name="fade">

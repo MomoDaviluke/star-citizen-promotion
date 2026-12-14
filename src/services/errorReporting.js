@@ -44,10 +44,15 @@ export function initErrorReporting(app, router) {
       replaysSessionSampleRate: 0.01,
       replaysOnErrorSampleRate: 1.0,
       beforeSend(event) {
-        if (event.request?.url) event.request.url = event.request.url.split('?')[0]
+        delete event.request?.query_string
+        if (event.request?.url) event.request.url = event.request.url.split(/[?#]/, 1)[0]
         for (const { data } of event.breadcrumbs || []) {
+          if (!data) continue
+          for (const key of Object.keys(data)) {
+            if (/token|key|secret|password|receipt/i.test(key)) delete data[key]
+          }
           for (const key of ['url', 'from', 'to']) {
-            if (typeof data?.[key] === 'string') data[key] = data[key].split('?')[0]
+            if (typeof data[key] === 'string') data[key] = data[key].split(/[?#]/, 1)[0]
           }
         }
         if (event.exception) {

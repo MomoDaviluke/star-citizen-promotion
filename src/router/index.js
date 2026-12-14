@@ -25,7 +25,7 @@ const routes = [
     component: () => import('../views/Home.vue'),
     meta: {
       preload: true,
-      title: '星际公民团队官网 - 首页'
+      title: '第四舰队 - 首页'
     }
   },
   {
@@ -34,50 +34,56 @@ const routes = [
     component: () => import('../views/About.vue'),
     meta: {
       preload: true,
-      title: '团队介绍 - 星际公民团队官网'
+      title: '团队介绍 - 第四舰队'
     }
   },
   {
     path: '/members',
     name: '核心成员',
     component: () => import('../views/Members.vue'),
-    meta: { title: '核心成员 - 星际公民团队官网' }
+    meta: { title: '核心成员 - 第四舰队' }
   },
   {
     path: '/projects',
     name: '活动项目',
     component: () => import('../views/Projects.vue'),
-    meta: { title: '活动项目 - 星际公民团队官网' }
+    meta: { title: '活动项目 - 第四舰队' }
   },
   {
     path: '/fleet',
     name: '舰队展示',
     component: () => import('../views/Fleet.vue'),
-    meta: { title: '舰队展示 - 星际公民团队官网', preload: true }
+    meta: { title: '舰队展示 - 第四舰队', preload: true }
   },
   {
     path: '/fleet/:slug',
     name: '舰船详情',
     component: () => import('../views/ShipDetail.vue'),
-    meta: { title: '舰船详情 - 星际公民团队官网', preload: false }
+    meta: { title: '舰船详情 - 第四舰队', preload: false }
   },
   {
     path: '/calendar',
     name: '活动日历',
     component: () => import('../views/Calendar.vue'),
-    meta: { title: '活动日历 - 星际公民团队官网', preload: false }
+    meta: { title: '活动日历 - 第四舰队', preload: false }
   },
   {
     path: '/join',
     name: '加入我们',
     component: () => import('../views/Join.vue'),
-    meta: { title: '加入我们 - 星际公民团队官网', preload: true }
+    meta: { title: '加入我们 - 第四舰队', preload: true }
   },
   {
     path: '/contact',
     name: '联系我们',
     component: () => import('../views/Contact.vue'),
-    meta: { title: '联系我们 - 星际公民团队官网', preload: true }
+    meta: { title: '联系我们 - 第四舰队', preload: true }
+  },
+  {
+    path: '/privacy',
+    name: '隐私说明',
+    component: () => import('../views/Privacy.vue'),
+    meta: { title: '隐私说明 - 第四舰队' }
   },
   {
     path: '/login',
@@ -85,7 +91,7 @@ const routes = [
     component: () => import('../views/Login.vue'),
     meta: {
       guestOnly: true,
-      title: '登录 - 星际公民团队官网'
+      title: '登录 - 第四舰队'
     }
   },
   {
@@ -94,7 +100,7 @@ const routes = [
     component: () => import('../views/Register.vue'),
     meta: {
       guestOnly: true,
-      title: '注册 - 星际公民团队官网'
+      title: '注册 - 第四舰队'
     }
   },
   {
@@ -103,14 +109,14 @@ const routes = [
     component: () => import('../views/Profile.vue'),
     meta: {
       requiresAuth: true,
-      title: '个人中心 - 星际公民团队官网'
+      title: '个人中心 - 第四舰队'
     }
   },
   {
     path: '/application-status',
     name: '申请状态',
     component: () => import('../views/ApplicationStatus.vue'),
-    meta: { title: '申请状态 - 星际公民团队官网' }
+    meta: { title: '申请状态 - 第四舰队' }
   },
   {
     path: '/admin',
@@ -172,7 +178,7 @@ const routes = [
     path: '/:pathMatch(.*)*',
     name: '404',
     component: () => import('../views/NotFound.vue'),
-    meta: { title: '页面未找到 - 星际公民团队官网' }
+    meta: { title: '页面未找到 - 第四舰队' }
   }
 ]
 
