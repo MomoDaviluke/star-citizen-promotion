@@ -5,8 +5,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express'
-import jwt from 'jsonwebtoken'
-import { config } from '../config/index.js'
+import { verifyToken } from '../utils/jwt.js'
 import { ApiError } from './errorHandler.js'
 import { queryOne } from '../database/pool.js'
 
@@ -36,9 +35,9 @@ export async function authenticate(req: AuthenticatedRequest, _res: Response, ne
   }
 
   // 验证 JWT 签名和有效期
-  let decoded: { userId: string }
+  let decoded: ReturnType<typeof verifyToken>
   try {
-    decoded = jwt.verify(token, config.jwt.secret) as { userId: string }
+    decoded = verifyToken(token)
   } catch (err) {
     if ((err as Error).name === 'TokenExpiredError') {
       next(ApiError.unauthorized('认证令牌已过期'))
@@ -50,8 +49,8 @@ export async function authenticate(req: AuthenticatedRequest, _res: Response, ne
 
   // 验证用户是否仍然存在且未被禁用，防止已删除用户的 Token 继续有效
   try {
-    const user = await queryOne<{ id: string; role: string }>(
-      'SELECT id, role FROM users WHERE id = ?',
+    const user = await queryOne<{ token_version: number; id: string; role: string }>(
+      'SELECT id, token_version, role FROM users WHERE id = ?',
       [decoded.userId]
     )
 
@@ -60,6 +59,10 @@ export async function authenticate(req: AuthenticatedRequest, _res: Response, ne
       return
     }
 
+    if (decoded.tokenVersion !== user.token_version) {
+      next(ApiError.unauthorized('会话已失效，请重新登录'))
+      return
+    }
     req.user = {
       id: user.id,
       role: user.role
@@ -84,16 +87,16 @@ export async function optionalAuth(req: AuthenticatedRequest, _res: Response, ne
   }
 
   try {
-    const decoded = jwt.verify(token, config.jwt.secret) as { userId: string }
+    const decoded = verifyToken(token)
 
     // 查库验证用户是否仍然存在，与 authenticate 保持一致
     // 同时取出 email/username 供 applications 等路由做资源归属校验
-    const user = await queryOne<{ id: string; role: string; email: string; username: string }>(
-      'SELECT id, role, email, username FROM users WHERE id = ?',
+    const user = await queryOne<{ token_version: number; id: string; role: string; email: string; username: string }>(
+      'SELECT id, token_version, role, email, username FROM users WHERE id = ?',
       [decoded.userId]
     )
 
-    if (user) {
+    if (user && decoded.tokenVersion === user.token_version) {
       req.user = { id: user.id, role: user.role, email: user.email, username: user.username }
     }
   } catch {

@@ -44,6 +44,7 @@ for (const database of names) {
       run(database, /Migration check passed/)
       run(database, /0 applied/)
       assert.equal(await db.schema.hasColumn('applications', 'note'), true)
+      assert.equal(await db.schema.hasColumn('users', 'token_version'), true)
       assert.equal(await db.schema.hasTable('application_receipts'), true)
       assert.equal((await db('application_receipts')).length, 0)
       assert.equal((await db('members')).length, 0)

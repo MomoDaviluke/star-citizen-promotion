@@ -9,6 +9,7 @@ import { config } from '../config/index.js'
 
 interface TokenPayload {
   userId: string
+  tokenVersion: number
 }
 
 export function generateToken(payload: TokenPayload): string {
@@ -18,10 +19,14 @@ export function generateToken(payload: TokenPayload): string {
   })
 }
 
-export function verifyToken(token: string): string | jwt.JwtPayload {
-  return jwt.verify(token, config.jwt.secret, {
+export function verifyToken(token: string): TokenPayload {
+  const decoded = jwt.verify(token, config.jwt.secret, {
     issuer: 'star-citizen-api'
   })
+  if (typeof decoded === 'string' || typeof decoded.userId !== 'string' || typeof decoded.tokenVersion !== 'number') {
+    throw new Error('Invalid session claims')
+  }
+  return { userId: decoded.userId, tokenVersion: decoded.tokenVersion }
 }
 
 export function decodeToken(token: string): string | jwt.JwtPayload | null {

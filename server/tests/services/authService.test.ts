@@ -24,7 +24,7 @@ jest.unstable_mockModule('../../src/config/index.ts', () => ({
   }
 }))
 
-const { queryOne, transaction } = await import('../../src/database/pool.ts')
+const { query, queryOne, transaction } = await import('../../src/database/pool.ts')
 const { config } = await import('../../src/config/index.ts')
 const {
   registerUser,
@@ -32,6 +32,7 @@ const {
   getUserById,
   updateUserProfile,
   changePassword,
+  revokeUserSessions,
   refreshUserToken
 } = await import('../../src/services/authService.ts')
 
@@ -56,7 +57,7 @@ describe('authService', () => {
       })
 
       expect(result.user).toBeDefined()
-      expect(result.token).toBeDefined()
+      expect(jwt.decode(result.token)).toMatchObject({ tokenVersion: 1 })
       expect(conn.execute).toHaveBeenCalledTimes(2)
     })
 
@@ -83,13 +84,13 @@ describe('authService', () => {
         email: 't@e.com',
         role: 'member',
         avatar: null,
-        password_hash: passwordHash
+        token_version: 4, password_hash: passwordHash
       })
 
       const result = await loginUser('t@e.com', 'TestPass123')
 
       expect(result.user).toBeDefined()
-      expect(result.token).toBeDefined()
+      expect(jwt.decode(result.token)).toMatchObject({ tokenVersion: 4 })
     })
 
     it('无效邮箱应返回 401', async () => {
@@ -166,7 +167,10 @@ describe('authService', () => {
 
       transaction.mockImplementationOnce(async (cb) => cb(conn))
 
-      await expect(changePassword('u1', 'OldPass123', 'NewPass123')).resolves.toBeUndefined()
+      conn.execute.mockResolvedValueOnce([[{ token_version: 5 }]])
+      const { token } = await changePassword('u1', 'OldPass123', 'NewPass123')
+      expect(conn.execute.mock.calls[1][0]).toContain('token_version = token_version + 1')
+      expect(jwt.decode(token)).toMatchObject({ tokenVersion: 5 })
     })
 
     it('错误当前密码应返回 401', async () => {
@@ -182,8 +186,8 @@ describe('authService', () => {
 
   describe('refreshUserToken', () => {
     it('有效令牌应返回新令牌', async () => {
-      const token = jwt.sign({ userId: 'u1' }, config.jwt.secret, { expiresIn: '1h', issuer: 'star-citizen-api' })
-      queryOne.mockResolvedValueOnce({ id: 'u1', role: 'member' })
+      const token = jwt.sign({ userId: 'u1', tokenVersion: 4 }, config.jwt.secret, { expiresIn: '1h', issuer: 'star-citizen-api' })
+      queryOne.mockResolvedValueOnce({ id: 'u1', role: 'member', token_version: 4 })
 
       const result = await refreshUserToken(token)
 
@@ -195,9 +199,17 @@ describe('authService', () => {
     })
 
     it('过期令牌应返回 401', async () => {
-      const token = jwt.sign({ userId: 'u1' }, config.jwt.secret, { expiresIn: '-1s', issuer: 'star-citizen-api' })
+      const token = jwt.sign({ userId: 'u1', tokenVersion: 4 }, config.jwt.secret, { expiresIn: '-1s', issuer: 'star-citizen-api' })
 
       await expect(refreshUserToken(token)).rejects.toMatchObject({ statusCode: 401 })
     })
   })
+})
+
+it('revokes sessions and rejects refresh with the previous JWT', async () => {
+  const old = jwt.sign({ userId: 'u1', tokenVersion: 4 }, config.jwt.secret, { issuer: 'star-citizen-api' })
+  await revokeUserSessions('u1')
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('token_version = token_version + 1'), ['u1'])
+  queryOne.mockResolvedValueOnce({ id: 'u1', token_version: 5 })
+  await expect(refreshUserToken(old)).rejects.toMatchObject({ statusCode: 401 })
 })

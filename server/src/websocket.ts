@@ -9,6 +9,7 @@ import { Server as HttpServer, IncomingMessage } from 'node:http'
 import { WebSocketServer, WebSocket } from 'ws'
 import proxyAddr from 'proxy-addr'
 import { trustProxy } from './config/proxy.js'
+import { queryOne } from './database/pool.js'
 import { verifyToken } from './utils/jwt.js'
 import logger from './utils/logger.js'
 
@@ -218,7 +219,7 @@ function handleMessage(clientId: string, message: WSMessage): void {
 
   switch (message.type) {
     case 'auth':
-      handleAuth(clientId, message.data)
+      void handleAuth(clientId, message.data)
       break
     case 'ping':
       client.ws.send(JSON.stringify({ type: 'pong', timestamp: new Date().toISOString() }))
@@ -228,7 +229,7 @@ function handleMessage(clientId: string, message: WSMessage): void {
   }
 }
 
-function handleAuth(clientId: string, data?: { token?: string }): void {
+async function handleAuth(clientId: string, data?: { token?: string }): Promise<void> {
   const client = clients.get(clientId)
   if (!client || !data?.token) return
 
@@ -242,7 +243,10 @@ function handleAuth(clientId: string, data?: { token?: string }): void {
   }
 
   try {
-    const decoded = verifyToken(data.token) as { userId: string }
+    const decoded = verifyToken(data.token)
+    const user = await queryOne<{ token_version: number }>('SELECT token_version FROM users WHERE id = ?', [decoded.userId])
+    if (!clients.has(clientId)) return
+    if (!user || decoded.tokenVersion !== user.token_version) throw new Error('Session revoked')
     client.userId = decoded.userId
     client.ws.send(JSON.stringify({
       type: 'auth_success',

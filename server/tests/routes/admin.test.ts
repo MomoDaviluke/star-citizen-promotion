@@ -172,3 +172,11 @@ describe('POST /api/admin/clear-cache', () => {
     expect(res.body.success).toBe(false)
   })
 })
+
+it('applies the administrator limit to all three operations', async () => {
+  const app = createApp()
+  for (const req of [request(app).post('/api/admin/reset-db'), request(app).post('/api/admin/clear-cache'), request(app).get('/api/admin/cache-stats')]) {
+    const res = await req.set('Authorization', VALID_ADMIN_TOKEN).send({})
+    expect(res.headers['ratelimit-limit']).toBe('30')
+  }
+})

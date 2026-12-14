@@ -14,6 +14,7 @@ const mockLogger = {
   debug: jest.fn()
 }
 
+jest.unstable_mockModule('../src/database/pool.js', () => ({ queryOne: async () => ({ token_version: 1 }) }))
 const mockVerifyToken = jest.fn()
 
 jest.unstable_mockModule('../src/utils/logger.js', () => ({
@@ -304,7 +305,7 @@ describe('WebSocket Server', () => {
   })
 
   describe('认证', () => {
-    it('有效 token 应该认证成功', () => {
+    it('有效 token 应该认证成功', async () => {
       startWebSocket(createMockHttpServer())
       const wss = MockWSServer._instance!
       const ws = new MockWebSocket()
@@ -312,17 +313,22 @@ describe('WebSocket Server', () => {
       wss.simulateConnection(ws, createMockReq())
       ws.sent = []
 
-      mockVerifyToken.mockReturnValueOnce({ userId: 'user-42' })
+      mockVerifyToken.mockReturnValueOnce({ tokenVersion: 1, userId: 'user-42' })
 
       ws.emit('message', Buffer.from(JSON.stringify({
         type: 'auth',
         data: { token: 'valid-token' }
       })))
+      await Promise.resolve()
 
       expect(ws.sent.length).toBe(1)
       const msg = JSON.parse(ws.sent[0])
       expect(msg.type).toBe('auth_success')
       expect(msg.data.userId).toBe('user-42')
+      mockVerifyToken.mockReturnValueOnce({ tokenVersion: 0, userId: 'user-42' })
+      ws.emit('message', Buffer.from(JSON.stringify({ type: 'auth', data: { token: 'old' } })))
+      await Promise.resolve()
+      expect(JSON.parse(ws.sent[1]).type).toBe('auth_error')
     })
 
     it('无效 token 应该认证失败', () => {
@@ -386,22 +392,24 @@ describe('WebSocket Server', () => {
   })
 
   describe('消息路由', () => {
-    it('sendToUser 应该只发送给指定用户的客户端', () => {
+    it('sendToUser 应该只发送给指定用户的客户端', async () => {
       startWebSocket(createMockHttpServer())
       const wss = MockWSServer._instance!
 
       // 客户端 A 认证为 user-1
       const wsA = new MockWebSocket()
       wss.simulateConnection(wsA, createMockReq())
-      mockVerifyToken.mockReturnValueOnce({ userId: 'user-1' })
+      mockVerifyToken.mockReturnValueOnce({ tokenVersion: 1, userId: 'user-1' })
       wsA.emit('message', Buffer.from(JSON.stringify({ type: 'auth', data: { token: 'token-a' } })))
+      await Promise.resolve()
       wsA.sent = []
 
       // 客户端 B 认证为 user-2
       const wsB = new MockWebSocket()
       wss.simulateConnection(wsB, createMockReq())
-      mockVerifyToken.mockReturnValueOnce({ userId: 'user-2' })
+      mockVerifyToken.mockReturnValueOnce({ tokenVersion: 1, userId: 'user-2' })
       wsB.emit('message', Buffer.from(JSON.stringify({ type: 'auth', data: { token: 'token-b' } })))
+      await Promise.resolve()
       wsB.sent = []
 
       // 发送给 user-1
@@ -429,14 +437,15 @@ describe('WebSocket Server', () => {
       expect(JSON.parse(wsA.sent[0]).type).toBe('announcement')
     })
 
-    it('sendToUser 应该跳过已关闭的连接', () => {
+    it('sendToUser 应该跳过已关闭的连接', async () => {
       startWebSocket(createMockHttpServer())
       const wss = MockWSServer._instance!
 
       const ws = new MockWebSocket()
       wss.simulateConnection(ws, createMockReq())
-      mockVerifyToken.mockReturnValueOnce({ userId: 'user-3' })
+      mockVerifyToken.mockReturnValueOnce({ tokenVersion: 1, userId: 'user-3' })
       ws.emit('message', Buffer.from(JSON.stringify({ type: 'auth', data: { token: 'token' } })))
+      await Promise.resolve()
       ws.readyState = MockWebSocket.CLOSED
       ws.sent = []
 

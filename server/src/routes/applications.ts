@@ -4,6 +4,7 @@
  * @module server/routes/applications
  */
 
+import rateLimit from 'express-rate-limit'
 import { Router, Request, Response, NextFunction } from 'express'
 import { body, param } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
@@ -77,7 +78,7 @@ router.get('/by-email/:email', (_req: Request, res: Response) => {
   res.status(410).json({ success: false, error: '已改用申请回执。没有回执请联系招募组，无需重新提交。' })
 })
 
-router.post('/status', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/status', rateLimit({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false }), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const receipt = req.body?.receipt
     if (typeof receipt !== 'string' || !/^[0-9a-f]{64}$/.test(receipt)) {
@@ -93,6 +94,7 @@ router.post('/status', async (req: Request, res: Response, next: NextFunction) =
 
 router.post(
   '/',
+  rateLimit({ windowMs: 60_000, max: 10, standardHeaders: true, legacyHeaders: false }),
   optionalAuth,
   validate([
     body('name').trim().notEmpty().withMessage('姓名不能为空').isLength({ max: 50 }).withMessage('姓名长度不能超过 50 个字符'),

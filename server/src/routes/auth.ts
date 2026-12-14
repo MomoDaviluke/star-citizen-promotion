@@ -12,6 +12,7 @@ import { validate } from '../middleware/validator.js'
 import { authLimiter, refreshLimiter } from '../middleware/rateLimiters.js'
 import { COOKIE_OPTIONS } from '../config/index.js'
 import {
+  revokeUserSessions,
   registerUser,
   loginUser,
   getUserById,
@@ -50,7 +51,7 @@ router.post('/register', authLimiter, validate(registerValidation), async (req: 
   try {
     const result = await registerUser(req.body)
     res.cookie('auth_token', result.token, COOKIE_OPTIONS)
-    res.status(201).json({ success: true, message: '注册成功', data: result })
+    res.status(201).json({ success: true, message: '注册成功', data: { user: result.user } })
   } catch (error) {
     next(error)
   }
@@ -61,7 +62,7 @@ router.post('/login', authLimiter, validate(loginValidation), async (req: Reques
     const { email, password } = req.body as { email: string; password: string }
     const result = await loginUser(email, password)
     res.cookie('auth_token', result.token, COOKIE_OPTIONS)
-    res.json({ success: true, message: '登录成功', data: result })
+    res.json({ success: true, message: '登录成功', data: { user: result.user } })
   } catch (error) {
     next(error)
   }
@@ -107,7 +108,8 @@ router.put(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string }
-      await changePassword(req.user!.id, currentPassword, newPassword)
+      const result = await changePassword(req.user!.id, currentPassword, newPassword)
+      res.cookie('auth_token', result.token, COOKIE_OPTIONS)
       res.json({ success: true, message: '密码修改成功' })
     } catch (error) {
       next(error)
@@ -122,15 +124,21 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next
 
     const result = await refreshUserToken(token)
     res.cookie('auth_token', result.token, COOKIE_OPTIONS)
-    res.json({ success: true, message: '令牌刷新成功', data: result })
+    res.json({ success: true, message: '令牌刷新成功', data: { refreshed: true } })
   } catch (error) {
     next(error)
   }
 })
 
-router.post('/logout', authenticate, (_req: AuthenticatedRequest, res: Response) => {
-  res.clearCookie('auth_token', COOKIE_OPTIONS)
-  res.json({ success: true, message: '登出成功' })
+router.post('/logout', authenticate, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    await revokeUserSessions(req.user!.id)
+    const { httpOnly, secure, sameSite } = COOKIE_OPTIONS
+    res.clearCookie('auth_token', { httpOnly, secure, sameSite })
+    res.json({ success: true, message: '登出成功' })
+  } catch (error) {
+    next(error)
+  }
 })
 
 /**

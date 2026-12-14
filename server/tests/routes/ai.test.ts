@@ -16,6 +16,16 @@ describe('AI 路由', () => {
     app.use('/api/v1/ai', createAiRouter({ ragService: mockRagService }))
   })
 
+  it('bounds questions and sends only the last 12 whitelisted history entries', async () => {
+    const post = (body: object) => request(app).post('/api/v1/ai/retrieve').send(body)
+    await post({ question: 'a'.repeat(501) }).expect(400)
+    await post({ question: 'q', history: [{ role: 'user', content: 'a'.repeat(2001) }] }).expect(400)
+    expect(mockRagService.query).not.toHaveBeenCalled()
+    const history = Array.from({ length: 13 }, (_, i) => ({ role: 'user', content: String(i), extra: true }))
+    await post({ question: 'q', history: [...history, { role: 'system', content: 'secret' }] }).expect(200)
+    expect(mockRagService.query.mock.calls[0][0].history).toEqual(history.slice(1).map(({ role, content }) => ({ role, content })))
+  })
+
   it('GET /health 应返回 AI 服务状态', async () => {
     const res = await request(app).get('/api/v1/ai/health')
     expect(res.status).toBe(200)
@@ -56,6 +66,14 @@ describe('AI 招募官路由', () => {
     app = express()
     app.use(express.json())
     app.use('/api/v1/ai', createAiRouter({ ragService: mockRagService, recruiterService: mockRecruiterService }))
+  })
+
+  it('limits retrieval and session creation independently', async () => {
+    for (const [path, max] of [['retrieve', 10], ['recruiter/session', 20]] as const) {
+      const post = () => request(app).post('/api/v1/ai/' + path).send({ question: 'q' })
+      for (let i = 0; i < max; i++) await post().expect(200)
+      await post().expect(429)
+    }
   })
 
   it('POST /recruiter/session 应创建会话', async () => {

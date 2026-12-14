@@ -9,7 +9,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { config } from '../config/index.js'
 import { generateToken, verifyToken } from '../utils/jwt.js'
-import { queryOne, transaction } from '../database/pool.js'
+import { query, queryOne, transaction } from '../database/pool.js'
 import { ApiError } from '../middleware/errorHandler.js'
 
 export interface User {
@@ -52,7 +52,7 @@ export async function registerUser({ username, email, password }: {
       [userId, username, email, passwordHash, 'member']
     )
 
-    const token = generateToken({ userId })
+    const token = generateToken({ userId, tokenVersion: 1 })
 
     return {
       user: {
@@ -77,7 +77,8 @@ export async function loginUser(email: string, password: string): Promise<AuthRe
     role: string
     avatar: string | null
     password_hash: string
-  }>('SELECT id, username, email, role, avatar, password_hash FROM users WHERE email = ?', [email])
+    token_version: number
+  }>('SELECT id, username, email, role, avatar, password_hash, token_version FROM users WHERE email = ?', [email])
 
   if (!user) {
     throw ApiError.unauthorized('邮箱或密码错误')
@@ -88,7 +89,7 @@ export async function loginUser(email: string, password: string): Promise<AuthRe
     throw ApiError.unauthorized('邮箱或密码错误')
   }
 
-  const token = generateToken({ userId: user.id })
+  const token = generateToken({ userId: user.id, tokenVersion: user.token_version ?? 1 })
 
   return {
     user: {
@@ -165,10 +166,10 @@ export async function updateUserProfile(userId: string, { username, avatar }: {
 /**
  * 修改密码
  */
-export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
-  return transaction<void>(async (conn: PoolConnection) => {
+export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<{ token: string }> {
+  return transaction(async (conn: PoolConnection) => {
     const [rows] = await conn.execute<RowDataPacket[]>(
-      'SELECT password_hash FROM users WHERE id = ?',
+      'SELECT password_hash FROM users WHERE id = ? FOR UPDATE',
       [userId]
     )
 
@@ -184,19 +185,25 @@ export async function changePassword(userId: string, currentPassword: string, ne
     const newPasswordHash = await bcrypt.hash(newPassword, config.bcrypt.saltRounds)
 
     await conn.execute(
-      'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      'UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       [newPasswordHash, userId]
     )
+    const [updated] = await conn.execute<RowDataPacket[]>('SELECT token_version FROM users WHERE id = ?', [userId])
+    return { token: generateToken({ userId, tokenVersion: updated[0].token_version }) }
   })
 }
 
 /**
  * 刷新访问令牌
  */
+export async function revokeUserSessions(userId: string): Promise<void> {
+  await query('UPDATE users SET token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [userId])
+}
+
 export async function refreshUserToken(token: string): Promise<{ token: string }> {
-  let decoded: { userId: string }
+  let decoded: ReturnType<typeof verifyToken>
   try {
-    decoded = verifyToken(token) as { userId: string }
+    decoded = verifyToken(token)
   } catch (err) {
     if ((err as Error).name === 'TokenExpiredError') {
       throw ApiError.unauthorized('令牌已过期，请重新登录')
@@ -204,15 +211,16 @@ export async function refreshUserToken(token: string): Promise<{ token: string }
     throw ApiError.unauthorized('无效的认证令牌')
   }
 
-  const user = await queryOne<{ id: string; role: string }>(
-    'SELECT id, role FROM users WHERE id = ?',
+  const user = await queryOne<{ id: string; role: string; token_version: number }>(
+    'SELECT id, role, token_version FROM users WHERE id = ?',
     [decoded.userId]
   )
   if (!user) {
     throw ApiError.unauthorized('用户不存在')
   }
 
-  const newToken = generateToken({ userId: user.id })
+  if (decoded.tokenVersion !== user.token_version) throw ApiError.unauthorized('会话已失效，请重新登录')
+  const newToken = generateToken({ userId: user.id, tokenVersion: user.token_version })
 
   return { token: newToken }
 }

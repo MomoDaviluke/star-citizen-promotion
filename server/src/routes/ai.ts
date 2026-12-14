@@ -42,6 +42,20 @@ function endStreamWithError(res: Response, emitted: boolean) {
   res.end(`event: error\ndata: ${JSON.stringify({ error })}\n\n`)
 }
 
+function sanitizeHistory(history: unknown, rejectLong = false) {
+  const messages: { role: 'user' | 'assistant'; content: string }[] = []
+  if (!Array.isArray(history)) return messages
+  for (const item of history) {
+    if ((item?.role !== 'user' && item?.role !== 'assistant') || typeof item.content !== 'string') continue
+    if (item.content.length > 2000) {
+      if (rejectLong) return null
+      continue
+    }
+    messages.push({ role: item.role, content: item.content })
+  }
+  return messages.slice(-12)
+}
+
 export function createAiRouter(deps: AiRouterDeps): Router {
   const router = Router()
   router.use((_req, res, next) => {
@@ -93,8 +107,13 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * POST /api/v1/ai/retrieve
    * RAG 检索 + 回答
    */
-  router.post('/retrieve', async (req: Request, res: Response) => {
-    const { question, history, sourceType } = req.body
+  router.post('/retrieve', rateLimit({ windowMs: 60_000, max: 10, standardHeaders: true, legacyHeaders: false }), async (req: Request, res: Response) => {
+    const { question, history, sourceType } = req.body ?? {}
+    const safeHistory = sanitizeHistory(history, true)
+    if (!safeHistory || (typeof question === 'string' && question.length > 500)) {
+      res.status(400).json({ error: '问题最多 500 字，历史消息每条最多 2000 字' })
+      return
+    }
     if (!question || typeof question !== 'string') {
       res.status(400).json({ error: 'question is required and must be a string' })
       return
@@ -105,7 +124,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       const result = await deps.ragService.query({
         signal,
         question,
-        history: Array.isArray(history) ? history : [],
+        history: safeHistory,
         guild: { guildName: process.env.GUILD_NAME || 'Star Citizen 战队' },
         sourceType,
       })
@@ -121,7 +140,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * POST /api/v1/ai/recruiter/session
    * 创建新会话
    */
-  router.post('/recruiter/session', async (_req: Request, res: Response) => {
+  router.post('/recruiter/session', rateLimit({ windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false }), async (_req: Request, res: Response) => {
     if (!deps.recruiterService) {
       res.status(503).json({ error: '招募官服务未启用' })
       return
@@ -236,18 +255,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       return
     }
     // history 白名单校验:仅接受 role/content 结构
-    const safeHistory = Array.isArray(history)
-      ? history
-          .filter(
-            (m: unknown): m is { role: 'user' | 'assistant'; content: string } =>
-              !!m &&
-              typeof m === 'object' &&
-              ((m as { role?: string }).role === 'user' || (m as { role?: string }).role === 'assistant') &&
-              typeof (m as { content?: unknown }).content === 'string'
-          )
-          .slice(-12)
-          .map((m: { role: 'user' | 'assistant'; content: string }) => ({ role: m.role, content: m.content }))
-      : []
+    const safeHistory = sanitizeHistory(history) ?? []
 
     const signal = startStream(res)
     let emitted = false

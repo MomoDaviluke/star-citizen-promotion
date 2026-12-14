@@ -4,6 +4,7 @@
  * @module server/index
  */
 
+import { healthResponse } from './utils/health.js'
 import express, { Request, Response, NextFunction } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -104,8 +105,8 @@ const corsOptions: cors.CorsOptions = {
 
 if (config.nodeEnv === 'production') {
   // 生产环境必须配置 ALLOWED_ORIGINS
-  if (!process.env.ALLOWED_ORIGINS) {
-    logger.warn('ALLOWED_ORIGINS 未设置，CORS 将拒绝所有跨域请求')
+  if (!config.cors.allowedOrigins.length) {
+    logger.warn('ALLOWED_ORIGINS 和 FRONTEND_URL 均未设置，CORS 将拒绝所有跨域请求')
   }
   corsOptions.origin = (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
     if (!origin) {
@@ -268,12 +269,7 @@ app.get('/health', async (_req: Request, res: Response) => {
   const checks = await performHealthCheck()
   const allHealthy = checks.database
 
-  res.status(allHealthy ? 200 : 503).json({
-    status: allHealthy ? 'ok' : 'degraded',
-    timestamp: new Date().toISOString(),
-    uptime: Math.round(process.uptime()),
-    checks
-  })
+  res.status(allHealthy ? 200 : 503).json(healthResponse(checks, config.nodeEnv))
 })
 
 app.get('/health/live', (_req: Request, res: Response) => {

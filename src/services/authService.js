@@ -18,7 +18,7 @@ const BASE_URL = '/auth'
  * @param {Object} credentials - 登录凭证
  * @param {string} credentials.email - 邮箱
  * @param {string} credentials.password - 密码
- * @returns {Promise<Object>} 包含 token 和 user 的响应
+ * @returns {Promise<Object>} 包含 user 的响应
  */
 async function login(credentials) {
   if (!credentials?.email || !credentials?.password) {

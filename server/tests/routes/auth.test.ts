@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 import request from 'supertest'
 import express from 'express'
 
+const mockRevoke = jest.fn()
 const mockRegisterUser = jest.fn()
 const mockLoginUser = jest.fn()
 const mockGetUserById = jest.fn()
@@ -22,6 +23,7 @@ jest.unstable_mockModule('../../src/middleware/rateLimiters.js', () => ({
 }))
 
 jest.unstable_mockModule('../../src/services/authService.js', () => ({
+  revokeUserSessions: mockRevoke,
   registerUser: mockRegisterUser,
   loginUser: mockLoginUser,
   getUserById: mockGetUserById,
@@ -109,7 +111,9 @@ describe('POST /api/auth/register', () => {
 
     expect(res.status).toBe(201)
     expect(res.body.success).toBe(true)
-    expect(res.body.data.token).toBe('jwt-token-123')
+    expect(res.body.data).not.toHaveProperty('token')
+    expect(res.headers['set-cookie'][0]).toContain('auth_token=jwt-token-123')
+    expect(res.headers['set-cookie'][0]).toContain('HttpOnly')
     expect(mockRegisterUser).toHaveBeenCalledTimes(1)
   })
 
@@ -170,7 +174,9 @@ describe('POST /api/auth/login', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
-    expect(res.body.data.token).toBe('jwt-token-456')
+    expect(res.body.data).not.toHaveProperty('token')
+    expect(res.headers['set-cookie'][0]).toContain('auth_token=jwt-token-456')
+    expect(res.headers['set-cookie'][0]).toContain('HttpOnly')
   })
 
   it('无效凭证应返回错误', async () => {
@@ -320,7 +326,7 @@ describe('PUT /api/auth/password', () => {
   })
 
   it('正确密码应修改成功', async () => {
-    mockChangePassword.mockResolvedValueOnce(undefined)
+    mockChangePassword.mockResolvedValueOnce({ token: 'rotated' })
 
     const res = await request(app)
       .put('/api/auth/password')
@@ -330,6 +336,7 @@ describe('PUT /api/auth/password', () => {
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
     expect(res.body.message).toBe('密码修改成功')
+    expect(res.headers['set-cookie'][0]).toMatch(/auth_token=rotated.*HttpOnly/)
   })
 
   it('错误当前密码应返回错误', async () => {
@@ -382,7 +389,10 @@ describe('POST /api/auth/refresh', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
-    expect(res.body.data.token).toBe('new-jwt-token')
+    expect(res.body.data).not.toHaveProperty('token')
+    expect(res.headers['set-cookie'][0]).toContain('auth_token=new-jwt-token')
+    expect(res.headers['set-cookie'][0]).toContain('HttpOnly')
+    expect(res.body.data).toEqual({ refreshed: true })
   })
 
   it('无令牌应返回 401', async () => {
@@ -411,6 +421,8 @@ describe('POST /api/auth/logout', () => {
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
     expect(res.body.message).toBe('登出成功')
+    expect(mockRevoke).toHaveBeenCalledWith('user-1')
+    expect(res.headers['set-cookie'][0]).toContain('auth_token=;')
   })
 
   it('无令牌应返回 401', async () => {

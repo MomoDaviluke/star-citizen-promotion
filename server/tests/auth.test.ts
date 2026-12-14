@@ -93,8 +93,8 @@ describe('authenticate', () => {
 
   it('有效令牌应设置 req.user', async () => {
     req.headers.authorization = 'Bearer valid-token'
-    mockVerify.mockReturnValue({ userId: 1 })
-    mockQueryOne.mockResolvedValue({ id: '1', role: 'member' })
+    mockVerify.mockReturnValue({ userId: '1', tokenVersion: 1 })
+    mockQueryOne.mockResolvedValue({ token_version: 1, id: '1', role: 'member' })
 
     await authenticate(req, res, next)
 
@@ -104,7 +104,7 @@ describe('authenticate', () => {
 
   it('有效令牌但用户不存在应返回 401', async () => {
     req.headers.authorization = 'Bearer valid-token'
-    mockVerify.mockReturnValue({ userId: 99 })
+    mockVerify.mockReturnValue({ userId: '99', tokenVersion: 1 })
     mockQueryOne.mockResolvedValue(null)
 
     await authenticate(req, res, next)
@@ -118,7 +118,7 @@ describe('authenticate', () => {
 
   it('有效令牌但数据库查询异常应返回 500', async () => {
     req.headers.authorization = 'Bearer valid-token'
-    mockVerify.mockReturnValue({ userId: 1 })
+    mockVerify.mockReturnValue({ userId: '1', tokenVersion: 1 })
     mockQueryOne.mockRejectedValue(new Error('Connection refused'))
 
     await authenticate(req, res, next)
@@ -150,8 +150,8 @@ describe('optionalAuth', () => {
 
   it('有效令牌且用户存在时应设置 req.user', async () => {
     req.headers.authorization = 'Bearer valid-token'
-    mockVerify.mockReturnValue({ userId: 1 })
-    mockQueryOne.mockResolvedValue({ id: '1', role: 'member' })
+    mockVerify.mockReturnValue({ userId: '1', tokenVersion: 1 })
+    mockQueryOne.mockResolvedValue({ token_version: 1, id: '1', role: 'member' })
 
     await optionalAuth(req, res, next)
 
@@ -161,7 +161,7 @@ describe('optionalAuth', () => {
 
   it('有效令牌但用户不存在时应继续处理但不设置 user', async () => {
     req.headers.authorization = 'Bearer valid-token'
-    mockVerify.mockReturnValue({ userId: 99 })
+    mockVerify.mockReturnValue({ userId: '99', tokenVersion: 1 })
     mockQueryOne.mockResolvedValue(null)
 
     await optionalAuth(req, res, next)
@@ -276,4 +276,16 @@ describe('requireAdmin', () => {
     const error = next.mock.calls[0][0]
     expect(error.statusCode).toBe(403)
   })
+})
+
+it.each([undefined, 1])('rejects missing or stale tokenVersion %s', async tokenVersion => {
+  const req = { headers: { authorization: 'Bearer old' } }
+  const next = jest.fn()
+  mockVerify.mockReturnValue({ userId: '1', tokenVersion })
+  mockQueryOne.mockResolvedValue({ id: '1', token_version: 2 })
+  await authenticate(req, {}, next)
+  expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 401 })
+  await optionalAuth(req, {}, next)
+  expect(req.user).toBeUndefined()
+  expect(mockVerify).toHaveBeenCalledWith('old', expect.any(String), { issuer: 'star-citizen-api' })
 })

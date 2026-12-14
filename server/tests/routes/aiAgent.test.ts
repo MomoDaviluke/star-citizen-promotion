@@ -72,6 +72,7 @@ describe('AI Agent 路由', () => {
       { role: 'system', content: 'hack' }, // 非法 role → 过滤
       { role: 'user' },                    // 缺 content → 过滤
       ...Array.from({ length: 20 }, (_, i) => ({ role: 'user', content: `msg-${i}` })),
+      { role: 'assistant', content: 'x'.repeat(2001) },
     ]
     await request(buildApp(true)).post('/api/v1/ai/agent/chat').send({ message: 'hi', history: badHistory })
 

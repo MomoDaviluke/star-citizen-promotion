@@ -136,7 +136,6 @@ function createTestApp() {
     res.status(201).json({
       success: true,
       data: {
-        token: 'test-jwt-token',
         user: { id: 1, username, email }
       }
     })
@@ -155,7 +154,6 @@ function createTestApp() {
     res.json({
       success: true,
       data: {
-        token: 'test-jwt-token',
         user: { id: 1, email }
       }
     })
@@ -356,7 +354,7 @@ describe('认证接口', () => {
 
     expect(response.status).toBe(201)
     expect(response.body.success).toBe(true)
-    expect(response.body.data).toHaveProperty('token')
+    expect(response.body.data).not.toHaveProperty('token')
     expect(response.body.data).toHaveProperty('user')
   })
 

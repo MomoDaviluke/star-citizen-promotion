@@ -4,6 +4,7 @@
  * @module server/routes/admin
  */
 
+import { adminLimiter } from '../middleware/rateLimiters.js'
 import { Router, Response, NextFunction } from 'express'
 import { body } from 'express-validator'
 import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
@@ -22,6 +23,7 @@ const adminActionValidation = [
 
 router.post(
   '/reset-db',
+  adminLimiter,
   authenticate,
   requireAdmin,
   validate(adminActionValidation),
@@ -45,6 +47,7 @@ router.post(
 
 router.post(
   '/clear-cache',
+  adminLimiter,
   authenticate,
   requireAdmin,
   validate(adminActionValidation),
@@ -68,6 +71,7 @@ router.post(
 
 router.get(
   '/cache-stats',
+  adminLimiter,
   authenticate,
   requireAdmin,
   (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {

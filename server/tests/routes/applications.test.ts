@@ -333,3 +333,13 @@ describe('DELETE /api/applications/:id', () => {
     expect(res.status).toBe(401)
   })
 })
+
+it('limits submissions and receipt lookups independently per IP', async () => {
+  const app = createApp()
+  app.set('trust proxy', 1)
+  for (const [path, max] of [['', 10], ['/status', 30]] as const) {
+    const post = () => request(app).post('/api/applications' + path).set('X-Forwarded-For', '192.0.2.50').send({})
+    for (let i = 0; i < max; i++) expect((await post()).status).not.toBe(429)
+    await post().expect(429)
+  }
+})

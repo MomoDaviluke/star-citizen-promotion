@@ -119,7 +119,7 @@ export const config: AppConfig = {
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '3306', 10),
     user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || (nodeEnv === 'test' ? '' : ''),
+    password: process.env.DB_PASSWORD || '',
     name: process.env.DB_NAME || (nodeEnv === 'test' ? 'test_db' : 'star_citizen_promotion'),
     waitForConnections: true,
     connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10),
@@ -142,9 +142,8 @@ export const config: AppConfig = {
   },
 
   cors: {
-    allowedOrigins: process.env.ALLOWED_ORIGINS
-      ? process.env.ALLOWED_ORIGINS.split(',')
-      : [process.env.FRONTEND_URL || 'http://localhost:3000']
+    allowedOrigins: (process.env.ALLOWED_ORIGINS || process.env.FRONTEND_URL ||
+      (nodeEnv === 'production' ? '' : 'http://localhost:3000')).split(',').map(origin => origin.trim()).filter(Boolean)
   },
 
   logging: {
@@ -187,7 +186,7 @@ export function validateProductionConfig(): boolean {
   }
 
   if (config.nodeEnv === 'production') {
-    if (!process.env.ALLOWED_ORIGINS) {
+    if (!process.env.ALLOWED_ORIGINS && process.env.FRONTEND_URL) {
       process.stderr.write('⚠️ 警告: ALLOWED_ORIGINS not set. CORS will use FRONTEND_URL as fallback.\n')
     }
   }

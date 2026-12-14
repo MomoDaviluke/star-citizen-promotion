@@ -12,13 +12,14 @@ const originalTables = [
   'activity_logs', 'ships', 'events', 'event_participants', 'settings',
   'monitor_alerts', 'monitor_reports'
 ]
+const tokenVersionMigration = '20261214000001_add_user_token_version.js'
 const noteMigration = '20261212000001_add_application_note.js'
 const receiptMigration = '20261212000002_add_application_receipts.js'
 
 /** Never let Knex create its own ledger before identifying legacy untracked databases. */
 export async function checkSchema(read: ReadRows, requireLatest = true): Promise<void> {
   const files = (await readdir(migrationsDirectory)).filter(name => name.endsWith('.js')).sort()
-  if (files[12] !== noteMigration || files[13] !== receiptMigration) {
+  if (files[12] !== noteMigration || files[13] !== receiptMigration || files[14] !== tokenVersionMigration) {
     throw new Error('Database migrations missing or out of order')
   }
   const tables = new Set((await read(
@@ -36,6 +37,7 @@ export async function checkSchema(read: ReadRows, requireLatest = true): Promise
   const locks = await read('SELECT is_locked FROM knex_migrations_lock')
   if (locks.length !== 1 || locks[0].is_locked !== 0) throw new Error('Database migration lock is not clear')
   if (requireLatest && applied.length !== files.length) throw new Error('Pending migrations: run npm run db:migrate')
+  if (applied.includes(tokenVersionMigration)) await read('SELECT token_version FROM users LIMIT 0')
   if (applied.includes(noteMigration)) await read('SELECT note FROM applications LIMIT 0')
   if (applied.includes(receiptMigration)) {
     await read('SELECT digest, application_id FROM application_receipts LIMIT 0')

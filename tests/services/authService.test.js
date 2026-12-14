@@ -32,7 +32,6 @@ describe('authService', () => {
     it('应成功登录并返回用户数据', async () => {
       const mockResponse = {
         data: {
-          token: 'test-token',
           user: { id: 1, username: 'testuser', email: 'test@example.com' }
         }
       }
@@ -80,7 +79,7 @@ describe('authService', () => {
   describe('register', () => {
     it('应成功注册并返回数据', async () => {
       const mockResponse = {
-        data: { token: 'test-token', user: { id: 1, username: 'testuser' } }
+        data: { user: { id: 1, username: 'testuser' } }
       }
       httpClient.post.mockResolvedValue(mockResponse)
 
@@ -221,12 +220,12 @@ describe('authService', () => {
 
   describe('refreshToken', () => {
     it('应刷新令牌', async () => {
-      httpClient.post.mockResolvedValue({ data: { token: 'new-token' } })
+      httpClient.post.mockResolvedValue({ data: { refreshed: true } })
 
       const result = await authService.refreshToken()
 
       expect(httpClient.post).toHaveBeenCalledWith('/auth/refresh')
-      expect(result.token).toBe('new-token')
+      expect(result.refreshed).toBe(true)
     })
 
     it('刷新失败时应抛出错误', async () => {
