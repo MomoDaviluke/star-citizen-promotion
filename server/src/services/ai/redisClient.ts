@@ -4,21 +4,30 @@
  * @module server/services/ai/redisClient
  */
 
+import { CircuitBreaker } from '../../utils/circuitBreaker.js'
+import logger from '../../utils/logger.js'
 import { Redis } from 'ioredis'
 import { aiConfig } from '../../config/ai.js'
 import type { RedisLike } from './sessionStore.js'
 
 let _client: Redis | null = null
+const circuit = new CircuitBreaker({ name: 'redis' })
+
+export const getRedisCircuitState = () => circuit.getState()
+export const resetRedisCircuit = () => circuit.reset()
 
 export function getRedis(): Redis {
   if (!_client) {
     _client = new Redis(aiConfig.redisUrl, {
-      maxRetriesPerRequest: 3,
+      connectTimeout: 2000,
+      commandTimeout: 2000,
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 1,
       enableReadyCheck: true,
       lazyConnect: false,
     })
     _client.on('error', () => {
-      console.error('[redisClient] Connection error')
+      logger.warn('Redis 连接失败')
     })
   }
   return _client
@@ -28,16 +37,15 @@ export function getRedis(): Redis {
  * 缓存 JSON 数据
  */
 export async function cacheSet(key: string, value: unknown, ttlSeconds: number = aiConfig.cacheTtl): Promise<void> {
-  const client = getRedis()
-  await client.set(key, JSON.stringify(value), 'EX', ttlSeconds)
+  const payload = JSON.stringify(value)
+  await circuit.execute(() => getRedis().set(key, payload, 'EX', ttlSeconds))
 }
 
 /**
  * 读取缓存 JSON 数据,未命中返回 null
  */
 export async function cacheGet<T>(key: string): Promise<T | null> {
-  const client = getRedis()
-  const raw = await client.get(key)
+  const raw = await circuit.execute(() => getRedis().get(key))
   if (!raw) return null
   try {
     return JSON.parse(raw) as T
@@ -48,8 +56,10 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
 
 export async function closeRedis(): Promise<void> {
   if (_client) {
-    await _client.quit()
+    const client = _client
     _client = null
+    if (client.status && client.status !== 'ready') client.disconnect()
+    else await client.quit()
   }
 }
 
@@ -62,11 +72,10 @@ return 1
 `
 
 export function getRedisClient(): RedisLike {
-  const client = getRedis()
   return {
-    get: key => client.get(key),
-    set: (key, value, mode, ttl) => client.set(key, value, mode, ttl),
+    get: key => circuit.execute(() => getRedis().get(key)),
+    set: (key, value, mode, ttl) => circuit.execute(() => getRedis().set(key, value, mode, ttl)),
     compareAndSet: async (key, expected, value, ttl) =>
-      (await client.eval(SAVE_IF_CURRENT, 1, key, expected, value, ttl)) === 1,
+      (await circuit.execute(() => getRedis().eval(SAVE_IF_CURRENT, 1, key, expected, value, ttl))) === 1,
   }
 }

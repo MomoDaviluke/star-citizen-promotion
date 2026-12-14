@@ -76,17 +76,22 @@ export async function cleanupAuditLogs(): Promise<number> {
   }
 }
 
-export function startAuditCleanupJob(): void {
+export function startAuditCleanupJob(): () => void {
   const now = new Date()
   const next3am = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 3, 0, 0)
   const msUntil3am = next3am.getTime() - now.getTime()
 
-  setTimeout(() => {
+  let interval: NodeJS.Timeout | undefined
+  const initial = setTimeout(() => {
     cleanupAuditLogs()
-    setInterval(cleanupAuditLogs, 24 * 60 * 60 * 1000)
-  }, msUntil3am)
+    interval = setInterval(cleanupAuditLogs, 24 * 60 * 60 * 1000).unref()
+  }, msUntil3am).unref()
 
   logger.info('审计日志定时清理任务已启动', { firstRun: next3am.toISOString() })
+  return () => {
+    clearTimeout(initial)
+    clearInterval(interval)
+  }
 }
 
 export function auditLogger(req: AuthenticatedRequest, res: Response, next: NextFunction): void {

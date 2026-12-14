@@ -312,6 +312,8 @@ export function broadcast(message: Record<string, unknown>): void {
 
 export function closeWebSocket(): void {
   if (wss) {
+    // ws 等待所有客户端断开才发出 close，必须主动启动关闭握手。
+    for (const socket of wss.clients) socket.close(1001, '服务器关闭')
     wss.close()
     wss = null
   }

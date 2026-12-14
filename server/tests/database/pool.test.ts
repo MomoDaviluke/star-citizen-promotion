@@ -38,7 +38,9 @@ jest.unstable_mockModule('../../src/config/index.js', () => ({
       password: 'test',
       name: 'test_db',
       waitForConnections: true,
-      queueLimit: 0,
+      queueLimit: 100,
+      connectTimeout: 10000,
+      slowQueryMs: 500,
       connectionLimit: 10,
       timezone: '+00:00',
       charset: 'utf8mb4'
@@ -54,7 +56,29 @@ jest.unstable_mockModule('../../src/utils/logger.js', () => ({
   }
 }))
 
-const { query, queryOne, queryWithTiming, createPool, getPool, getPoolStatus, testConnection, transaction } = await import('../../src/database/pool.js')
+const { query, queryOne, queryWithTiming, createPool, getPoolStatus, testConnection, transaction } = await import('../../src/database/pool.js')
+
+it('配置有限队列与连接超时，慢查询只记录截断模板', async () => {
+  const mysql = (await import('mysql2/promise')).default
+  const logger = (await import('../../src/utils/logger.js')).default
+  await createPool()
+  expect(mysql.createPool).toHaveBeenCalledWith(expect.objectContaining({ queueLimit: 100, connectTimeout: 10000 }))
+  const clock = jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(501)
+  mockQuery.mockResolvedValueOnce([[]])
+  await query("SELECT 'private' WHERE id = ? " + 'x'.repeat(400), ['sensitive'])
+  clock.mockRestore()
+  expect(logger.warn).toHaveBeenCalledWith('检测到慢查询', { durationMs: 501, sql: expect.stringMatching(/^SELECT/) })
+  const log = JSON.stringify(logger.warn.mock.calls)
+  expect(log).not.toMatch(/private|sensitive|x{201}/)
+})
+
+it.each([{ code: 'POOL_ENQUEUELIMIT' }, { message: 'Queue limit reached.' }])('排队溢出返回 503 %j', async error => {
+  const { errorHandler } = await import('../../src/middleware/errorHandler.js')
+  const res = { status: jest.fn().mockReturnThis(), json: jest.fn(), setHeader: jest.fn() }
+  errorHandler(Object.assign(new Error(), error), { method: 'GET' } as never, res as never, jest.fn())
+  expect(res.status).toHaveBeenCalledWith(503)
+  expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '5')
+})
 
 describe('连接生命周期', () => {
   beforeEach(async () => {

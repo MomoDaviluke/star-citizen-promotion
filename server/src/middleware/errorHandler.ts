@@ -52,6 +52,7 @@ export class ApiError extends Error {
  * 全局错误处理中间件
  */
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
+  if (res.headersSent) return
   // Driver errors and stacks can contain submitted values. Correlate by ID instead.
   logger.error('请求错误', {
     requestId: (req as Request & { id?: string }).id,
@@ -71,6 +72,11 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
   }
 
   const errRecord = err as unknown as Record<string, unknown>
+  if (errRecord.code === 'POOL_ENQUEUELIMIT' || err.message?.includes('Queue limit reached')) {
+    res.setHeader('Retry-After', '5')
+    res.status(503).json({ success: false, error: '服务繁忙，请稍后重试' })
+    return
+  }
 
   if (err.name === 'ValidationError') {
     res.status(400).json({

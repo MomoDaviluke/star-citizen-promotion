@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('ioredis', () => {
   class MockRedis {
+    constructor(_url, public options) {}
     on = jest.fn()
     set = jest.fn(async () => 'OK')
     get = jest.fn(async () => null)
@@ -101,4 +102,33 @@ describe('redisClient', () => {
       expect(second).not.toBe(first)
     })
   })
+})
+it('断连后共享熔断，拒绝缓存与会话操作并快速降级', async () => {
+  const { getRedisCircuitState, resetRedisCircuit } = await import('../../../src/services/ai/redisClient.js')
+  const client = getRedis()
+  expect(client.options).toMatchObject({
+    connectTimeout: 2000, commandTimeout: 2000, maxRetriesPerRequest: 1, enableOfflineQueue: false
+  })
+  client.get.mockRejectedValue(new Error('offline'))
+  for (let i = 0; i < 5; i++) await expect(cacheGet('k')).rejects.toThrow('offline')
+  expect(getRedisCircuitState()).toBe('OPEN')
+  const session = getRedisClient()
+  const start = performance.now()
+  for (const call of [cacheGet('k'), cacheSet('k', 1), session.get('k'), session.set('k', 'v', 'EX', 1), session.compareAndSet('k', 'v', 'w', 1)]) {
+    await expect(call).rejects.toMatchObject({ name: 'CircuitOpenError' })
+  }
+  expect(performance.now() - start).toBeLessThan(50)
+  expect(client.get).toHaveBeenCalledTimes(5)
+  expect(client.set).not.toHaveBeenCalled()
+  expect(client.eval).not.toHaveBeenCalled()
+  const { createApp } = await import('../../../src/app.js')
+  const request = (await import('supertest')).default
+  const { app } = createApp()
+  const started = performance.now()
+  await request(app).post('/api/v1/ai/recruiter/session').expect(503, { error: '会话服务暂时不可用，请稍后重试' })
+  expect(performance.now() - started).toBeLessThan(200)
+  resetRedisCircuit()
+  expect(getRedisCircuitState()).toBe('CLOSED')
+  client.set.mockRejectedValueOnce(new Error('offline'))
+  await request(app).post('/api/v1/ai/recruiter/session').expect(503, { error: '会话服务暂时不可用，请稍后重试' })
 })

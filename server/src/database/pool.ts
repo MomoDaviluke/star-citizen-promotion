@@ -10,6 +10,11 @@ import logger from '../utils/logger.js'
 
 let pool: Pool | null = null
 
+function sanitizeSql(sql: string) {
+  return sql.replace(/'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|\/\*[\s\S]*?\*\/|(?:--|#)[^\n]*|\b\d+(?:\.\d+)?\b/g, '?')
+    .replace(/\s+/g, ' ').slice(0, 200)
+}
+
 export async function createPool(): Promise<Pool> {
   if (pool) {
     return pool
@@ -30,6 +35,7 @@ export async function createPool(): Promise<Pool> {
     connectionLimit,
     // 从统一配置读取 queueLimit，保持单一配置源
     queueLimit: config.database.queueLimit,
+    connectTimeout: config.database.connectTimeout,
     idleTimeout: 60000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,
@@ -89,8 +95,16 @@ export async function query<T = RowDataPacket[]>(sql: string, params: unknown[] 
   // 使用 query 而非 execute：mysql2 的 execute（预处理语句）对 LIMIT ? OFFSET ? 占位符
   // 会触发 "Incorrect arguments to mysqld_stmt_execute" 错误（驱动层参数类型推断问题）。
   // query 仍为参数化查询（客户端转义），不存在 SQL 注入风险。
-  const [rows] = await connection.query<RowDataPacket[]>(sql, normalizeParams(params) as never)
-  return rows as unknown as T
+  const start = Date.now()
+  try {
+    const [rows] = await connection.query<RowDataPacket[]>(sql, normalizeParams(params) as never)
+    return rows as unknown as T
+  } finally {
+    const durationMs = Date.now() - start
+    if (durationMs > config.database.slowQueryMs) {
+      logger.warn('检测到慢查询', { durationMs, sql: sanitizeSql(sql) })
+    }
+  }
 }
 
 /**

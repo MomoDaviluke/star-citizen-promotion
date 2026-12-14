@@ -6,6 +6,11 @@
 
 import './environment.js'
 
+function positiveInt(value: string | undefined, fallback: number) {
+  const n = Number(value)
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback
+}
+
 const nodeEnv = process.env.NODE_ENV || 'development'
 
 /**
@@ -44,6 +49,8 @@ export interface DatabaseConfig {
   waitForConnections: boolean
   connectionLimit: number
   queueLimit: number
+  connectTimeout: number
+  slowQueryMs: number
   timezone: string
   charset: string
 }
@@ -123,7 +130,9 @@ export const config: AppConfig = {
     name: process.env.DB_NAME || (nodeEnv === 'test' ? 'test_db' : 'star_citizen_promotion'),
     waitForConnections: true,
     connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10),
-    queueLimit: 0,
+    queueLimit: positiveInt(process.env.DB_QUEUE_LIMIT, 100),
+    connectTimeout: positiveInt(process.env.DB_CONNECT_TIMEOUT_MS, 10_000),
+    slowQueryMs: positiveInt(process.env.SLOW_QUERY_MS, 500),
     timezone: '+08:00',
     charset: 'utf8mb4'
   },

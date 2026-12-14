@@ -22,6 +22,7 @@ export interface AiRouterDeps {
 
 // POST 请求体读完不代表客户端断开；只监听尚未正常结束的响应。
 function responseSignal(res: Response): AbortSignal {
+  if (res.req?.signal) return res.req.signal
   const controller = new AbortController()
   res.once('close', () => {
     if (!res.writableEnded) controller.abort()
@@ -148,7 +149,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       res.json(result)
     } catch {
       logger.error('[AI /recruiter/session] unavailable')
-      res.status(500).json({ error: '创建会话失败' })
+      res.status(503).json({ error: '会话服务暂时不可用，请稍后重试' })
     }
   })
 
