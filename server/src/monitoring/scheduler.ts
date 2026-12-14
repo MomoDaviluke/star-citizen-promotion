@@ -77,6 +77,7 @@ export interface SchedulerLike {
 }
 
 export class MonitorScheduler {
+  private lockWarnAfter = 0
   private readonly acquireLock?: AcquireLock
   private readonly collector: MetricsCollector
   private readonly alertEngine: AlertEngine
@@ -119,6 +120,18 @@ export class MonitorScheduler {
     this.reportPurger = options.reportPurger
   }
 
+  private async claim(job: string, interval: number) {
+    try {
+      return await claimPeriod(this.acquireLock, job, interval)
+    } catch {
+      if (Date.now() >= this.lockWarnAfter) {
+        this.lockWarnAfter = Date.now() + 60_000
+        logger.warn('监控任务获取锁失败', { job })
+      }
+      return false
+    }
+  }
+
   /**
    * 执行一次采样与告警评估
    * @description 内部吞掉异常并计入健康统计：失败的 tick 不能让定时器中断，
@@ -129,7 +142,7 @@ export class MonitorScheduler {
     this.lastTickAt = Date.now()
 
     try {
-      if (!await claimPeriod(this.acquireLock, 'monitor', this.intervalMs)) return
+      if (!await this.claim('monitor', this.intervalMs)) return
       await this.maybePurge()
       const sample = await this.collector.collect()
       this.alertEngine.setRecentErrors(this.collector.recentErrors(this.snapshotErrors))
@@ -187,7 +200,7 @@ export class MonitorScheduler {
     if (!this.purger && !this.reportPurger) return
     const now = Date.now()
     if (now - this.lastPurgeAt < this.purgeIntervalMs) return
-    if (!await claimPeriod(this.acquireLock, 'purge', this.purgeIntervalMs)) return
+    if (!await this.claim('purge', this.purgeIntervalMs)) return
     this.lastPurgeAt = now
 
     if (this.purger) {

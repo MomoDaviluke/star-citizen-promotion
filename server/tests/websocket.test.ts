@@ -323,7 +323,10 @@ describe('WebSocket Server', () => {
     })
 
     it('撤销时立即断开同一用户的全部连接，不影响其他用户', async () => {
-      startWebSocket(createMockHttpServer())
+      const { LocalWsEventBus } = await import('../src/services/wsEventBus.js')
+      const bus = new LocalWsEventBus()
+      bus.publishRevoke = () => new Promise(() => {})
+      await startWebSocket(createMockHttpServer(), bus)
       const sockets = ['u1', 'u1', 'u2'].map(userId => {
         const ws = new MockWebSocket()
         MockWSServer._instance!.simulateConnection(ws, createMockReq())
@@ -332,8 +335,9 @@ describe('WebSocket Server', () => {
         return ws
       })
       await Promise.resolve()
-      disconnectUserSessions('u1')
+      const done = disconnectUserSessions('u1')
       expect(sockets.map(ws => ws.closeCode)).toEqual([4001, 4001, undefined])
+      expect(await Promise.race([done, Promise.resolve('blocked')])).toBeUndefined()
     })
 
     it('异步认证失败时跳过已关闭连接，避免未处理的拒绝', async () => {

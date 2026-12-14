@@ -240,8 +240,11 @@ function safeSend(ws: WebSocket, data: string): void {
 function revokeLocal(userId: string): void {
   const now = Date.now()
   for (const [id, timestamp] of recentlyRevoked) {
-    if (now - timestamp > 60_000) recentlyRevoked.delete(id)
+    if (now - timestamp <= 60_000) break
+    recentlyRevoked.delete(id)
   }
+  recentlyRevoked.delete(userId)
+  if (recentlyRevoked.size >= 10_000) recentlyRevoked.delete(recentlyRevoked.keys().next().value!)
   recentlyRevoked.set(userId, now)
   for (const [id, client] of clients) {
     if (client.userId === userId) closeRevoked(id, client)
@@ -317,7 +320,10 @@ function broadcastLocal(message: Record<string, unknown>): void {
   }
 }
 
-export const disconnectUserSessions = (id: string) => bus.publishRevoke(id)
+export async function disconnectUserSessions(id: string) {
+  revokeLocal(id)
+  void bus.publishRevoke(id, false).catch(() => logger.warn('WS 撤销发布失败'))
+}
 export const sendToUser = (id: string, message: Record<string, unknown>) => bus.publishToUser(id, message)
 export const broadcast = (message: Record<string, unknown>) => bus.publishBroadcast(message)
 

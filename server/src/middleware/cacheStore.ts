@@ -91,7 +91,7 @@ export interface HttpCacheStore {
   set(key: string, entry: CacheEntry, ttl: number, version: string): Promise<void>
   invalidateNamespace(name: string): Promise<void>
   clearAll(): Promise<number>
-  getStats(): Promise<{ mode: string; size: number | null }>
+  getStats(): Promise<{ mode: string; size: number | null; versions?: Record<string, string> }>
 }
 
 export class MemoryCacheStore implements HttpCacheStore {
@@ -115,7 +115,12 @@ export class MemoryCacheStore implements HttpCacheStore {
   async getStats() { return { mode: this.mode, ...this.cache.getStats() } }
 }
 
+const readSnapshot = `
+local version = redis.call('GET', KEYS[1]) or '0'
+return {version, redis.call('GET', 'httpcache:v' .. version .. ':' .. ARGV[1])}`
+
 interface Client {
+  eval(script: string, count: number, versionKey: string, key: string): Promise<unknown>
   get(key: string): Promise<string | null>
   set(key: string, value: string, mode: 'EX', ttl: number): Promise<unknown>
   incr(key: string): Promise<unknown>
@@ -131,8 +136,9 @@ export class RedisCacheStore implements HttpCacheStore {
     return this.run(async redis => (await redis.get('httpcache:ver:' + name)) ?? '0')
   }
   async get(key: string): Promise<Snapshot> {
-    const version = await this.version(key.split(/[/?]/)[2])
-    const raw = await this.run(redis => redis.get('httpcache:v' + version + ':' + key))
+    const versionKey = 'httpcache:ver:' + key.split(/[/?]/)[2]
+    const [version, raw] = await this.run(redis =>
+      redis.eval(readSnapshot, 1, versionKey, key)) as [string, string | null]
     return { version, entry: raw ? JSON.parse(raw) : undefined }
   }
   async set(key: string, entry: CacheEntry, ttl: number, version: string) {

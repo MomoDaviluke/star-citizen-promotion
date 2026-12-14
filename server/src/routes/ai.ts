@@ -5,8 +5,10 @@
  */
 
 import { Router, type Request, type Response } from 'express'
+import { trackStream } from '../utils/activeStreams.js'
 import logger from '../utils/logger.js'
-import { createRateLimiter } from '../middleware/rateLimiters.js'
+import rateLimit from 'express-rate-limit'
+import { buildLimiterOptions } from '../middleware/rateLimiters.js'
 import { aiConfig } from '../config/ai.js'
 import { getRegistry } from '../services/ai/providers/index.js'
 import type { RagService } from '../services/ai/ragService.js'
@@ -30,12 +32,16 @@ function responseSignal(res: Response): AbortSignal {
   return controller.signal
 }
 
+function cannotReply(res: Response, signal = res.req?.signal) {
+  return res.headersSent || res.locals.timedOut || signal?.aborted || res.destroyed || res.writableEnded
+}
+
 function startStream(res: Response): AbortSignal {
   res.setHeader('Content-Type', 'text/event-stream')
   res.setHeader('Cache-Control', 'no-store, no-transform')
   res.setHeader('Connection', 'keep-alive')
   res.setHeader('X-Accel-Buffering', 'no')
-  return responseSignal(res)
+  return trackStream(res, responseSignal(res))
 }
 
 function endStreamWithError(res: Response, emitted: boolean) {
@@ -58,6 +64,7 @@ function sanitizeHistory(history: unknown) {
 export function createAiRouter(deps: AiRouterDeps): Router {
   const router = Router()
   router.use((_req, res, next) => {
+    if (cannotReply(res)) return
     res.set('Cache-Control', 'private, no-store')
     next()
   })
@@ -67,28 +74,28 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * @description inline 定义以满足 CodeQL 静态分析(SEC-12)
    *              未登录: 10 次/分钟/IP
    */
-  const recruiterLimiter = createRateLimiter({
+  const recruiterLimiter = rateLimit(buildLimiterOptions({
     prefix: 'recruiter',
     windowMs: 60 * 1000,
     max: 10,
     message: { error: '请求过于频繁,请稍后再试' },
     standardHeaders: true,
     legacyHeaders: false,
-  })
+  }))
 
   /**
    * MCP Agent 限流器
    * @description Agent 单次对话可能触发多轮 LLM 调用与工具执行,成本更高,限流更紧:
    *              6 次/分钟/IP
    */
-  const agentLimiter = createRateLimiter({
+  const agentLimiter = rateLimit(buildLimiterOptions({
     prefix: 'agent',
     windowMs: 60 * 1000,
     max: 6,
     message: { error: '请求过于频繁,请稍后再试' },
     standardHeaders: true,
     legacyHeaders: false,
-  })
+  }))
 
   /**
    * GET /api/v1/ai/health
@@ -108,7 +115,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * POST /api/v1/ai/retrieve
    * RAG 检索 + 回答
    */
-  router.post('/retrieve', createRateLimiter({ prefix: 'retrieve', windowMs: 60_000, max: 10, standardHeaders: true, legacyHeaders: false }), async (req: Request, res: Response) => {
+  router.post('/retrieve', rateLimit(buildLimiterOptions({ prefix: 'retrieve', windowMs: 60_000, max: 10, standardHeaders: true, legacyHeaders: false })), async (req: Request, res: Response) => {
+    if (cannotReply(res)) return
     const { question, history, sourceType } = req.body ?? {}
     const safeHistory = sanitizeHistory(history)
     if (typeof question === 'string' && question.length > 500) {
@@ -129,9 +137,9 @@ export function createAiRouter(deps: AiRouterDeps): Router {
         guild: { guildName: process.env.GUILD_NAME || 'Star Citizen 战队' },
         sourceType,
       })
-      if (!signal.aborted) res.json(result)
+      if (!cannotReply(res, signal)) res.json(result)
     } catch {
-      if (signal.aborted) return
+      if (cannotReply(res, signal)) return
       logger.error('[AI /retrieve] unavailable')
       res.status(500).json({ error: 'AI 服务暂时不可用' })
     }
@@ -141,15 +149,18 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * POST /api/v1/ai/recruiter/session
    * 创建新会话
    */
-  router.post('/recruiter/session', createRateLimiter({ prefix: 'session', windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false }), async (_req: Request, res: Response) => {
+  router.post('/recruiter/session', rateLimit(buildLimiterOptions({ prefix: 'session', windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false })), async (_req: Request, res: Response) => {
+    if (cannotReply(res)) return
     if (!deps.recruiterService) {
       res.status(503).json({ error: '招募官服务未启用' })
       return
     }
+    const signal = responseSignal(res)
     try {
       const result = await deps.recruiterService.initSession()
-      res.json(result)
+      if (!cannotReply(res, signal)) res.json(result)
     } catch {
+      if (cannotReply(res, signal)) return
       logger.error('[AI /recruiter/session] unavailable')
       res.status(503).json({ error: '会话服务暂时不可用，请稍后重试' })
     }
@@ -160,6 +171,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * SSE 流式对话
    */
   router.post('/recruiter/chat', recruiterLimiter, async (req: Request, res: Response) => {
+    if (cannotReply(res)) return
     if (!deps.recruiterService) {
       res.status(503).json({ error: '招募官服务未启用' })
       return
@@ -185,6 +197,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
     try {
       // 获取画像用于 metadata 事件
       const session = await deps.recruiterService['sessionStore'].getSession(sessionId)
+      if (signal.aborted) return
       let profile = session?.profile || { playStyle: [], timeCommit: '', shipPref: [], skillLevel: '' }
 
       for await (const token of deps.recruiterService.chatStream(sessionId, message, signal)) {
@@ -214,6 +227,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    * 获取推荐问题
    */
   router.post('/recruiter/suggest', async (req: Request, res: Response) => {
+    if (cannotReply(res)) return
     if (!deps.recruiterService) {
       res.status(503).json({ error: '招募官服务未启用' })
       return
@@ -225,10 +239,12 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       return
     }
 
+    const signal = responseSignal(res)
     try {
       const result = await deps.recruiterService.getSuggestions(sessionId)
-      res.json(result)
+      if (!cannotReply(res, signal)) res.json(result)
     } catch {
+      if (cannotReply(res, signal)) return
       logger.error('[AI /recruiter/suggest] unavailable')
       res.status(500).json({ error: '获取推荐失败' })
     }
@@ -241,6 +257,7 @@ export function createAiRouter(deps: AiRouterDeps): Router {
    *              事件: token(文本片段) / tool_call(工具轨迹) / metadata / done / error
    */
   router.post('/agent/chat', agentLimiter, async (req: Request, res: Response) => {
+    if (cannotReply(res)) return
     if (!deps.agentService) {
       res.status(503).json({ error: 'Agent 服务未启用' })
       return

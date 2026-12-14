@@ -20,10 +20,6 @@ export async function createPool(): Promise<Pool> {
     return pool
   }
 
-  const connectionLimit = process.env.DB_CONNECTION_LIMIT
-    ? parseInt(process.env.DB_CONNECTION_LIMIT, 10)
-    : (process.env.NODE_ENV === 'production' ? 20 : 10)
-
   const dbConfig = {
     serverPublicKey: config.database.serverPublicKey,
     host: config.database.host,
@@ -32,7 +28,7 @@ export async function createPool(): Promise<Pool> {
     password: config.database.password,
     database: config.database.name,
     waitForConnections: config.database.waitForConnections,
-    connectionLimit,
+    connectionLimit: config.database.connectionLimit,
     // 从统一配置读取 queueLimit，保持单一配置源
     queueLimit: config.database.queueLimit,
     connectTimeout: config.database.connectTimeout,

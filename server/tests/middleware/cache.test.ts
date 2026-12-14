@@ -305,3 +305,24 @@ describe('setCacheRules', () => {
     expect(entry).toBeUndefined()
   })
 })
+
+it.each(['/api/auth/me', '/api/admin/me'])('never caches mounted private route %s despite public rule', async path => {
+  setCacheRules([{ path, public: true, ttl: 30 }])
+  const req = createMockReq({ originalUrl: path.replace('/api/', '/api/v1/') + '?a=1', path: path.slice(4) })
+  const res = createMockRes()
+  await cacheMiddleware({ skipAuthRoutes: true })(req, res, () => res.json({ success: true }))
+  expect(memoryCache.get('GET:' + path + '?a=1')).toBeUndefined()
+})
+
+it('TTL starts when the handler writes the response', async () => {
+  setCacheRules([{ path: '/api/slow', public: true, ttl: 30 }])
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(100)
+  try {
+    const res = createMockRes()
+    await cacheMiddleware()(createMockReq({ path: '/api/slow' }), res, () => {
+      clock.mockReturnValue(5000)
+      res.json({ success: true })
+    })
+    expect(memoryCache.get('GET:/api/slow')?.timestamp).toBe(5000)
+  } finally { clock.mockRestore() }
+})

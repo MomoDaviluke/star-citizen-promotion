@@ -203,7 +203,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
 
   /**
    * HTTP 缓存中间件
-   * @description 对读密集端点启用 TTL 内存缓存 + ETag 条件请求
+   * @description 对读密集端点启用 Redis 或本机 TTL 缓存 + ETag 条件请求
    *              已认证路由（/api/auth/*、/api/admin/*）跳过缓存
    */
   const publicCache = cacheMiddleware({ skipAuthRoutes: true })

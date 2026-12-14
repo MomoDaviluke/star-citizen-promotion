@@ -1,3 +1,4 @@
+import logger from './logger.js'
 import { randomUUID } from 'node:crypto'
 import { getRedis, redisCircuit, sharedRedisEnabled } from '../services/ai/redisClient.js'
 
@@ -33,8 +34,21 @@ export async function redisLock(client: Client, key: string, ttlMs: number): Pro
 }
 
 const local = new InMemoryLock()
-export const acquireLock: AcquireLock = (key, ttl) =>
-  sharedRedisEnabled() ? redisLock(getRedis(), key, ttl) : local.acquire(key, ttl)
+let warnAfter = 0
+export const acquireLock: AcquireLock = async (key, ttl) => {
+  const fallback = (process.env.RUN_MODE || 'all') === 'all' || process.env.LOCK_FALLBACK_IN_MEMORY === 'true'
+  if (!sharedRedisEnabled() && fallback) return local.acquire(key, ttl)
+  try {
+    if (sharedRedisEnabled()) return await redisLock(getRedis(), key, ttl)
+  } catch {
+    // 只有 Redis 异常才允许降级，NX 未命中表示锁已被占用。
+  }
+  if (Date.now() >= warnAfter) {
+    warnAfter = Date.now() + 60_000
+    logger.warn('Redis 锁不可用', { fallback })
+  }
+  return fallback ? local.acquire(key, ttl) : null
+}
 
 // 任务结束不提前释放周期标记，错峰启动的副本也只能执行一次。
 export async function claimPeriod(acquire: AcquireLock | undefined, job: string, interval: number) {

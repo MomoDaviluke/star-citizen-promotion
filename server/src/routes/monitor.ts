@@ -7,7 +7,8 @@
 
 import { Router, Request, Response, NextFunction, RequestHandler } from 'express'
 import express from 'express'
-import { createRateLimiter } from '../middleware/rateLimiters.js'
+import rateLimit from 'express-rate-limit'
+import { buildLimiterOptions } from '../middleware/rateLimiters.js'
 import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
 import { ApiError } from '../middleware/errorHandler.js'
 import type { MetricsCollector } from '../monitoring/collector.js'
@@ -72,14 +73,14 @@ export interface MonitorRouterDeps {
  * 回报限流：单 IP 每分钟 10 次。
  * 该端点匿名可访问，必须限制写入速率以免被刷。
  */
-const defaultReportLimiter = createRateLimiter({
+const defaultReportLimiter = rateLimit(buildLimiterOptions({
   prefix: 'report',
   windowMs: 60 * 1000,
   limit: 10,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { success: false, error: '问题上报过于频繁，请稍后再试' }
-})
+}))
 
 /**
  * 解析请求体：同时接受 JSON 与纯文本

@@ -66,8 +66,8 @@ function matchRule(method: string, path: string): CacheRule | null {
   return null
 }
 
-function canonicalPath(req: Request): string {
-  return (req.originalUrl || req.path).split('?')[0].toLowerCase().replace(/^\/api\/v1\//, '/api/').replace(/\/$/, '')
+function normalizePath(req: Request): string {
+  return (req.originalUrl || (req.baseUrl || '') + req.path).split('?')[0].toLowerCase().replace(/^\/api\/v1\//, '/api/').replace(/\/$/, '')
 }
 
 /** 构建缓存键（包含排序后的查询参数，防止分页/筛选数据串台） */
@@ -97,11 +97,11 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
     }
 
     // 跳过认证路由（用户特定数据）
-    if (skipAuthRoutes && (req.path.startsWith('/api/auth') || req.path.startsWith('/api/admin'))) {
+    const path = normalizePath(req)
+    if (skipAuthRoutes && /^\/api\/(auth|admin)(?:\/|$)/.test(path)) {
       return next()
     }
 
-    const path = canonicalPath(req)
     const rule = matchRule(req.method, path)
     if (!rule) {
       return next()
@@ -156,7 +156,7 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
         const entry: CacheEntry = {
           body: bodyStr,
           contentType,
-          timestamp: now,
+          timestamp: Date.now(),
           etag,
           hits: 0,
         }
@@ -185,7 +185,7 @@ export function cacheInvalidationMiddleware(req: Request, res: Response, next: N
     return next()
   }
 
-  const resource = canonicalPath(req).split('/').slice(0, 3).join('/')
+  const resource = normalizePath(req).split('/').slice(0, 3).join('/')
   if (matchRule('GET', resource)) {
     const cacheStore = activeCache()
     const invalidate = async () => {

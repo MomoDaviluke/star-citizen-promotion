@@ -41,7 +41,7 @@ jest.unstable_mockModule('../../src/config/index.js', () => ({
       queueLimit: 100,
       connectTimeout: 10000,
       slowQueryMs: 500,
-      connectionLimit: 10,
+      connectionLimit: 17,
       timezone: '+00:00',
       charset: 'utf8mb4'
     }
@@ -62,14 +62,15 @@ it('配置有限队列与连接超时，慢查询只记录截断模板', async (
   const mysql = (await import('mysql2/promise')).default
   const logger = (await import('../../src/utils/logger.js')).default
   await createPool()
-  expect(mysql.createPool).toHaveBeenCalledWith(expect.objectContaining({ queueLimit: 100, connectTimeout: 10000 }))
+  expect(mysql.createPool).toHaveBeenCalledWith(expect.objectContaining({ connectionLimit: 17, queueLimit: 100, connectTimeout: 10000 }))
   const clock = jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(501)
   mockQuery.mockResolvedValueOnce([[]])
-  await query("SELECT 'private' WHERE id = ? " + 'x'.repeat(400), ['sensitive'])
+  await query("SELECT 'it\\'s private', 'a''sensitive' WHERE id IN (" + '987654,'.repeat(500) + '1)', ['sensitive'])
   clock.mockRestore()
   expect(logger.warn).toHaveBeenCalledWith('检测到慢查询', { durationMs: 501, sql: expect.stringMatching(/^SELECT/) })
   const log = JSON.stringify(logger.warn.mock.calls)
-  expect(log).not.toMatch(/private|sensitive|x{201}/)
+  expect(logger.warn.mock.calls[0][1].sql.length).toBeLessThanOrEqual(200)
+  expect(log).not.toMatch(/private|sensitive|987654/)
 })
 
 it.each([{ code: 'POOL_ENQUEUELIMIT' }, { message: 'Queue limit reached.' }])('排队溢出返回 503 %j', async error => {

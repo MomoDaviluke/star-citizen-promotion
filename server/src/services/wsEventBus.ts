@@ -12,7 +12,7 @@ interface Handlers {
 }
 export interface WsEventBus {
   start(handlers: Handlers): Promise<void>
-  publishRevoke(id: string): Promise<void>
+  publishRevoke(id: string, local?: boolean): Promise<void>
   publishToUser(id: string, message: Message): Promise<void>
   publishBroadcast(message: Message): Promise<void>
   close(): Promise<void>
@@ -21,7 +21,7 @@ export interface WsEventBus {
 export class LocalWsEventBus implements WsEventBus {
   protected handlers?: Handlers
   async start(handlers: Handlers) { this.handlers = handlers }
-  async publishRevoke(id: string) { this.handlers?.revoke(id) }
+  async publishRevoke(id: string, local = true) { if (local) this.handlers?.revoke(id) }
   async publishToUser(id: string, message: Message) { this.handlers?.user(id, message) }
   async publishBroadcast(message: Message) { this.handlers?.broadcast(message) }
   async close() { this.handlers = undefined }
@@ -43,12 +43,15 @@ interface Publisher {
   disconnect(): void
 }
 interface Subscriber {
+  on(event: 'ready', handler: () => void): unknown
   on(event: 'message', handler: (channel: string, body: string) => void): unknown
   subscribe(...channels: string[]): Promise<unknown>
   disconnect(): void
 }
 
 export class RedisWsEventBus extends LocalWsEventBus {
+  private started = false
+  private subscribing = false
   private retry?: NodeJS.Timeout
   private readonly instanceId = randomUUID()
   private readonly circuit = new CircuitBreaker({ name: 'ws-pub' })
@@ -59,6 +62,9 @@ export class RedisWsEventBus extends LocalWsEventBus {
 
   override async start(handlers: Handlers) {
     this.handlers = handlers
+    if (this.started) return
+    this.started = true
+    this.sub.on('ready', () => { void this.subscribe() })
     this.sub.on('message', (channel, body) => {
       try {
         const { instanceId, id, message } = JSON.parse(body)
@@ -75,11 +81,16 @@ export class RedisWsEventBus extends LocalWsEventBus {
   }
 
   private async subscribe() {
+    if (!this.handlers || this.subscribing) return
+    clearTimeout(this.retry)
+    this.subscribing = true
     try {
       await this.sub.subscribe(...Object.values(channels))
     } catch {
       logger.warn('WS 总线订阅失败，保留本地投递')
       if (this.handlers) this.retry = setTimeout(() => void this.subscribe(), 5000).unref()
+    } finally {
+      this.subscribing = false
     }
   }
 
@@ -92,8 +103,8 @@ export class RedisWsEventBus extends LocalWsEventBus {
     }
   }
 
-  override publishRevoke(id: string) {
-    void super.publishRevoke(id)
+  override publishRevoke(id: string, local = true) {
+    if (local) void super.publishRevoke(id)
     return this.publish(channels.revoke, id)
   }
   override publishToUser(id: string, message: Message) {

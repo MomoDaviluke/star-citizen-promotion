@@ -4,7 +4,8 @@
  *              调度器自身故障必须可被外部发现，而不是静默死亡。
  */
 
-import { describe, it, expect, beforeEach } from '@jest/globals'
+import { describe, it, expect, beforeEach, jest } from '@jest/globals'
+import logger from '../../src/utils/logger.js'
 import { MonitorScheduler } from '../../src/monitoring/scheduler.js'
 import { MetricsCollector } from '../../src/monitoring/collector.js'
 import { AlertEngine } from '../../src/monitoring/alertEngine.js'
@@ -34,6 +35,19 @@ describe('MonitorScheduler 健康追踪', () => {
     collector = new MetricsCollector(makeDeps(), { capacity: 5 })
     alertEngine = new AlertEngine({ repository: new InMemoryAlertRepository() })
     scheduler = new MonitorScheduler(collector, alertEngine)
+  })
+
+  it('锁异常限频告警，不重复写采样错误', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => logger)
+    try {
+      const subject = new MonitorScheduler(collector, alertEngine, { acquireLock: async () => { throw Error('offline') } })
+      await subject.tick()
+      await subject.tick()
+      expect(error).not.toHaveBeenCalled()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(subject.getHealth().lastSuccessAt).toBeNull()
+    } finally { jest.restoreAllMocks() }
   })
 
   it('初始状态为未运行且无自警', () => {

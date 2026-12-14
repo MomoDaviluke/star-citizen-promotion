@@ -33,7 +33,7 @@ export function normalizeClientIp(ip: string) {
 
 type LimiterOptions = Partial<Options> & { prefix: string }
 
-export function limiterOptions({ prefix, message, ...options }: LimiterOptions): Partial<Options> {
+export function buildLimiterOptions({ prefix, message, ...options }: LimiterOptions): Partial<Options> {
   return {
     standardHeaders: true, legacyHeaders: false,
     ...options,
@@ -43,8 +43,10 @@ export function limiterOptions({ prefix, message, ...options }: LimiterOptions):
   }
 }
 
+export const limiterOptions = buildLimiterOptions
+
 export function createRateLimiter(options: LimiterOptions) {
-  return rateLimit(limiterOptions(options))
+  return rateLimit(buildLimiterOptions(options))
 }
 
 /**

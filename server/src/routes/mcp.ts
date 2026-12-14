@@ -9,7 +9,8 @@
 
 import { Router, type Request, type Response } from 'express'
 import logger from '../utils/logger.js'
-import { createRateLimiter } from '../middleware/rateLimiters.js'
+import rateLimit from 'express-rate-limit'
+import { buildLimiterOptions } from '../middleware/rateLimiters.js'
 import { McpServer } from '../mcp/mcpServer.js'
 import { JsonRpcErrorCode, type JsonRpcRequest, type JsonRpcResponse } from '../mcp/types.js'
 
@@ -21,14 +22,14 @@ export interface McpRouterDeps {
  * MCP 限流器
  * @description inline 定义以满足 CodeQL 静态分析(SEC-12)；30 次/分钟/IP
  */
-const mcpLimiter = createRateLimiter({
+const mcpLimiter = rateLimit(buildLimiterOptions({
   prefix: 'mcp',
   windowMs: 60 * 1000,
   max: 30,
   message: { error: 'MCP 请求过于频繁,请稍后再试' },
   standardHeaders: true,
   legacyHeaders: false,
-})
+}))
 
 export function createMcpRouter(deps: McpRouterDeps): Router {
   const router = Router()

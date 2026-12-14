@@ -3,7 +3,13 @@ import { RedisCacheStore } from '../../src/middleware/cacheStore.js'
 test('two nodes invalidate by version, including late fills and clearAll, without scanning keys', async () => {
   const data = new Map<string, string>()
   const redis = {
-    async get(k: string) { return data.get(k) ?? null },
+    async get() { throw Error('split read') },
+    async eval(script: string, count: number, versionKey: string, cacheKey: string) {
+      expect(script).toMatch(/GET.*KEYS.*GET.*ARGV/s)
+      expect(count).toBe(1)
+      const version = data.get(versionKey) ?? '0'
+      return [version, data.get('httpcache:v' + version + ':' + cacheKey) ?? null]
+    },
     async set(k: string, v: string) { data.set(k, v) },
     async incr(k: string) { data.set(k, String(Number(data.get(k) ?? 0) + 1)) },
     keys() { throw Error('must never scan') },

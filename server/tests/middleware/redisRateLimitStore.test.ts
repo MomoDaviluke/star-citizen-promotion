@@ -31,3 +31,31 @@ test('atomic shared window resets and falls back to local 429 on disconnection',
   const response = await request(a).get('/').expect(429)
   expect(response.body).toEqual({ success: false, error: expect.any(String) })
 })
+
+test.each([
+  ['::', '0:0:0:0::/64'], ['::1', '0:0:0:0::/64'], ['fe80::1%eth0', 'fe80:0:0:0::/64'],
+  ['::ffff:' + [203, 0, 113, 9].join('.'), [203, 0, 113, 9].join('.')], ['invalid', 'invalid'],
+  ['::ffff:1.2.3.4', '1.2.3.4']
+])('normalize %s', (ip, expected) => expect(normalizeClientIp(ip)).toBe(expected))
+
+test('missing TTL uses window and decrement returns a value', async () => {
+  const scripts: string[] = []
+  const store = new RedisRateLimitStore('ttl', { async eval(script) { scripts.push(script); return [1, -1] } })
+  store.init({ windowMs: 3000 } as never)
+  try {
+    const now = Date.now()
+    expect((await store.increment('ip')).resetTime.getTime()).toBeGreaterThanOrEqual(now + 3000)
+    await store.decrement('ip')
+    expect(scripts[1]).toMatch(/return 1/)
+  } finally { store.shutdown() }
+})
+
+test('local fallback evicts oldest key at capacity', async () => {
+  const store = new RedisRateLimitStore('bounded', { async eval() { throw Error('offline') } }, 2)
+  store.init({ windowMs: 60000 } as never)
+  try {
+    for (const key of ['a', 'b', 'c']) await store.increment(key)
+    expect((await store.increment('b')).totalHits).toBe(2)
+    expect((await store.increment('a')).totalHits).toBe(1)
+  } finally { store.shutdown() }
+})

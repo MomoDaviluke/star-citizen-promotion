@@ -1,4 +1,5 @@
 import type { EventEmitter } from 'node:events'
+import { closeActiveStreams } from '../utils/activeStreams.js'
 import logger from '../utils/logger.js'
 
 function fatalDetails(reason: unknown) {
@@ -12,6 +13,7 @@ function fatalDetails(reason: unknown) {
 
 type Stop = () => void | Promise<void>
 interface Hooks {
+  shutdownTimeoutMs?: number
   processLike?: Pick<EventEmitter, 'on'>
   exit?: (code: number) => void
   closeWebSocket: Stop
@@ -24,6 +26,7 @@ interface Hooks {
 
 interface HttpServer {
   close(done: (error?: Error) => void): void
+  closeAllConnections?(): void
   closeIdleConnections?(): void
 }
 
@@ -32,6 +35,21 @@ export function registerLifecycle(server: HttpServer | null, hooks: Hooks) {
   const exit = hooks.exit ?? process.exit
   let stopping = false
   let code = 0
+  let rejections = 0
+
+  function drainHttp() {
+    if (!server) return
+    return new Promise<void>((resolve, reject) => {
+      const grace = setTimeout(() => server.closeAllConnections?.(), 3000)
+      grace.unref()
+      server.close(error => {
+        clearTimeout(grace)
+        if (error) reject(error)
+        else resolve()
+      })
+      server.closeIdleConnections?.()
+    })
+  }
 
   async function shutdown() {
     if (stopping) return
@@ -39,20 +57,11 @@ export function registerLifecycle(server: HttpServer | null, hooks: Hooks) {
     const timer = setTimeout(() => {
       logger.error('优雅关闭超时，强制退出')
       exit(1)
-    }, 30_000)
+    }, hooks.shutdownTimeoutMs ?? 30_000)
     timer.unref()
 
-    const drained = new Promise<void>(resolve => {
-      if (!server) return resolve()
-      server.close(error => {
-        if (error) code = 1
-        resolve()
-      })
-      server.closeIdleConnections?.()
-    })
-    // 升级连接可能阻止 HTTP close 回调，先释放 WS。
-    const steps = { ws: hooks.closeWebSocket, audit: hooks.stopAudit, monitor: hooks.stopMonitor,
-      http: () => drained, mysql: hooks.closePool, pg: hooks.closePgPool, redis: hooks.closeRedis }
+    const steps = { streams: closeActiveStreams, ws: hooks.closeWebSocket, http: drainHttp,
+      audit: hooks.stopAudit, monitor: hooks.stopMonitor, mysql: hooks.closePool, pg: hooks.closePgPool, redis: hooks.closeRedis }
     for (const [resource, stop] of Object.entries(steps)) {
       try {
         await stop()
@@ -67,11 +76,12 @@ export function registerLifecycle(server: HttpServer | null, hooks: Hooks) {
   }
 
   for (const signal of ['SIGTERM', 'SIGINT']) events.on(signal, shutdown)
-  for (const event of ['uncaughtException', 'unhandledRejection']) {
-    events.on(event, (reason: unknown) => {
-      code = 1
-      logger.error(event, fatalDetails(reason))
-      void shutdown()
-    })
-  }
+  events.on('uncaughtException', (reason: unknown) => {
+    code = 1
+    logger.error('uncaughtException', fatalDetails(reason))
+    void shutdown()
+  })
+  events.on('unhandledRejection', (reason: unknown) => {
+    logger.error('unhandledRejection', { ...fatalDetails(reason), count: ++rejections })
+  })
 }

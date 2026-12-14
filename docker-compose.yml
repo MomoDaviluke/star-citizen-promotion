@@ -113,9 +113,10 @@ services:
       - PG_PASSWORD=${PG_PASSWORD:?PG_PASSWORD must be set}
       - PG_DB=${PG_DB:-star_citizen_ai}
       # 单机默认 all。集群将 backend 设为 api，另以同一镜像和数据库配置运行
-      # RUN_MODE=worker 的独立副本（无需发布端口，移除 HTTP 健康检查）。
+      # RUN_MODE=worker 的独立服务。Worker 不监听端口，不可沿用 /health/live 探针。
+      # 多进程模式必须启用共享 Redis，API 与 Worker 使用同一 REDIS_URL。
       - RUN_MODE=${RUN_MODE:-all}
-      - REDIS_URL=redis://redis:6379
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       - LLM_CACHE_TTL=${LLM_CACHE_TTL:-86400}
       - LLM_REQUEST_TIMEOUT_MS=${LLM_REQUEST_TIMEOUT_MS:-30000}
     volumes:

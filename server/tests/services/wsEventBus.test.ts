@@ -28,9 +28,26 @@ test('failed initial subscription retries without duplicating listeners and stop
     await bus.start({ revoke() {}, user() {}, broadcast() {} })
     await jest.advanceTimersByTimeAsync(5000)
     expect(sub.subscribe).toHaveBeenCalledTimes(2)
-    expect(sub.on).toHaveBeenCalledTimes(1)
+    expect(sub.on).toHaveBeenCalledTimes(2)
     await bus.close()
     await jest.advanceTimersByTimeAsync(5000)
     expect(sub.subscribe).toHaveBeenCalledTimes(2)
   } finally { jest.useRealTimers() }
+})
+
+test('start attaches once and ready restores subscriptions', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { RedisWsEventBus } = await import('../../src/services/wsEventBus.js')
+  const sub = Object.assign(new EventEmitter(), { subscribe: jest.fn(async () => 1), disconnect() {} })
+  const bus = new RedisWsEventBus({ publish: async () => 0, disconnect() {} }, sub)
+  const handlers = { revoke() {}, user() {}, broadcast() {} }
+  await bus.start(handlers)
+  await bus.start(handlers)
+  expect(sub.listenerCount('message')).toBe(1)
+  expect(sub.subscribe).toHaveBeenCalledTimes(1)
+  sub.emit('ready')
+  expect(sub.subscribe).toHaveBeenCalledTimes(2)
+  await bus.close()
+  sub.emit('ready')
+  expect(sub.subscribe).toHaveBeenCalledTimes(2)
 })

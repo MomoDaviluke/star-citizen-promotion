@@ -1,4 +1,4 @@
-import { MemoryStore, type Options, type Store } from 'express-rate-limit'
+import type { Options, Store } from 'express-rate-limit'
 import { getRedis, redisCircuit } from '../services/ai/redisClient.js'
 import logger from '../utils/logger.js'
 
@@ -12,15 +12,27 @@ interface Client {
 }
 
 export class RedisRateLimitStore implements Store {
-  private readonly local = new MemoryStore()
+  private readonly local = new Map<string, { totalHits: number; resetTime: Date }>()
   private windowMs = 0
   private warnAfter = 0
 
-  constructor(readonly prefix: string, private readonly client?: Client) {}
+  constructor(readonly prefix: string, private readonly client?: Client, private readonly capacity = 10_000) {}
 
   init(options: Options) {
     this.windowMs = options.windowMs
-    this.local.init(options)
+  }
+
+  private async incrementLocal(key: string) {
+    const now = Date.now()
+    let entry = this.local.get(key)
+    if (!entry || entry.resetTime.getTime() <= now) {
+      this.local.delete(key)
+      if (this.local.size >= this.capacity) this.local.delete(this.local.keys().next().value!)
+      entry = { totalHits: 0, resetTime: new Date(now + this.windowMs) }
+      this.local.set(key, entry)
+    }
+    entry.totalHits++
+    return { ...entry }
   }
 
   private async run<T>(key: string, script: string, parse: (result: unknown) => T, fallback: () => Promise<T>) {
@@ -40,18 +52,21 @@ export class RedisRateLimitStore implements Store {
   increment(key: string) {
     return this.run(key, increment, result => {
       const [totalHits, ttl] = result as [number, number]
-      return { totalHits, resetTime: new Date(Date.now() + ttl) }
-    }, () => this.local.increment(key))
+      return { totalHits, resetTime: new Date(Date.now() + (ttl > 0 ? ttl : this.windowMs)) }
+    }, () => this.incrementLocal(key))
   }
 
   decrement(key: string) {
-    return this.run(key, "if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end",
-      () => undefined, () => this.local.decrement(key))
+    return this.run(key, "if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end return 1",
+      () => undefined, async () => {
+        const entry = this.local.get(key)
+        if (entry && entry.totalHits > 0) entry.totalHits--
+      })
   }
 
   resetKey(key: string) {
-    return this.run(key, "return redis.call('DEL', KEYS[1])", () => undefined, () => this.local.resetKey(key))
+    return this.run(key, "return redis.call('DEL', KEYS[1])", () => undefined, async () => { this.local.delete(key) })
   }
 
-  shutdown() { this.local.shutdown() }
+  shutdown() { this.local.clear() }
 }
