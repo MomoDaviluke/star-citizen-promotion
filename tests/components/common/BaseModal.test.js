@@ -28,6 +28,36 @@ describe('BaseModal 组件', () => {
     vi.restoreAllMocks()
   })
 
+  it('关联标题、循环键盘焦点并在关闭时归还焦点', async () => {
+    const trigger = document.body.appendChild(document.createElement('button'))
+    trigger.focus()
+    const wrapper = await openModal({ title: '确认' }, { default: '<input><button disabled>不可用</button>' })
+    const dialog = document.querySelector('[role="dialog"]')
+    expect(dialog?.getAttribute('aria-modal')).toBe('true')
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby'))).toBe(dialog.querySelector('h3'))
+    const first = dialog.querySelector('.modal-close')
+    const last = dialog.querySelector('input')
+    expect(document.activeElement).toBe(first)
+    for (const [shiftKey, target] of [[true, last], [false, first]]) {
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+      document.activeElement.dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(target)
+    }
+    await wrapper.setProps({ modelValue: false })
+    expect(document.activeElement).toBe(trigger)
+    wrapper.unmount()
+  })
+
+  it('初始打开且无可聚焦内容时聚焦容器', async () => {
+    const wrapper = mount(BaseModal, {
+      props: { modelValue: true, hideHeader: true, title: '说明' }, attachTo: document.body
+    })
+    await wrapper.vm.$nextTick()
+    expect(document.activeElement).toBe(document.querySelector('[role="dialog"][aria-label="说明"]'))
+    wrapper.unmount()
+  })
+
   it('modelValue=false 时不渲染遮罩', () => {
     const wrapper = mount(BaseModal, { props: { modelValue: false }, attachTo: document.body })
     expect(document.querySelector(OVERLAY_SEL)).toBeNull()

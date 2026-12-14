@@ -22,7 +22,8 @@ export const siteConfig = {
     author: '星际公民战队',
     email: 'contact@star-citizen-team.cn',
     discord: 'https://discord.gg/star-citizen-cn',
-    qqGroup: '',  // 请填入真实QQ群号，如 '876543210'
+    qqGroup: '',
+    icp: '',
     github: 'https://github.com/star-citizen-team',
     year: new Date().getFullYear()
   },
@@ -130,11 +131,10 @@ export const siteConfig = {
   contact: {
     channels: [
       { label: 'Discord', value: 'Star Citizen CN', href: 'https://discord.gg/star-citizen-cn' },
-      { label: '邮箱', value: 'contact@star-citizen-team.cn', href: 'mailto:contact@star-citizen-team.cn' },
-      { label: 'QQ群', value: '请填入QQ群号', href: '#' }
+      { label: '邮箱', value: 'contact@star-citizen-team.cn', href: 'mailto:contact@star-citizen-team.cn' }
     ],
     cooperation: {
-      description: '可放置合作方向、商务联系窗口与响应时间说明。我们欢迎与其他组织建立长期合作关系，共同探索星际公民的无限可能。',
+      description: '我们欢迎与其他组织建立长期合作关系，共同探索星际公民的无限可能。',
       responseTime: '24-48 小时'
     },
     socialLinks: [
@@ -148,7 +148,7 @@ export const siteConfig = {
    * 页脚配置
    */
   footer: {
-    description: '本页面为团队介绍框架，可按需替换为正式文案与媒体资源。',
+    description: '第四舰队 · 星际公民非官方玩家组织',
     quickLinks: [
       { label: '关于我们', to: '/about' },
       { label: '加入团队', to: '/join' },

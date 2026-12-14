@@ -18,13 +18,18 @@
             }
           ]"
           ref="modalRef"
+          role="dialog"
+          aria-modal="true"
+          tabindex="-1"
+          :aria-labelledby="!hideHeader && (title || $slots.title) ? titleId : undefined"
+          :aria-label="hideHeader || (!title && !$slots.title) ? title || '对话框' : undefined"
           @mousedown="handleDragStart"
         >
           <!-- 弹窗头部 -->
           <header v-if="!hideHeader" class="modal-header">
             <div class="modal-title-wrapper">
               <span v-if="icon" class="modal-icon">{{ icon }}</span>
-              <h3 class="modal-title">
+              <h3 :id="titleId" class="modal-title">
                 <slot name="title">{{ title }}</slot>
               </h3>
             </div>
@@ -87,7 +92,7 @@
  * @emits {close} 弹窗关闭事件
  */
 
-import { ref, watch, onUnmounted } from 'vue'
+import { ref, watch, useId } from 'vue'
 
 const props = defineProps({
   modelValue: {
@@ -140,6 +145,17 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'open', 'close'])
 
 const modalRef = ref(null)
+const titleId = useId()
+
+function focusableElements() {
+  const selector = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]'
+  return Array.from(modalRef.value.querySelectorAll(selector)).filter(el =>
+    el.tabIndex >= 0 && !el.matches(':disabled, input[type="hidden"]') &&
+    !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden' &&
+    (el.checkVisibility?.() ?? getComputedStyle(el).display !== 'none')
+  )
+}
+
 let dragState = null
 
 /**
@@ -208,30 +224,38 @@ function handleDragEnd() {
 }
 
 /**
- * 监听ESC键关闭弹窗
+ * 处理弹窗键盘导航
  * @param {KeyboardEvent} event - 键盘事件
  */
 function handleKeydown(event) {
+  if (event.key === 'Tab' && modalRef.value) {
+    const items = focusableElements()
+    const first = items[0] || modalRef.value
+    const last = items[items.length - 1] || modalRef.value
+    if (!items.includes(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+      event.preventDefault()
+      const target = event.shiftKey ? last : first
+      target.focus()
+    }
+  }
   if (event.key === 'Escape' && props.closable && !props.persistent) {
     close()
   }
 }
 
-// 监听显示状态变化
-watch(() => props.modelValue, (newVal) => {
-  if (newVal) {
-    emit('open')
-    document.addEventListener('keydown', handleKeydown)
-    document.body.style.overflow = 'hidden'
-  } else {
+watch(modalRef, (modal, _, onCleanup) => {
+  if (!modal) return
+  const trigger = document.activeElement
+  emit('open')
+  document.addEventListener('keydown', handleKeydown)
+  document.body.style.overflow = 'hidden'
+  const first = focusableElements()[0] || modal
+  first.focus()
+  onCleanup(() => {
     document.removeEventListener('keydown', handleKeydown)
     document.body.style.overflow = ''
-  }
-})
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeydown)
-  document.body.style.overflow = ''
+    trigger?.focus()
+  })
 })
 </script>
 

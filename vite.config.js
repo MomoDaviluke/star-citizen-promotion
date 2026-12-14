@@ -42,27 +42,27 @@ export default defineConfig(({ mode }) => {
       ...(mode !== 'production' ? [vueDevTools()] : []),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'favicon.svg', 'pwa-icon.svg', 'og-cover.svg'],
+        includeAssets: ['favicon.ico', 'favicon.svg', 'pwa-icon.svg', 'apple-touch-icon.png'],
         manifest: {
-          name: '星际公民战队 · Star Citizen Squadron',
-          short_name: 'SC Squadron',
+          name: '第四舰队 · Stellar Nexus',
+          short_name: '第四舰队',
           description: '面向星际公民玩家的专业团队门户',
-          theme_color: '#0c1424',
-          background_color: '#060b14',
+          theme_color: '#030810',
+          background_color: '#030810',
           display: 'standalone',
           orientation: 'portrait-primary',
           scope: '/',
           start_url: '/',
           icons: [
             {
-              src: '/pwa-icon.svg',
+              src: '/pwa-icon-192.png',
               sizes: '192x192',
-              type: 'image/svg+xml'
+              type: 'image/png'
             },
             {
-              src: '/pwa-icon.svg',
+              src: '/pwa-icon-512.png',
               sizes: '512x512',
-              type: 'image/svg+xml'
+              type: 'image/png'
             },
             {
               src: '/pwa-icon.svg',
@@ -79,6 +79,7 @@ export default defineConfig(({ mode }) => {
           importScripts: ['pwa-retire-api-cache.js'],
           maximumFileSizeToCacheInBytes: 1024 * 1024,
           // Cache the shell and its responsive hero, not the entire ship gallery.
+          globIgnores: ['**/vendor-sentry-*.js'],
           globPatterns: [
             'index.html',
             'assets/*.{js,css,woff2}',
@@ -189,7 +190,7 @@ export default defineConfig(({ mode }) => {
      */
     build: {
       /** 目标浏览器环境，使用 ES 模块 */
-      target: 'esnext',
+      target: ['es2020', 'safari15'],
       /** 使用 esbuild 进行代码压缩，速度更快 */
       minify: 'esbuild',
       /** 非生产环境生成 source map，便于调试 */
@@ -210,6 +211,9 @@ export default defineConfig(({ mode }) => {
            * @description 将 Vue 核心库单独打包，利用浏览器缓存
            */
           manualChunks(id) {
+            if (id.includes('node_modules/@sentry/')) {
+              return 'vendor-sentry'
+            }
             if (id.includes('node_modules/vue') || id.includes('node_modules/vue-router')) {
               return 'vendor-vue'
             }

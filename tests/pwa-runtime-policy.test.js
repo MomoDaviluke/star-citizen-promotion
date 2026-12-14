@@ -9,11 +9,33 @@ vi.mock('vite-plugin-pwa', () => ({ VitePWA: vi.fn(() => []) }))
 vi.mock('vite', () => ({ defineConfig: value => value, loadEnv: () => ({}) }))
 
 describe('PWA caching policy', () => {
-  let workbox
+  let workbox, build, manifest
 
   beforeAll(() => {
-    config({ mode: 'production' })
+    build = config({ mode: 'production' }).build
+    manifest = VitePWA.mock.lastCall[0].manifest
     workbox = VitePWA.mock.lastCall[0].workbox
+  })
+
+  it('keeps Sentry out of the offline shell', () => {
+    expect(build.rollupOptions.output.manualChunks('/node_modules/@sentry/vue/index.js')).toBe('vendor-sentry')
+    expect(workbox.globIgnores).toContain('**/vendor-sentry-*.js')
+  })
+
+  it('targets Safari 15 and ES2020', () => {
+    expect(build.target).toEqual(['es2020', 'safari15'])
+  })
+
+  it('ships branded install icons', () => {
+    expect(manifest).toMatchObject({
+      name: '第四舰队 · Stellar Nexus', short_name: '第四舰队', theme_color: '#030810'
+    })
+    for (const size of [192, 512]) {
+      const src = `/pwa-icon-${size}.png`
+      expect(manifest.icons).toContainEqual({ src, sizes: `${size}x${size}`, type: 'image/png' })
+      const png = readFileSync(`public${src}`)
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size])
+    }
   })
 
   function matchingRule(path, destination) {

@@ -40,7 +40,7 @@ export function getRouteMetadata(path) {
   return {
     title, description,
     canonical: page || ship ? origin + cleanPath : null,
-    image: page || ship ? new URL(ship?.image || '/og-cover.svg', origin).href : null
+    image: page || ship ? new URL(ship?.image || '/og-cover.png', origin).href : null
   }
 }
 

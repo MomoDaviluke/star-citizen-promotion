@@ -41,8 +41,8 @@ export function initErrorReporting(app, router) {
       integrations: [
         Sentry.browserTracingIntegration({ router }),
         Sentry.replayIntegration({
-          maskAllText: false,
-          blockAllMedia: false
+          maskAllText: true,
+          blockAllMedia: true
         })
       ],
       tracesSampleRate: 0.1,

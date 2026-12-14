@@ -7,6 +7,10 @@ import { describe, it, expect } from 'vitest'
 import { siteConfig } from '@/config/site.config.js'
 
 describe('站点配置', () => {
+  it('不展示模板说明', () => {
+    expect(JSON.stringify(siteConfig)).not.toMatch(/请填入QQ群号|可放置合作方向|本页面为团队介绍框架/)
+  })
+
   describe('siteInfo 配置', () => {
     it('应包含必要的站点信息', () => {
       expect(siteConfig.siteInfo).toBeDefined()

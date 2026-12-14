@@ -91,7 +91,7 @@ async function runSeed(): Promise<void> {
         callsign: 'F8C Vanguard Spearhead',
         ship: 'Anvil F8C Lightning',
         description: '专注于制空和快速拦截任务，擅长以 F8C Lightning 进行高强度近距空战与舰队护航。',
-        image: '/images/F8C.png',
+        image: '/images/f8c-vanguard.webp',
         missions: 128,
         kills: 47,
         status: 'active'

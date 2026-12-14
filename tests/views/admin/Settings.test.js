@@ -26,6 +26,9 @@ describe('站点信息', () => {
     expect(dataService.getSiteSettings).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('已保存')
     expect(wrapper.text()).not.toContain('清除所有数据')
+    expect(wrapper.get('.danger-item button').text()).toContain('数据库结构检查')
+    expect(wrapper.text()).toContain('只读')
+    expect(wrapper.text()).not.toMatch(/补建|填充初始数据|初始化检查/)
     expect(wrapper.findAll('input[type=checkbox]:enabled')).toHaveLength(0)
   })
 

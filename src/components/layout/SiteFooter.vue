@@ -34,7 +34,8 @@
             v-for="channel in channels"
             :key="channel.label"
             :href="channel.href"
-
+            target="_blank"
+            rel="noopener noreferrer"
             @click="handleChannelClick(channel)"
           >
             {{ channel.label }}
@@ -47,6 +48,9 @@
     <div class="site-footer__bottom container">
       <div class="site-footer__divider"></div>
       <p class="site-footer__copyright">&copy; {{ year }} Stellar Nexus. All rights reserved.</p>
+      <p v-if="siteConfig.siteInfo.icp?.trim()" class="site-footer__icp site-footer__copyright">
+        {{ siteConfig.siteInfo.icp }}
+      </p>
       <p class="site-footer__disclaimer">
         Stellar Nexus 是《星际公民》非官方玩家组织网站，与 Cloud Imperium Games 无关联。游戏素材权利归各权利人所有。
       </p>

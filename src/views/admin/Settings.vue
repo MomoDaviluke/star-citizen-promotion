@@ -110,11 +110,11 @@
       <div class="danger-content">
         <div class="danger-item">
           <div class="danger-info">
-            <span class="danger-label">数据库初始化检查</span>
-            <span class="danger-desc">检查并补建数据表，成员表为空时填充初始数据。不会清空已有数据。</span>
+            <span class="danger-label">数据库结构检查</span>
+            <span class="danger-desc">只读校验数据库表结构，不修改表或数据。</span>
           </div>
           <button class="btn btn-danger" @click="resetDatabase">
-            执行初始化检查
+            执行数据库结构检查
           </button>
         </div>
         <div class="danger-item">
@@ -185,15 +185,15 @@ async function saveSiteSettings() {
 }
 
 async function resetDatabase() {
-  if (!confirm('确定执行初始化检查吗？成员表为空时会填充初始数据。')) return
-  const confirmPassword = prompt('请输入管理员密码以确认初始化检查')
+  if (!confirm('确定执行只读数据库结构检查吗？')) return
+  const confirmPassword = prompt('请输入管理员密码以确认数据库结构检查')
   if (!confirmPassword) return
 
   try {
     await dataService.resetDatabase(confirmPassword)
-    statusMessage.value = '数据库初始化检查已完成'
+    statusMessage.value = '数据库结构检查已完成'
   } catch (error) {
-    statusMessage.value = '初始化检查失败: ' + (error.message || '未知错误')
+    statusMessage.value = '数据库结构检查失败: ' + (error.message || '未知错误')
   }
 }
 
