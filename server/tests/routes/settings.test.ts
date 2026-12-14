@@ -22,7 +22,7 @@ jest.unstable_mockModule('../../src/middleware/auth.js', () => ({
     req.user = { id: 'user-1', role: 'admin' }
     next()
   },
-  requireAdmin: (_req: any, _res: any, next: any) => next(),
+  requirePermission: () => (_req: any, _res: any, next: any) => next(),
   AuthenticatedRequest: {} as any
 }))
 

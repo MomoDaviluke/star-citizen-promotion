@@ -105,7 +105,7 @@ export const COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
   sameSite: 'strict' as const,
-  maxAge: 7 * 24 * 60 * 60 * 1000 // 7天，与 JWT expiresIn 保持一致
+  maxAge: 15 * 60 * 1000
 }
 
 /**
@@ -118,7 +118,7 @@ export const config: AppConfig = {
 
   jwt: {
     secret: getJwtSecret(),
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d'
+    expiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m'
   },
 
   database: {

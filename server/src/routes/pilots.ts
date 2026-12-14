@@ -7,7 +7,7 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import { body, param } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
-import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, requirePermission, AuthenticatedRequest } from '../middleware/auth.js'
 import { paginate, PaginatedRequest } from '../middleware/pagination.js'
 import { validate } from '../middleware/validator.js'
 import {
@@ -49,7 +49,7 @@ router.get(
 router.post(
   '/',
   authenticate,
-  requireAdmin,
+  requirePermission('pilots:write'),
   validate([
     body('name').trim().notEmpty().withMessage('飞行员名称不能为空'),
     body('callsign').trim().notEmpty().withMessage('呼号不能为空'),
@@ -73,7 +73,7 @@ router.post(
 router.put(
   '/:id',
   authenticate,
-  requireAdmin,
+  requirePermission('pilots:write'),
   validate([
     param('id').notEmpty().withMessage('飞行员 ID 不能为空'),
     body('name').optional().trim().notEmpty().withMessage('飞行员名称不能为空'),
@@ -98,7 +98,7 @@ router.put(
 router.delete(
   '/:id',
   authenticate,
-  requireAdmin,
+  requirePermission('pilots:write'),
   validate([param('id').notEmpty().withMessage('飞行员 ID 不能为空')]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {

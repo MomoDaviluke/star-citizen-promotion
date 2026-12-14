@@ -4,10 +4,11 @@
  * @module server/routes/admin
  */
 
-import { adminLimiter } from '../middleware/rateLimiters.js'
+import rateLimit from 'express-rate-limit'
+import { buildLimiterOptions } from '../middleware/rateLimiters.js'
 import { Router, Response, NextFunction } from 'express'
 import { body } from 'express-validator'
-import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, requirePermission, AuthenticatedRequest } from '../middleware/auth.js'
 import { validate } from '../middleware/validator.js'
 import { initDatabase } from '../database/init.js'
 import { ApiError } from '../middleware/errorHandler.js'
@@ -16,6 +17,15 @@ import { activeCache, clearAllCache, getCacheStats } from '../middleware/cache.j
 import logger from '../utils/logger.js'
 
 const router = Router()
+const adminLimiter = rateLimit(buildLimiterOptions({
+  prefix: 'admin',
+  windowMs: 60 * 1000, // 1 分钟
+  max: 30,
+  message: { error: '管理员操作过于频繁，请稍后再试' },
+  standardHeaders: true,
+  legacyHeaders: false
+}))
+
 
 const adminActionValidation = [
   body('confirmPassword').notEmpty().withMessage('请提供确认密码以执行此操作')
@@ -25,7 +35,7 @@ router.post(
   '/reset-db',
   adminLimiter,
   authenticate,
-  requireAdmin,
+  requirePermission('system:admin'),
   validate(adminActionValidation),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
@@ -49,7 +59,7 @@ router.post(
   '/clear-cache',
   adminLimiter,
   authenticate,
-  requireAdmin,
+  requirePermission('system:admin'),
   validate(adminActionValidation),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
@@ -76,7 +86,7 @@ router.get(
   '/cache-stats',
   adminLimiter,
   authenticate,
-  requireAdmin,
+  requirePermission('system:admin'),
   async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const stats = await getCacheStats()

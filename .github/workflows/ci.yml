@@ -119,6 +119,23 @@ jobs:
             sleep 1
           done
 
+      - name: 演练迁移和安全流程
+        env:
+          NODE_ENV: test
+          DISPOSABLE_MYSQL: 'yes'
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: test_password
+          DB_NAME: stellar_check_empty
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          export DB_SERVER_PUBLIC_KEY="$(docker exec "$MYSQL_CONTAINER" cat /var/lib/mysql/public_key.pem)"
+          MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -u root -e 'CREATE DATABASE stellar_check_empty; CREATE DATABASE stellar_check_history; CREATE DATABASE stellar_check_untracked;'
+          node server/scripts/check-migration-paths.mjs
+          cd server
+          node --import tsx scripts/check-security.mjs
+
       - name: 运行后端测试
         working-directory: ./server
         env:
@@ -333,6 +350,8 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 设置 Node.js
         uses: actions/setup-node@v4
@@ -356,6 +375,38 @@ jobs:
         # 同上：仅审计生产依赖，devDependencies 漏洞不构成运行时风险
         working-directory: ./server
         run: npm audit --omit=dev --audit-level=high
+
+      - name: Gitleaks 密钥扫描
+        run: docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 git --redact --config .gitleaks.toml .
+      - name: 生成 CycloneDX SBOM
+        run: |
+          npm sbom --package-lock-only --sbom-format=cyclonedx > frontend.cdx.json
+          (cd server && npm sbom --package-lock-only --sbom-format=cyclonedx) > backend.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cyclonedx-sbom
+          path: '*.cdx.json'
+          if-no-files-found: error
+      - name: Trivy 文件系统和配置扫描
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: 构建生产镜像
+        if: ${{ !cancelled() }}
+        id: production-image
+        run: docker build -t stellar:ci .
+      - name: Trivy 生产镜像扫描
+        if: ${{ !cancelled() && steps.production-image.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: stellar:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
 
       - name: 运行 Snyk 扫描
         uses: snyk/actions/node@master

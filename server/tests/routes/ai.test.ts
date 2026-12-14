@@ -1,3 +1,4 @@
+import { ApiError } from '../../src/middleware/errorHandler.js'
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
 import request from 'supertest'
 import express from 'express'
@@ -14,6 +15,13 @@ describe('AI 路由', () => {
     app = express()
     app.use(express.json())
     app.use('/api/v1/ai', createAiRouter({ ragService: mockRagService as unknown as AiRouterDeps['ragService'] }))
+  })
+
+  it('returns a UTC retry delay on quota exhaustion', async () => {
+    mockRagService.query.mockRejectedValueOnce(Object.assign(new ApiError(429, 'quota'), { code: 'LLM_BUDGET_EXCEEDED' }))
+    const response = await request(app).post('/api/v1/ai/retrieve').send({ question: 'test' }).expect(429)
+    expect(Number(response.headers['retry-after'])).toBeGreaterThan(0)
+    expect(Number(response.headers['retry-after'])).toBeLessThanOrEqual(86400)
   })
 
   it('bounds questions and sends only the last 12 whitelisted history entries', async () => {

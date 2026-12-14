@@ -3,11 +3,13 @@
  * drops databases, modifies a pre-existing schema, or connects to a remote host.
  * Provision three brand new databases as described in RELEASE.md.
  */
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import knex from 'knex'
 import configs from '../knexfile.js'
 
+process.chdir(fileURLToPath(new URL('../', import.meta.url)))
 const connection = configs.test.connection
 assert.equal(process.env.NODE_ENV, 'test')
 assert.equal(process.env.DISPOSABLE_MYSQL, 'yes')
@@ -38,6 +40,9 @@ for (const database of names) {
     } else {
       if (database === names[1]) {
         for (let index = 0; index < 12; index++) await db.migrate.up()
+        for (const role of ['admin', 'member', 'guest']) {
+          await db('users').insert({ id: role, username: role, email: role + '@example.invalid', password_hash: 'fixture', role })
+        }
         assert.equal(await db.schema.hasColumn('applications', 'note'), false)
         await db('applications').insert({ id: 'before', name: 'fixture', email: 'qa@example.invalid' })
       }
@@ -45,10 +50,16 @@ for (const database of names) {
       run(database, /0 applied/)
       assert.equal(await db.schema.hasColumn('applications', 'note'), true)
       assert.equal(await db.schema.hasColumn('users', 'token_version'), true)
+      for (const [table, columns] of Object.entries({
+        users: ['mfa_enabled', 'mfa_secret_enc'],
+        user_sessions: ['refresh_token_hash', 'token_family', 'revoked_at'],
+        password_reset_tokens: ['token_hash', 'used_at']
+      })) for (const column of columns) assert.ok(await db.schema.hasColumn(table, column))
       assert.equal(await db.schema.hasTable('application_receipts'), true)
       assert.equal((await db('application_receipts')).length, 0)
       assert.equal((await db('members')).length, 0)
       if (database === names[1]) {
+        assert.deepEqual((await db('users').pluck('role')).sort(), ['admin', 'guest', 'member'])
         assert.deepEqual(await db('applications').pluck('id'), ['before'])
         await db('applications').where('id', 'before').update({ note: 'after' })
         assert.deepEqual(await db('applications').pluck('note'), ['after'])

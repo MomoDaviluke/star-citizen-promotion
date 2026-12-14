@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser'
 /**
  * @file 认证路由测试
  * @description 测试 /api/auth 路由的注册、登录、令牌管理等功能
@@ -7,6 +8,9 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 import request from 'supertest'
 import express from 'express'
 
+jest.unstable_mockModule('../../src/services/accountSecurity.js', () => ({
+  requestReset: jest.fn(), resetPassword: jest.fn(async () => 'user-1'), manageMfa: jest.fn()
+}))
 const mockRevoke = jest.fn()
 const mockRegisterUser = jest.fn()
 const mockLoginUser = jest.fn()
@@ -18,8 +22,10 @@ const mockRefreshUserToken = jest.fn()
 const inspectAuthPolicy = jest.fn((_req: any, _res: any, next: any) => next())
 const inspectRefreshPolicy = jest.fn((_req: any, _res: any, next: any) => next())
 jest.unstable_mockModule('../../src/middleware/rateLimiters.js', () => ({
-  authLimiter: inspectAuthPolicy,
-  refreshLimiter: inspectRefreshPolicy
+  buildLimiterOptions: ({ prefix }: { prefix: string }) => ({ prefix })
+}))
+jest.unstable_mockModule('express-rate-limit', () => ({
+  default: ({ prefix }: { prefix: string }) => prefix === 'refresh' ? inspectRefreshPolicy : inspectAuthPolicy
 }))
 
 jest.unstable_mockModule('../../src/services/authService.js', () => ({
@@ -81,6 +87,7 @@ describe.each(['/api/auth', '/api/v1/auth'])('认证策略 @ %s', (prefix) => {
 function createApp() {
   const app = express()
   app.use(express.json())
+  app.use(cookieParser())
   app.use('/api/auth', authRouter)
   app.use((err: any, _req: any, res: any, _next: any) => {
     res.status(err.statusCode || 500).json({
@@ -384,7 +391,7 @@ describe('POST /api/auth/refresh', () => {
 
     const res = await request(app)
       .post('/api/auth/refresh')
-      .set('Authorization', 'Bearer valid-token')
+      .set('Cookie', 'refresh_token=opaque')
       .send({})
 
     expect(res.status).toBe(200)
@@ -440,15 +447,13 @@ describe('POST /api/auth/password-reset', () => {
     app = createApp()
   })
 
-  it('请求密码重置应返回 501（功能未启用）', async () => {
+  it('请求密码重置应返回 200', async () => {
     const res = await request(app)
       .post('/api/auth/password-reset')
       .send({ email: 'test@example.com' })
 
-    expect(res.status).toBe(501)
-    expect(res.body.success).toBe(false)
-    expect(res.body.error).toBe('NOT_IMPLEMENTED')
-    expect(res.body.message).toContain('未启用')
+    expect(res.status).toBe(200)
+    expect(res.body.success).toBe(true)
   })
 
   it('无需认证即可请求（未登录用户也能调用）', async () => {
@@ -456,7 +461,7 @@ describe('POST /api/auth/password-reset', () => {
       .post('/api/auth/password-reset')
       .send({ email: 'forgot@example.com' })
 
-    expect(res.status).toBe(501)
+    expect(res.status).toBe(200)
   })
 })
 
@@ -468,13 +473,12 @@ describe('POST /api/auth/password-reset/:token', () => {
     app = createApp()
   })
 
-  it('使用重置令牌应返回 501（功能未启用）', async () => {
+  it('使用重置令牌应返回 200', async () => {
     const res = await request(app)
       .post('/api/auth/password-reset/some-token')
       .send({ newPassword: 'NewPass123' })
 
-    expect(res.status).toBe(501)
-    expect(res.body.success).toBe(false)
-    expect(res.body.error).toBe('NOT_IMPLEMENTED')
+    expect(res.status).toBe(200)
+    expect(res.body.success).toBe(true)
   })
 })

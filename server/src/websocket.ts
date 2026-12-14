@@ -1,3 +1,4 @@
+import { activeSession } from './services/activeSession.js'
 /**
  * @file WebSocket 服务
  * @description 基于 ws 库的 WebSocket 实时通信服务
@@ -284,13 +285,14 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
     const decoded = verifyToken(data.token)
     const startedAt = Date.now()
     const user = await queryOne<{ token_version: number }>('SELECT token_version FROM users WHERE id = ?', [decoded.userId])
+    const active = !decoded.sid || await activeSession(decoded.userId, decoded.sid)
     if (!clients.has(clientId) || client.ws.readyState !== WebSocket.OPEN) return
     // 超出撤销记录保留期的查询也不能再用于授权。
     if (Date.now() - startedAt > 60_000 || (recentlyRevoked.get(decoded.userId) ?? 0) >= startedAt) {
       closeRevoked(clientId, client)
       return
     }
-    if (!user || decoded.tokenVersion !== user.token_version) throw new Error('Session revoked')
+    if (!user || decoded.tokenVersion !== user.token_version || !active) throw new Error('Session revoked')
     client.userId = decoded.userId
     safeSend(client.ws, JSON.stringify({
       type: 'auth_success',

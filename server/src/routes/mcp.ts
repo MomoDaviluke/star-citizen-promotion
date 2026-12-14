@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 /**
  * @file MCP HTTP 路由
  * @description 将 MCP Server 以 Streamable HTTP 风格暴露：
@@ -33,6 +34,8 @@ const mcpLimiter = rateLimit(buildLimiterOptions({
 
 export function createMcpRouter(deps: McpRouterDeps): Router {
   const router = Router()
+  const hash = (key: string) => createHash('sha256').update(key).digest()
+  const keys = (process.env.MCP_API_KEYS || '').split(',').map(k => k.trim()).filter(Boolean).map(hash)
 
   /**
    * GET /api/v1/mcp
@@ -40,6 +43,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    */
   router.get('/', (_req: Request, res: Response) => {
     res.json({
+      authRequired: keys.length > 0,
       server: 'stellar-nexus-mcp',
       transport: 'http-json-rpc',
       usage: 'POST JSON-RPC 2.0 请求到此端点: initialize / tools/list / tools/call',
@@ -51,6 +55,13 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * JSON-RPC 2.0 单请求入口
    */
   router.post('/', mcpLimiter, async (req: Request, res: Response) => {
+    if (keys.length) {
+      const candidate = hash(req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1] || '')
+      if (!keys.map(key => timingSafeEqual(key, candidate)).includes(true)) {
+        res.status(401).json({ error: 'MCP 密钥无效' })
+        return
+      }
+    }
     const body = req.body as JsonRpcRequest | undefined
 
     // 防御:body 缺失或非对象 → 返回协议错误(HTTP 200,JSON-RPC 错误在 body 中)

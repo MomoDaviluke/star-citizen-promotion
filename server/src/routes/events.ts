@@ -1,3 +1,4 @@
+import { permissionsFor } from '../config/permissions.js'
 /**
  * @file 活动路由
  * @description 活动 CRUD、报名/取消、日历导出
@@ -7,7 +8,7 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import { body, param } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
-import { authenticate, optionalAuth, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, optionalAuth, requirePermission, AuthenticatedRequest } from '../middleware/auth.js'
 import { paginate, PaginatedRequest } from '../middleware/pagination.js'
 import { validate } from '../middleware/validator.js'
 import {
@@ -78,7 +79,7 @@ router.get('/', optionalAuth, paginate(50, 200), async (req: AuthenticatedReques
     }
     const { limit, offset } = (req as PaginatedRequest).pagination
 
-    if (creatorId && req.user?.role !== 'admin' && creatorId !== req.user?.id) {
+    if (creatorId && !permissionsFor(req.user?.role).includes('events:write') && creatorId !== req.user?.id) {
       throw ApiError.forbidden('只能筛选本人创建的活动')
     }
     const result = await getEvents({ startDate, endDate, status, creatorId, limit, offset })
@@ -130,7 +131,7 @@ router.get(
 router.post(
   '/',
   authenticate,
-  requireAdmin,
+  requirePermission('events:write'),
   validate([
     body('title').trim().notEmpty().withMessage('活动标题不能为空'),
     body('start_time').isISO8601({ strict: true }).withMessage('开始时间无效'),
@@ -153,7 +154,7 @@ router.post(
 router.patch(
   '/:id',
   authenticate,
-  requireAdmin,
+  requirePermission('events:write'),
   validate([
     param('id').notEmpty().withMessage('活动 ID 不能为空'),
     body('title').optional().trim().notEmpty().withMessage('活动标题不能为空'),
@@ -176,7 +177,7 @@ router.patch(
 router.delete(
   '/:id',
   authenticate,
-  requireAdmin,
+  requirePermission('events:write'),
   validate([param('id').notEmpty().withMessage('活动 ID 不能为空')]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {

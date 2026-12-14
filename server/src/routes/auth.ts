@@ -1,3 +1,8 @@
+import rateLimit from 'express-rate-limit'
+import { buildLimiterOptions } from '../middleware/rateLimiters.js'
+import { sessions, revokeDevice } from '../services/sessionService.js'
+import { manageMfa, requestReset, resetPassword } from '../services/accountSecurity.js'
+import { recordSecurityAudit } from '../middleware/auditLogger.js'
 /**
  * @file 认证路由
  * @description 用户注册、登录和令牌管理
@@ -7,9 +12,8 @@
 import { Router, Request, Response, NextFunction, type CookieOptions } from 'express'
 import { body } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
-import { authenticate, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
 import { validate } from '../middleware/validator.js'
-import { authLimiter, refreshLimiter } from '../middleware/rateLimiters.js'
 import { disconnectUserSessions } from '../websocket.js'
 import { COOKIE_OPTIONS } from '../config/index.js'
 import {
@@ -23,6 +27,40 @@ import {
 } from '../services/authService.js'
 
 const router = Router()
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store')
+  next()
+})
+const authLimiter = rateLimit(buildLimiterOptions({
+  prefix: 'auth',
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { error: '登录尝试过于频繁，请 15 分钟后再试' },
+  standardHeaders: true,
+  legacyHeaders: false
+}))
+const refreshLimiter = rateLimit(buildLimiterOptions({
+  prefix: 'refresh',
+  windowMs: 60 * 60 * 1000, // 1 小时
+  max: 60,
+  message: { error: '令牌刷新过于频繁，请稍后再试' },
+  standardHeaders: true,
+  legacyHeaders: false
+}))
+const securityLimiter = rateLimit(buildLimiterOptions({ prefix: 'account-security', windowMs: 60000, max: 10 }))
+const refreshOptions = { ...COOKIE_OPTIONS, path: '/api/v1/auth/refresh', maxAge: 7 * 86400000 }
+
+function setPair(res: Response, pair: { token: string; refreshToken: string }) {
+  res.cookie('auth_token', pair.token, COOKIE_OPTIONS)
+  res.cookie('refresh_token', pair.refreshToken, refreshOptions)
+}
+
+function clearPair(res: Response) {
+  const options: CookieOptions = { ...COOKIE_OPTIONS }
+  delete options.maxAge
+  res.clearCookie('auth_token', options)
+  res.clearCookie('refresh_token', { ...options, path: refreshOptions.path })
+}
 
 const registerValidation = [
   body('username')
@@ -37,7 +75,7 @@ const registerValidation = [
     .withMessage('请输入有效的邮箱地址')
     .normalizeEmail(),
   body('password')
-    .isLength({ min: 8 })
+    .isString().isLength({ min: 8 })
     .withMessage('密码长度至少 8 个字符')
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
     .withMessage('密码需包含大小写字母和数字')
@@ -45,13 +83,13 @@ const registerValidation = [
 
 const loginValidation = [
   body('email').trim().isEmail().withMessage('请输入有效的邮箱地址').normalizeEmail(),
-  body('password').notEmpty().withMessage('请输入密码')
+  body('password').isString().notEmpty().withMessage('请输入密码')
 ]
 
 router.post('/register', authLimiter, validate(registerValidation), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await registerUser(req.body)
-    res.cookie('auth_token', result.token, COOKIE_OPTIONS)
+    const result = await registerUser(req.body, req.get('user-agent'))
+    setPair(res, result)
     res.status(201).json({ success: true, message: '注册成功', data: { user: result.user } })
   } catch (error) {
     next(error)
@@ -61,8 +99,8 @@ router.post('/register', authLimiter, validate(registerValidation), async (req: 
 router.post('/login', authLimiter, validate(loginValidation), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { email, password } = req.body as { email: string; password: string }
-    const result = await loginUser(email, password)
-    res.cookie('auth_token', result.token, COOKIE_OPTIONS)
+    const result = await loginUser(email, password, req.body.totpCode, req.get('user-agent'))
+    setPair(res, result)
     res.json({ success: true, message: '登录成功', data: { user: result.user } })
   } catch (error) {
     next(error)
@@ -101,16 +139,16 @@ router.put(
   '/password',
   authenticate,
   validate([
-    body('currentPassword').notEmpty().withMessage('请输入当前密码'),
+    body('currentPassword').isString().notEmpty().withMessage('请输入当前密码'),
     body('newPassword')
-      .isLength({ min: 8 }).withMessage('新密码长度至少 8 个字符')
+      .isString().isLength({ min: 8 }).withMessage('新密码长度至少 8 个字符')
       .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).withMessage('新密码需包含大小写字母和数字')
   ]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string }
-      const result = await changePassword(req.user!.id, currentPassword, newPassword)
-      res.cookie('auth_token', result.token, COOKIE_OPTIONS)
+      const result = await changePassword(req.user!.id, currentPassword, newPassword, req.get('user-agent'))
+      setPair(res, result)
       await disconnectUserSessions(req.user!.id)
       res.json({ success: true, message: '密码修改成功' })
     } catch (error) {
@@ -121,13 +159,19 @@ router.put(
 
 router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const token = req.cookies?.auth_token || (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.substring(7) : null)
+    const token = req.cookies?.refresh_token
     if (!token) throw ApiError.unauthorized('缺少认证令牌')
 
-    const result = await refreshUserToken(token)
-    res.cookie('auth_token', result.token, COOKIE_OPTIONS)
+    const result = await refreshUserToken(token, req.get('user-agent'))
+    if ('reuse' in result) {
+      await recordSecurityAudit(result.reuse, 'refresh_token_reuse_detected')
+      await disconnectUserSessions(result.reuse)
+      throw ApiError.unauthorized()
+    }
+    setPair(res, result)
     res.json({ success: true, message: '令牌刷新成功', data: { refreshed: true } })
   } catch (error) {
+    if (error instanceof ApiError && error.statusCode === 401) clearPair(res)
     next(error)
   }
 })
@@ -136,39 +180,54 @@ router.post('/logout', authenticate, async (req: AuthenticatedRequest, res: Resp
   try {
     await revokeUserSessions(req.user!.id)
     await disconnectUserSessions(req.user!.id)
-    const clearOptions: CookieOptions = { ...COOKIE_OPTIONS }
-    delete clearOptions.maxAge
-    res.clearCookie('auth_token', clearOptions)
+    clearPair(res)
     res.json({ success: true, message: '登出成功' })
   } catch (error) {
     next(error)
   }
 })
 
-/**
- * 请求密码重置
- * @description 当前为 stub 实现，返回 501 明确告知功能未启用
- *              完整实现需要：邮件服务 + password_reset_tokens 表 + token 生成与过期校验
- *              前端 service 调用此端点时会收到 501，可在组件层 catch 并提示用户联系管理员
- */
-router.post('/password-reset', (_req: Request, res: Response) => {
-  res.status(501).json({
-    success: false,
-    message: '密码重置功能未启用，请联系管理员重置密码',
-    error: 'NOT_IMPLEMENTED'
-  })
+router.get('/sessions', authenticate, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    res.json({ success: true, data: await sessions(req.user!.id, req.user!.sessionId) })
+  } catch (error) { next(error) }
 })
 
-/**
- * 使用重置令牌重置密码
- * @description 同上，当前为 stub 实现
- */
-router.post('/password-reset/:token', (_req: Request, res: Response) => {
-  res.status(501).json({
-    success: false,
-    message: '密码重置功能未启用，请联系管理员重置密码',
-    error: 'NOT_IMPLEMENTED'
-  })
+router.delete('/sessions/:id', authenticate, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    await revokeDevice(req.user!.id, String(req.params.id))
+    if (req.params.id === req.user!.sessionId) clearPair(res)
+    res.json({ success: true })
+  } catch (error) { next(error) }
 })
+
+router.post('/password-reset', securityLimiter, validate([body('email').trim().isEmail().normalizeEmail()]), async (req, res, next) => {
+  try {
+    await requestReset(req.body.email)
+    res.json({ success: true, message: '若邮箱已注册，将收到重置邮件' })
+  } catch (error) { next(error) }
+})
+
+router.post('/password-reset/:token', securityLimiter, validate([
+  body('password').customSanitizer((value, { req }) => value ?? req.body?.newPassword)
+    .isString().isLength({ min: 8, max: 72 }).matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
+    .withMessage('密码需至少 8 位，包含大小写字母和数字')
+]), async (req, res, next) => {
+  try {
+    const id = await resetPassword(String(req.params.token), req.body.password)
+    await disconnectUserSessions(id)
+    clearPair(res)
+    res.json({ success: true })
+  } catch (error) { next(error) }
+})
+
+for (const action of ['setup', 'verify', 'disable'] as const) {
+  router.post('/mfa/' + action, securityLimiter, authenticate, requireAdmin, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = await manageMfa(req.user!.id, action, req.body?.totpCode ?? req.body?.code, req.body?.currentPassword ?? req.body?.password)
+      res.set('Cache-Control', 'no-store').json({ success: true, data })
+    } catch (error) { next(error) }
+  })
+}
 
 export default router

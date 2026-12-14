@@ -75,7 +75,7 @@ async function http(endpoint, options = {}) {
 
     if (!response.ok) {
       // 处理 401 未授权错误，尝试自动刷新令牌（仅限首次，防止无限递归）
-      if (response.status === 401 && !endpoint.includes('/auth/') && !options._isRetry) {
+      if (response.status === 401 && !/^\/auth\/(login|register|refresh|logout|password-reset)(?:[/?]|$)/.test(endpoint) && !options._isRetry) {
         return handleTokenRefresh(endpoint, { ...options, _isRetry: true })
       }
 
@@ -98,14 +98,14 @@ async function http(endpoint, options = {}) {
 }
 
 async function handleTokenRefresh(endpoint, options) {
-  refreshPromise ??= refreshSession().finally(() => {
+  refreshPromise ??= refreshSession(endpoint === '/auth/me').finally(() => {
     refreshPromise = null
   })
   await refreshPromise
   return http(endpoint, options)
 }
 
-async function refreshSession() {
+async function refreshSession(silent) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 10000)
   try {
@@ -117,7 +117,7 @@ async function refreshSession() {
     })
     if (!response.ok) throw new Error('登录已过期，请重新登录')
   } catch (error) {
-    window.dispatchEvent(new CustomEvent('auth:session-expired'))
+    if (!silent) window.dispatchEvent(new CustomEvent('auth:session-expired'))
     throw error
   } finally {
     clearTimeout(timer)

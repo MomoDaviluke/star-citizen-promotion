@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Exact test fixtures and empty PG_PASSWORD followed by the sample database name"
+regexes = [
+  '''^eyJhbGciOiJIUzI1NiIs\.\.\.$''',
+  '''^ci-placeholder-only$''',
+  '''^test-secret-key-with-at-least-32-characters$''',
+  '''^e2e-secret-key-with-at-least-32-characters$''',
+  '''^IntegrationTestJwtSecret32CharMin$''',
+  '''^SecondPass123$''',
+  '''^PG_DB=star_citizen_ai$''',
+]

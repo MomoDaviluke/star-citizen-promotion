@@ -6,7 +6,7 @@
 
 import { Router, Request, Response, NextFunction } from 'express'
 import { body } from 'express-validator'
-import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, requirePermission, AuthenticatedRequest } from '../middleware/auth.js'
 import { validate } from '../middleware/validator.js'
 import { getAllSettings, updateSettings } from '../services/settingsService.js'
 
@@ -29,7 +29,7 @@ router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
 router.put(
   '/',
   authenticate,
-  requireAdmin,
+  requirePermission('settings:write'),
   validate([
     body().isObject().bail().custom(data =>
       Object.keys(data).length > 0 && Object.entries(data).every(([key, value]) =>

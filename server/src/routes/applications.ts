@@ -1,3 +1,4 @@
+import { permissionsFor } from '../config/permissions.js'
 /**
  * @file 申请路由
  * @description 入队申请管理
@@ -9,7 +10,7 @@ import { buildLimiterOptions } from '../middleware/rateLimiters.js'
 import { Router, Request, Response, NextFunction } from 'express'
 import { body, param } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
-import { authenticate, requireAdmin, optionalAuth, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, requirePermission, optionalAuth, AuthenticatedRequest } from '../middleware/auth.js'
 import { paginate, PaginatedRequest } from '../middleware/pagination.js'
 import { validate } from '../middleware/validator.js'
 import {
@@ -27,9 +28,9 @@ router.use((_req, res, next) => {
   next()
 })
 
-router.get('/', authenticate, requireAdmin, paginate(50, 200), listApplications)
+router.get('/', authenticate, requirePermission('applications:read'), paginate(50, 200), listApplications)
 // 搜索词可能含申请人邮箱，避免写进访问日志中的 URL。
-router.post('/search', authenticate, requireAdmin, paginate(50, 200, 'body'), listApplications)
+router.post('/search', authenticate, requirePermission('applications:read'), paginate(50, 200, 'body'), listApplications)
 
 async function listApplications(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
@@ -64,7 +65,7 @@ router.get(
     try {
       res.set('Cache-Control', 'private, no-store')
       if (!req.user) throw ApiError.unauthorized('请先登录后查看申请')
-      if (req.user.role !== 'admin') throw ApiError.forbidden('请使用申请回执查询进度')
+      if (!permissionsFor(req.user.role).includes('applications:read')) throw ApiError.forbidden('请使用申请回执查询进度')
       const application = await getApplicationById(req.params.id as string)
       if (!application) throw ApiError.notFound('申请不存在')
       res.json({ success: true, data: application })
@@ -125,7 +126,7 @@ router.post(
 router.put(
   '/:id/status',
   authenticate,
-  requireAdmin,
+  requirePermission('applications:review'),
   validate([
     param('id').notEmpty().withMessage('申请 ID 不能为空'),
     body('status').isIn(['pending', 'approved', 'rejected']).withMessage('状态值无效'),
@@ -145,7 +146,7 @@ router.put(
 router.delete(
   '/:id',
   authenticate,
-  requireAdmin,
+  requirePermission('system:admin'),
   validate([param('id').notEmpty().withMessage('申请 ID 不能为空')]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {

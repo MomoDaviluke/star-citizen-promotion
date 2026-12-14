@@ -37,7 +37,7 @@ test('frontend uses local fonts', () => {
 
 test('backend receives proxy, session, alert and log settings', () => {
   const backend = service('backend')
-  expect(backend).toContain('JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}')
+  expect(backend).toContain('JWT_ACCESS_EXPIRES_IN=${JWT_ACCESS_EXPIRES_IN:-15m}')
   expect(backend).toContain('TRUSTED_PROXIES=${TRUSTED_PROXIES:-loopback,172.30.0.10}')
   for (const key of monitors) expect(backend).toContain(key + '=${' + key + ':-')
   expect(compose).toContain('subnet: 172.30.0.0/24')
@@ -96,7 +96,7 @@ test('production template covers Compose credentials, alerts and AI slots', () =
   for (const key of ['PG_USER', 'PG_PASSWORD', 'PG_DB', 'TRUSTED_PROXIES', ...monitors, 'LLM_CHAT_API_KEY', ...slots]) {
     expect(env).toContain('\n' + key + '=')
   }
-  expect(env).toContain('JWT_EXPIRES_IN=7d')
+  expect(env).toContain('JWT_ACCESS_EXPIRES_IN=15m')
   expect(env).not.toMatch(/^(WS_PORT|USE_HTTPS|LOG_FILE_ERROR|LOG_FILE_COMBINED)=/m)
 })
 

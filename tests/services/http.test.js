@@ -36,6 +36,14 @@ describe('HTTP 客户端', () => {
     mockFetch.mockReset()
   })
 
+  it.each(['/auth/me', '/auth/sessions', '/auth/profile'])('刷新后重试 %s', async path => {
+    mockFetch.mockResolvedValueOnce(mockResponse({ status: 401, body: { error: 'expired' } }))
+      .mockResolvedValueOnce(mockResponse({ ok: true }))
+      .mockResolvedValueOnce(mockResponse({ ok: true, body: { success: true } }))
+    await expect(httpClient.get(path)).resolves.toEqual({ success: true })
+    expect(mockFetch.mock.calls[1][0]).toBe('/api/v1/auth/refresh')
+  })
+
   // ---- 请求配置 ----------------------------------------------------
   describe('请求配置', () => {
     it('应设置 credentials: include 以自动携带 httpOnly cookie', async () => {

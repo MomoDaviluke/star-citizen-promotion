@@ -61,6 +61,17 @@ describe('auditLogger', () => {
     next = jest.fn()
   })
 
+  it('只记录允许的字段名和枚举状态', () => {
+    req.body = { status: 'approved', note: 'private', email: 'private', password: 'private',
+      currentPassword: 'private', newPassword: 'private', confirmPassword: 'private', token: 'private',
+      secret: 'private', totpCode: 'private', mfaSecret: 'private', refreshToken: 'private' }
+    auditLogger(req, res, next)
+    res.json({ success: true })
+    const details = mockQuery.mock.calls[0][1][5]
+    expect(JSON.parse(details)).toMatchObject({ changedFields: ['status', 'note'], status: 'approved' })
+    expect(details).not.toContain('private')
+  })
+
   describe('非审计方法跳过', () => {
     it('GET 请求应跳过审计', () => {
       req.method = 'GET'

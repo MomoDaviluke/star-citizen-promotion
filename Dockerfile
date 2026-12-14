@@ -57,7 +57,7 @@ FROM node:22-alpine AS production
 WORKDIR /app
 
 # 安装 wget 用于健康检查，创建非 root 用户
-RUN apk add --no-cache wget ca-certificates && \
+RUN apk upgrade --no-cache && apk add --no-cache wget ca-certificates && \
     addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
@@ -65,7 +65,9 @@ RUN apk add --no-cache wget ca-certificates && \
 # 关键：不能直接 COPY builder 的 node_modules，否则会带入 typescript/jest 等 dev 依赖
 COPY --from=backend-builder /app/server/package*.json ./server/
 WORKDIR /app/server
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# 运行时只执行 node。迁移命令仍在 backend-builder 使用完整的 npm。
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 
 # 复制编译后的后端代码、迁移文件与 knex 配置（供独立 migrate 服务复用）

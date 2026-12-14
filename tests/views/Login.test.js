@@ -40,6 +40,6 @@ describe('Login 视图', () => {
       }
     })
     expect(wrapper.find('form').exists()).toBe(true)
-    expect(wrapper.text()).toContain('忘记密码？请联系舰队管理员协助重置。')
+    expect(wrapper.html()).toContain('/forgot-password')
   })
 })

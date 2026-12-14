@@ -58,7 +58,7 @@ describe('authService', () => {
 
       expect(result.user).toBeDefined()
       expect(jwt.decode(result.token)).toMatchObject({ tokenVersion: 1 })
-      expect(conn.execute).toHaveBeenCalledTimes(2)
+      expect(conn.execute).toHaveBeenCalledTimes(3)
     })
 
     it('重复用户应抛出冲突错误', async () => {
@@ -87,6 +87,7 @@ describe('authService', () => {
         token_version: 4, password_hash: passwordHash
       })
 
+      transaction.mockImplementationOnce(cb => cb({ execute: jest.fn().mockResolvedValueOnce([[{ token_version: 4 }]]) }))
       const result = await loginUser('t@e.com', 'TestPass123')
 
       expect(result.user).toBeDefined()
@@ -186,10 +187,12 @@ describe('authService', () => {
 
   describe('refreshUserToken', () => {
     it('有效令牌应返回新令牌', async () => {
-      const token = jwt.sign({ userId: 'u1', tokenVersion: 4 }, config.jwt.secret, { expiresIn: '1h', issuer: 'star-citizen-api' })
-      queryOne.mockResolvedValueOnce({ id: 'u1', role: 'member', token_version: 4 })
-
-      const result = await refreshUserToken(token)
+      const execute = jest.fn().mockResolvedValueOnce([[{ user_id: 'u1' }]])
+        .mockResolvedValueOnce([[{ token_version: 4 }]]).mockResolvedValueOnce([[{ id: 's1', token_family: 'family' }]])
+      transaction.mockImplementationOnce(cb => cb({ execute }))
+      const result = await refreshUserToken('a'.repeat(64))
+      expect(result.refreshToken).toHaveLength(64)
+      expect(execute.mock.calls[4][1]).not.toContain(result.refreshToken)
 
       expect(result.token).toBeDefined()
     })
@@ -208,8 +211,10 @@ describe('authService', () => {
 
 it('revokes sessions and rejects refresh with the previous JWT', async () => {
   const old = jwt.sign({ userId: 'u1', tokenVersion: 4 }, config.jwt.secret, { issuer: 'star-citizen-api' })
+  const execute = jest.fn()
+  transaction.mockImplementationOnce(cb => cb({ execute }))
   await revokeUserSessions('u1')
-  expect(query).toHaveBeenCalledWith(expect.stringContaining('token_version = token_version + 1'), ['u1'])
+  expect(execute).toHaveBeenCalledWith(expect.stringContaining('token_version = token_version + 1'), ['u1'])
   queryOne.mockResolvedValueOnce({ id: 'u1', token_version: 5 })
   await expect(refreshUserToken(old)).rejects.toMatchObject({ statusCode: 401 })
 })

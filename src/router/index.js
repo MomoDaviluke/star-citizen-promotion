@@ -86,6 +86,18 @@ const routes = [
     meta: { title: '隐私说明 - 第四舰队' }
   },
   {
+    path: '/forgot-password',
+    name: '忘记密码',
+    component: () => import('../views/ResetPassword.vue'),
+    meta: { title: '忘记密码 - 第四舰队' }
+  },
+  {
+    path: '/reset-password',
+    name: '重置密码',
+    component: () => import('../views/ResetPassword.vue'),
+    meta: { title: '重置密码 - 第四舰队' }
+  },
+  {
     path: '/login',
     name: '登录',
     component: () => import('../views/Login.vue'),

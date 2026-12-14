@@ -7,7 +7,7 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import { body, param } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
-import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, requirePermission, AuthenticatedRequest } from '../middleware/auth.js'
 import { paginate, PaginatedRequest } from '../middleware/pagination.js'
 import { validate } from '../middleware/validator.js'
 import {
@@ -48,7 +48,7 @@ router.get(
 router.post(
   '/',
   authenticate,
-  requireAdmin,
+  requirePermission('projects:write'),
   validate([
     body('name').trim().notEmpty().withMessage('项目名称不能为空'),
     body('period').optional().trim(),
@@ -70,7 +70,7 @@ router.post(
 router.put(
   '/:id',
   authenticate,
-  requireAdmin,
+  requirePermission('projects:write'),
   validate([
     param('id').notEmpty().withMessage('项目 ID 不能为空'),
     body('name').optional().trim().notEmpty().withMessage('项目名称不能为空'),
@@ -93,7 +93,7 @@ router.put(
 router.delete(
   '/:id',
   authenticate,
-  requireAdmin,
+  requirePermission('projects:write'),
   validate([param('id').notEmpty().withMessage('项目 ID 不能为空')]),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {

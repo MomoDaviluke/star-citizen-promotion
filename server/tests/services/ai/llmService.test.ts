@@ -1,3 +1,4 @@
+import { budget } from '../../../src/services/ai/tokenBudget.js'
 /**
  * @file LlmService 单元测试
  * @description 验证缓存命中/未命中、流式不缓存、cacheKey 生成逻辑
@@ -26,6 +27,21 @@ describe('LlmService', () => {
       },
     }
     service = new LlmService(mockRegistry, { get: mockCacheGet, set: mockCacheSet })
+  })
+
+  it('缓存免费，普通与流式调用分别扣费', async () => {
+    const acquire = jest.spyOn(budget, 'acquire')
+    const charge = jest.spyOn(budget, 'charge')
+    try {
+      mockCacheGet.mockResolvedValueOnce({ content: 'cached' })
+      await service.chat([])
+      expect(acquire).not.toHaveBeenCalled()
+      await service.chat([])
+      expect(charge).toHaveBeenCalledWith(10, expect.any(String))
+      for await (const chunk of service.chatStream([])) expect(chunk).toBeTruthy()
+      expect(acquire).toHaveBeenCalledTimes(2)
+      expect(charge).toHaveBeenCalledTimes(2)
+    } finally { acquire.mockRestore(); charge.mockRestore() }
   })
 
   it('chat 应在缓存未命中时调用 provider 并写入缓存', async () => {

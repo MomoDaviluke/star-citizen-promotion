@@ -31,6 +31,8 @@ function getAction(method: string, path: string): string {
   if (method === 'POST') {
     const route = path.toLowerCase().replace(/\/$/, '')
     const auth = route.match(/^\/api\/auth\/(login|logout|register|refresh)$/)
+    const mfa = route.match(/^\/api\/auth\/mfa\/(setup|verify|disable)$/)
+    if (mfa) return 'mfa_' + mfa[1]
     if (auth) return auth[1]
     if (route.startsWith('/api/auth/password-reset')) return 'password_reset'
     const event = route.match(/^\/api\/events\/[^/]+\/(join|leave)$/)
@@ -40,6 +42,7 @@ function getAction(method: string, path: string): string {
     if (route === '/api/applications/search') return 'search'
     return 'create'
   }
+  if (method === 'DELETE' && path.startsWith('/api/auth/sessions/')) return 'session_revoke'
   if (method === 'DELETE') return 'delete'
   if (method === 'PUT' || method === 'PATCH') {
     if (path.includes('/password')) return 'password_change'
@@ -131,6 +134,8 @@ interface AuditDetails {
   method: string
   path: string
   statusCode: number
+  changedFields?: string[]
+  status?: string
   success: boolean
 }
 
@@ -159,6 +164,11 @@ async function writeAuditLog(
       success
     }
 
+    const fields = ['username', 'avatar', 'role', 'status', 'title', 'description', 'enabled', 'note', 'name', 'startTime', 'endTime']
+      .filter(key => Object.hasOwn(req.body ?? {}, key))
+    if (fields.length) details.changedFields = fields
+    if (['pending', 'approved', 'rejected', 'active', 'inactive'].includes(req.body?.status)) details.status = req.body.status
+
     // Record who changed which resource and its outcome, not the mutation body.
     await query(
       `INSERT INTO activity_logs (id, user_id, action, entity_type, entity_id, details, ip_address, user_agent)
@@ -180,3 +190,11 @@ async function writeAuditLog(
 }
 
 export default auditLogger
+
+export async function recordSecurityAudit(userId: string, action: string) {
+  logger.warn('高危安全事件', { action })
+  try {
+    await query('INSERT INTO activity_logs (id,user_id,action,entity_type,entity_id,details) VALUES (?,?,?,?,?,?)',
+      [uuidv4(), userId, action, 'user', userId, JSON.stringify({ severity: 'high' })])
+  } catch { logger.error('安全审计写入失败') }
+}

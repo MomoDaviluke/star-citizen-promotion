@@ -1,3 +1,5 @@
+import { activeSession } from '../services/activeSession.js'
+import { permissionsFor, type Permission } from '../config/permissions.js'
 /**
  * @file 认证授权中间件
  * @description JWT 令牌验证、角色鉴权
@@ -11,6 +13,7 @@ import { queryOne } from '../database/pool.js'
 
 export interface AuthenticatedUser {
   id: string
+  sessionId?: string
   role?: string
   email?: string
   username?: string
@@ -59,12 +62,13 @@ export async function authenticate(req: AuthenticatedRequest, _res: Response, ne
       return
     }
 
-    if (decoded.tokenVersion !== user.token_version) {
+    if (decoded.tokenVersion !== user.token_version || !await activeSession(user.id, decoded.sid)) {
       next(ApiError.unauthorized('会话已失效，请重新登录'))
       return
     }
     req.user = {
       id: user.id,
+      ...(decoded.sid && { sessionId: decoded.sid }),
       role: user.role
     }
     next()
@@ -96,7 +100,7 @@ export async function optionalAuth(req: AuthenticatedRequest, _res: Response, ne
       [decoded.userId]
     )
 
-    if (user && decoded.tokenVersion === user.token_version) {
+    if (user && decoded.tokenVersion === user.token_version && await activeSession(user.id, decoded.sid)) {
       req.user = { id: user.id, role: user.role, email: user.email, username: user.username }
     }
   } catch {
@@ -131,6 +135,15 @@ export function requireRole(...allowedRoles: string[]) {
 
 /**
  * 管理员鉴权中间件
- * @description requireRole('admin') 的快捷方式
+ * @description 兼容现有管理员与超级管理员
  */
-export const requireAdmin = requireRole('admin')
+export const requireAdmin = requireRole('admin', 'super_admin')
+
+export function requirePermission(...required: Permission[]) {
+  return (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+    if (!req.user?.id) return next(ApiError.unauthorized())
+    const allowed = permissionsFor(req.user.role)
+    if (!required.every(p => allowed.includes(p))) return next(ApiError.forbidden())
+    next()
+  }
+}

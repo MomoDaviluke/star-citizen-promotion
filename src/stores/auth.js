@@ -13,7 +13,7 @@ import { createStoreHelpers } from '@/utils/storeHelpers'
 
 export const useAuthStore = defineStore('auth', () => {
   // ========== 状态定义 ==========
-  /** @type {import('vue').Ref<{ id: string, username: string, role: string, email?: string, avatar?: string | null } | null>} */
+  /** @type {import('vue').Ref<{ id: string, username: string, role: string, permissions?: string[], mfaEnabled?: boolean, email?: string, avatar?: string | null } | null>} */
   const user = ref(null)
   const loading = ref(false)
   const error = ref(null)
@@ -24,7 +24,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   // ========== 计算属性 ==========
   const isAuthenticated = computed(() => !!user.value)
-  const isAdmin = computed(() => user.value?.role === 'admin')
+  const isAdmin = computed(() => ['admin', 'super_admin'].includes(user.value?.role))
+  const permissions = computed(() => user.value?.permissions ?? [])
   const userName = computed(() => user.value?.username || '')
   const userRole = computed(() => user.value?.role || 'user')
   const userAvatar = computed(() => user.value?.avatar || '')
@@ -107,12 +108,12 @@ export const useAuthStore = defineStore('auth', () => {
   function hasPermission(requiredRole) {
     if (!requiredRole || requiredRole === 'user') return true
     if (requiredRole === 'admin') return isAdmin.value
-    return false
+    return permissions.value.includes(requiredRole)
   }
 
   return {
     user, loading, error, initialized,
-    isAuthenticated, isAdmin, userName, userRole, userAvatar,
+    isAuthenticated, isAdmin, permissions, userName, userRole, userAvatar,
     initializeAuth, login, register, logout, fetchUser, updateProfile, clearError, hasPermission
   }
 })

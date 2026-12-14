@@ -9,7 +9,7 @@ import { Router, Request, Response, NextFunction, RequestHandler } from 'express
 import express from 'express'
 import rateLimit from 'express-rate-limit'
 import { buildLimiterOptions } from '../middleware/rateLimiters.js'
-import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, requirePermission, AuthenticatedRequest } from '../middleware/auth.js'
 import { ApiError } from '../middleware/errorHandler.js'
 import type { MetricsCollector } from '../monitoring/collector.js'
 import type { AlertEngine } from '../monitoring/alertEngine.js'
@@ -104,7 +104,8 @@ function parseBody(req: Request): Record<string, unknown> | null {
 export function createMonitorRouter(deps: MonitorRouterDeps): Router {
   const router = Router()
   const authGuard = deps.authenticate ?? (authenticate as RequestHandler)
-  const adminGuard = deps.requireAdmin ?? (requireAdmin as RequestHandler)
+  const adminGuard = deps.requireAdmin ?? requirePermission('monitor:read')
+  const writeGuard = deps.requireAdmin ?? requirePermission('monitor:write')
   const limiter = deps.reportLimiter ?? (defaultReportLimiter as RequestHandler)
   const saveReport = deps.createReport ?? defaultCreateReport
   const findReports = deps.listReports ?? defaultListReports
@@ -202,7 +203,7 @@ export function createMonitorRouter(deps: MonitorRouterDeps): Router {
   /**
    * 认领告警
    */
-  router.post('/alerts/:id/ack', authGuard, adminGuard, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  router.post('/alerts/:id/ack', authGuard, writeGuard, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const alertId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id
       const acked = await deps.alertEngine.ack(alertId, req.user!.id)

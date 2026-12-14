@@ -1,3 +1,4 @@
+import { budget } from './tokenBudget.js'
 /**
  * @file LLM Service
  * @description 统一 LLM 调用入口:缓存 + 降级链 + 限流
@@ -28,6 +29,7 @@ export class LlmService {
     opts.signal?.throwIfAborted()
     if (cached) return cached
 
+    const date = await budget.acquire()
     // 调用 provider(带降级)
     const chain = [aiConfig.routing.chat.primary, ...aiConfig.routing.chat.fallback]
     const result = await routeWithFallback(this.registry, chain, (provider, signal) =>
@@ -35,6 +37,7 @@ export class LlmService {
       opts.signal
     )
 
+    await budget.charge(result.usage?.totalTokens || (JSON.stringify(messages).length + result.content.length) / 3, date)
     // 写入缓存(失败不影响主流程)
     await this.cache.set(cacheKey, result, aiConfig.cacheTtl).catch(() => {})
 
@@ -44,7 +47,10 @@ export class LlmService {
   async *chatStream(messages: ChatMessage[], opts: ChatOpts = {}): AsyncGenerator<string, void, unknown> {
     // 流式不缓存(无法缓存 stream)
     const chain = [aiConfig.routing.chatStream.primary, ...aiConfig.routing.chatStream.fallback]
-    yield* routeStreamWithFallback(this.registry, chain, (provider, signal) =>
+    opts.signal?.throwIfAborted()
+    const date = await budget.acquire()
+    let chars = JSON.stringify(messages).length
+    const stream = routeStreamWithFallback(this.registry, chain, (provider, signal) =>
       provider.chatStream(messages, {
         ...opts,
         signal,
@@ -52,6 +58,14 @@ export class LlmService {
       }),
       opts.signal
     )
+    try {
+      for await (const chunk of stream) {
+        chars += chunk.length
+        yield chunk
+      }
+    } finally {
+      await budget.charge(chars / 3, date)
+    }
   }
 
   private modelFor(name: string, primary: string): string | undefined {

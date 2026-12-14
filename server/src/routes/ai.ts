@@ -1,3 +1,4 @@
+import { sendBudgetError } from '../middleware/errorHandler.js'
 /**
  * @file AI 路由
  * @description /api/v1/ai/* 接口(Phase 0: health + retrieve)
@@ -138,7 +139,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
         sourceType,
       })
       if (!cannotReply(res, signal)) res.json(result)
-    } catch {
+    } catch (error) {
+      if (sendBudgetError(error, res)) return
       if (cannotReply(res, signal)) return
       logger.error('[AI /retrieve] unavailable')
       res.status(500).json({ error: 'AI 服务暂时不可用' })
@@ -159,7 +161,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
     try {
       const result = await deps.recruiterService.initSession()
       if (!cannotReply(res, signal)) res.json(result)
-    } catch {
+    } catch (error) {
+      if (sendBudgetError(error, res)) return
       if (cannotReply(res, signal)) return
       logger.error('[AI /recruiter/session] unavailable')
       res.status(503).json({ error: '会话服务暂时不可用，请稍后重试' })
@@ -217,7 +220,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       res.write(`event: metadata\ndata: ${JSON.stringify({ profile, turnCount: updatedSession?.turnCount || 0 })}\n\n`)
       res.write(`event: done\ndata: ${JSON.stringify({ sessionId })}\n\n`)
       res.end()
-    } catch {
+    } catch (error) {
+      if (sendBudgetError(error, res)) return
       if (!signal.aborted) endStreamWithError(res, emitted)
     }
   })
@@ -243,7 +247,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
     try {
       const result = await deps.recruiterService.getSuggestions(sessionId)
       if (!cannotReply(res, signal)) res.json(result)
-    } catch {
+    } catch (error) {
+      if (sendBudgetError(error, res)) return
       if (cannotReply(res, signal)) return
       logger.error('[AI /recruiter/suggest] unavailable')
       res.status(500).json({ error: '获取推荐失败' })
@@ -295,7 +300,8 @@ export function createAiRouter(deps: AiRouterDeps): Router {
       res.write(`event: metadata\ndata: ${JSON.stringify({ toolCalls })}\n\n`)
       res.write(`event: done\ndata: ${JSON.stringify({ ok: true })}\n\n`)
       res.end()
-    } catch {
+    } catch (error) {
+      if (sendBudgetError(error, res)) return
       if (!signal.aborted) endStreamWithError(res, emitted)
     }
   })

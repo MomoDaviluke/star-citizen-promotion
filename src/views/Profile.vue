@@ -123,6 +123,16 @@
           </div>
         </form>
       </section>
+      <section class="security-card devices">
+        <h2><span aria-hidden="true">03</span>登录设备</h2>
+        <p v-if="deviceError" role="alert">{{ deviceError }}</p>
+        <div v-for="device in devices" :key="device.id">
+          <strong>{{ device.userAgentSummary }}</strong>
+          <span v-if="device.isCurrent">当前设备</span>
+          <button v-else type="button" class="account-action" @click="revoke(device.id)">退出该设备</button>
+          <small v-if="device.lastActiveAt">最近活动 {{ new Date(device.lastActiveAt).toLocaleString('zh-CN') }}</small>
+        </div>
+      </section>
     </div>
     <div class="profile-logout">
       <p>退出后，需要重新登录才能管理个人资料。</p>
@@ -138,13 +148,32 @@
  * @summary 提供用户基本信息编辑、密码修改和退出登录功能
  */
 
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import AccountScene from '@/components/common/AccountScene.vue'
 import { authService } from '@/services'
 import { useAuthStore } from '@/stores/auth'
 
 /** 认证状态仓库 */
 const authStore = useAuthStore()
+const devices = ref([])
+const deviceError = ref('')
+async function loadDevices() {
+  deviceError.value = ''
+  try {
+    devices.value = await authService.getSessions()
+  } catch {
+    deviceError.value = '设备列表加载失败'
+  }
+}
+async function revoke(id) {
+  try {
+    await authService.revokeSession(id)
+    await loadDevices()
+  } catch {
+    deviceError.value = '退出设备失败，请刷新后重试'
+  }
+}
+onMounted(loadDevices)
 
 /**
  * 用户资料表单数据
@@ -250,6 +279,7 @@ async function changePassword() {
     passwordForm.newPassword = ''
     passwordForm.confirmPassword = ''
     passwordSaved.value = true
+    await loadDevices()
   } catch (error) {
     passwordError.value = formError(error, '密码修改失败，请稍后重试')
   } finally {
@@ -274,6 +304,9 @@ function handleLogout() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(2rem, 7vw, 7rem);
 }
+.devices { grid-column: 1 / -1; }
+.devices > div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .5rem; padding-block: .75rem; }
+.devices small { grid-column: 1 / -1; }
 .profile-grid section { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
 .profile-grid h2 span {
   display: inline-block;

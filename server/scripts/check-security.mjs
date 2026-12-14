@@ -1,0 +1,87 @@
+// Only run against a freshly migrated throwaway schema.
+import assert from 'node:assert/strict'
+import request from 'supertest'
+import { randomUUID } from 'node:crypto'
+
+assert.equal(process.env.NODE_ENV, 'test')
+assert.equal(process.env.DISPOSABLE_MYSQL, 'yes')
+assert.equal(process.env.DB_HOST, '127.0.0.1')
+assert.equal(process.env.DB_NAME, 'stellar_check_empty')
+assert.ok(Number(process.env.DB_PORT) > 1024 && (process.env.DB_PORT !== '3306' || process.env.GITHUB_ACTIONS === 'true'))
+process.env.CSRF_STRICT_ORIGIN = 'true'
+const { createApp } = await import('../src/app.ts')
+const { createPool, closePool, query } = await import('../src/database/pool.ts')
+const { mailService } = await import('../src/services/mailService.ts')
+const { totp } = await import('../src/services/mfaService.ts')
+let link
+mailService.sendReset = async (_, url) => { link = new URL(url) }
+const { app } = createApp()
+const api = request(app)
+const prefix = '/api/v1/auth'
+const password = 'Test1' + randomUUID()
+const email = 'fixture@example.org'
+const auth = (path, cookie) => api.post(prefix + path).set('Origin', 'http://localhost:3000').set('Cookie', cookie || '')
+const cookies = res => res.headers['set-cookie'].map(x => x.split(';')[0])
+await createPool()
+try {
+  assert.equal((await query('SELECT id FROM users')).length, 0)
+  const reg = await auth('/register').send({ email, password, username: 'fixture' }).expect(201)
+  const [first, refresh] = cookies(reg)
+  assert.match(reg.headers['set-cookie'][0], /Max-Age=900/)
+  assert.match(reg.headers['set-cookie'][1], /Path=\/api\/v1\/auth\/refresh/)
+  await api.post(prefix + '/logout').set('Cookie', first).expect(403)
+  await api.post(prefix + '/logout').set('Cookie', first).set('Origin', 'https://other.invalid').expect(403)
+  const [next, rotated] = cookies(await auth('/refresh', refresh).expect(200))
+  assert.notEqual(refresh, rotated)
+  await api.get(prefix + '/me').set('Cookie', first).expect(401)
+  await api.get(prefix + '/me').set('Cookie', next).expect(200)
+  await auth('/refresh', refresh).expect(401)
+  await api.get(prefix + '/me').set('Cookie', next).expect(401)
+  assert.equal((await query('SELECT id FROM user_sessions WHERE revoked_at IS NULL')).length, 0)
+  assert.equal((await query("SELECT id FROM activity_logs WHERE action='refresh_token_reuse_detected'")).length, 1)
+  console.info('PASS rotation, reuse, CSRF, audit')
+  const login = async () => cookies(await auth('/login').send({ email, password }).expect(200))[0]
+  const a = await login(), b = await login()
+  const devices = (await api.get(prefix + '/sessions').set('Cookie', a).expect(200)).body.data
+  assert.equal(devices.length, 2)
+  assert.doesNotMatch(JSON.stringify(devices), /hash|family/i)
+  await api.delete(prefix + '/sessions/' + devices.find(d => !d.isCurrent).id).set('Origin', 'http://localhost:3000').set('Cookie', a).expect(200)
+  await api.get(prefix + '/me').set('Cookie', b).expect(401)
+  await query("UPDATE users SET role='recruiter' WHERE email=?", [email])
+  await api.post('/api/v1/admin/clear-cache').set('Origin', 'http://localhost:3000').set('Cookie', a).expect(403)
+  await query("UPDATE users SET role='operator' WHERE email=?", [email])
+  await api.put('/api/v1/applications/1/status').set('Origin', 'http://localhost:3000').set('Cookie', a).send({ status: 'approved' }).expect(403)
+  await query("UPDATE users SET role='super_admin' WHERE email=?", [email])
+  await api.get('/api/v1/activity-logs/export?format=csv').set('Cookie', a).expect('Content-Disposition', /attachment/).expect(200)
+  console.info('PASS device revocation, RBAC, export')
+  const { secret } = (await auth('/mfa/setup', a).expect(200)).body.data
+  await auth('/mfa/verify', a).send({ totpCode: totp(secret) }).expect(200)
+  assert.equal((await auth('/login').send({ email, password }).expect(401)).body.code, 'MFA_REQUIRED')
+  await auth('/login').send({ email, password, totpCode: totp(secret) }).expect(200)
+  await auth('/mfa/disable', a).send({ password, totpCode: totp(secret) }).expect(200)
+  const unknown = await auth('/password-reset').send({ email: 'unknown@example.org' }).expect(200)
+  const known = await auth('/password-reset').send({ email }).expect(200)
+  assert.deepEqual(unknown.body, known.body)
+  const path = '/password-reset/' + link.searchParams.get('token')
+  const newPassword = 'Next1' + randomUUID()
+  await auth(path).send({ newPassword }).expect(200)
+  await auth(path).send({ password }).expect(400)
+  await api.get(prefix + '/me').set('Cookie', a).expect(401)
+  const [restored] = cookies(await auth('/login').send({ email, password: newPassword }).expect(200))
+  const changed = await api.put(prefix + '/password').set('Origin', 'http://localhost:3000').set('Cookie', restored)
+    .send({ currentPassword: newPassword, newPassword: password }).expect(200)
+  const [current, currentRefresh] = cookies(changed)
+  await api.get(prefix + '/me').set('Cookie', restored).expect(401)
+  await api.get(prefix + '/me').set('Cookie', current).expect(200)
+  const logout = await auth('/logout', current).expect(200)
+  assert.match(logout.headers['set-cookie'][1], /refresh_token=; Path=\/api\/v1\/auth\/refresh/)
+  await auth('/refresh', currentRefresh).expect(401)
+  const [, expired] = cookies(await auth('/login').send({ email, password }).expect(200))
+  await query('UPDATE user_sessions SET expires_at=NOW() WHERE revoked_at IS NULL')
+  await auth('/refresh', expired).expect(401)
+  assert.equal((await query('SELECT id FROM user_sessions WHERE revoked_at IS NULL')).length, 0)
+  console.info('PASS password change, logout and expiry')
+  console.info('PASS MFA and one-time password reset')
+} finally {
+  await closePool()
+}

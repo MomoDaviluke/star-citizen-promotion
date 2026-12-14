@@ -30,7 +30,7 @@ jest.unstable_mockModule('../../src/middleware/auth.js', () => ({
     req.user = { id: 'user-1', role: 'admin', email: 'admin@test.com' }
     next()
   },
-  requireAdmin: (_req: any, _res: any, next: any) => next(),
+  requirePermission: () => (_req: any, _res: any, next: any) => next(),
   optionalAuth: (req: any, _res: any, next: any) => {
     const token = req.headers.authorization?.replace('Bearer ', '')
     if (token) {

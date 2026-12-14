@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-14（V6 企业级演进 E1–E2 评审修复）
+> **最后更新**: 2026-12-14（V6 企业级演进 E3 本地验证）
 > **当前版本**: v1.9.0（V6 发布候选基线）
-> **当前阶段**: E1–E2 评审修复已通过本地回归，V6 Phase 5 人工验收仍待办。MySQL 8 空库已应用 15 条迁移，旧库升级与管理员引导仍待预发布验证。未推送、未部署。
+> **当前阶段**: E3.1–E3.3 已实施，发布门禁仍受 Nginx 与备份镜像两项 Trivy HIGH 阻断。V6 Phase 5 人工验收、预发布管理员引导待办。未推送、未部署。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -20,6 +20,11 @@
 - **安全**: JWT httpOnly cookie + helmet + 速率限制 + metrics IP 白名单
 
 ## 当前进度（2026-12-14）
+
+- [x] E3.1 双 Cookie 轮换、设备会话、邮件重置、管理员 TOTP 与 OIDC 适配器。临时 MySQL 8 空库 18 条迁移、历史升级保留三种旧角色、未纳管库拒绝、真实 HTTP 会话及密码流程通过。重置邮件由测试接收器捕获，OIDC 用签名测试令牌，外部 SMTP 与企业 IdP 待联调。
+- [x] E3.2 Cookie 写请求来源校验、权限矩阵、审计脱敏及 JSON/CSV 导出。公开统计读取及匿名分析上报保持原契约。Jest 942、Vitest 801、Chromium 账户用例 4 通过。改动源码 lint 零警告，两端构建通过，后端生产依赖审计 0 漏洞。
+- [x] E3.3 MCP 多密钥、Redis UTC 日配额及进程降级、挂载密钥、CI 扫描与 CycloneDX 双 SBOM。Redis 7 并发 15 次按上限放行 5 次，验证 100 token 上限与 48 小时 TTL。两种 Compose 配置、CI YAML、Gitleaks 和生产 API 镜像 Trivy 通过。
+- [ ] 单独安排部署改造。按用户决定保留 Dockerfile.nginx 和 backup/Dockerfile 的 AVD-DS-0002 HIGH 拦截，不豁免。迁移前确认只读私钥及轮换权限、宿主备份目录属主和非 root 调度方案。验收需验证 HTTPS、续期重载、定时双库备份及恢复，再跑 Trivy 文件系统与镜像扫描和远端 CI。
 
 - [x] E1–E2 评审清单 MF-1–6、SF-1/2/4–9/12/13/15/16。Jest 922、Vitest 795 通过，27 个改动 TS 文件 lint 无警告，类型、构建及两种 Compose 配置通过。实测 HTTP 504 迟到回包、SSE 信号排空、Redis 7 Lua 版本失效和限流。
 
@@ -133,6 +138,8 @@ npm run dev
 
 | 日期 | 决策 | 理由 |
 |------|------|------|
+| 2026-12-14 | E3 采用 15 分钟访问令牌和 7 天轮换刷新令牌，按用户再按令牌加锁，重放处理提交后返回 401 | 保证吊销不随异常回滚。旧无 sid 令牌仍校验版本。MFA 使用 HKDF 派生密钥和 AES-GCM，生产应设置独立密钥。 |
+| 2026-12-14 | E3 按角色计算权限，变更审计只收录许可字段和枚举状态。Redis Lua 在 UTC 日内计数，缓存命中免费 | 最小权限与审计脱敏。Redis 故障降级期间各进程独立计数，流式 Token 为估算值。 |
 | 2026-12-14 | E2 使用 Redis 原子计数、按域版本号、独立 Pub/Sub 和周期锁，RUN_MODE 默认 all | 无 Redis 时保留单机模式。已配置 Redis 但锁不可用时跳过任务，避免各副本独立发送告警。 |
 | 2026-12-14 | E1 将 Express 装配与进程生命周期分离，按 Redis 和各模型槽位独立熔断 | 支持无监听装配测试，隔离依赖故障，保证升级连接和数据库有序关闭。 |
 | 2026-12-14 | Compose 使用 app_net，固定 Nginx 为 172.30.0.10 | 只信任回环与指定反代。遇到网段冲突时子网、Nginx 地址和 TRUSTED_PROXIES 一起修改。 |
@@ -161,6 +168,11 @@ npm run dev
 | 2026-08-31 | MCP 两阶段生成：决策轮 maxTokens=300 非流式快速判断，最终轮才流式 | 决策只需容纳"调用哪个工具"，小输出降低成本与延迟；最终流式保证首 token 体验；无工具时完全跳过决策轮省一次调用 |
 | 2026-08-31 | MCP 传输抽象为 McpTransport 接口 + InProcessTransport 默认实现 | 进程内直连零网络开销；未来拆独立 MCP 进程只换 transport，Agent 代码不变；与 Notifier/仓储 deps 注入惯例一致 |
 | 2026-08-31 | 工具级错误走 result.isError、方法级错误走 JSON-RPC error 双层错误模型 | MCP 规范要求：业务失败是"合法结果"，LLM 可读可解释；协议错误才中断。工具执行失败回填错误文本让 LLM 自行向用户解释，对话不中断 |
+
+## Lessons Learned（2026-12-14 E3）
+
+- SEC-E3-01：Knex 要求迁移同时导出 up 和 down，正向迁移的 down 必须显式拒绝。临时 MySQL 8 演练从容器读取 RSA 公钥，根目录运行检查脚本时需将工作目录定位到 server。
+- SEC-E3-02：npm 审计不覆盖镜像内系统包和全局 npm。生产运行层升级 Alpine 包并移除仅构建所需的 npm，迁移继续在 backend-builder 执行。
 
 ## Lessons Learned（本次新增）
 
@@ -248,6 +260,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-14 | E3 新增迁移 16–18、认证与权限服务、来源守卫、审计导出、AI 配额、V6 账号恢复与设备页面、MySQL 安全流程脚本及 Chromium 用例。更新 Dockerfile、Compose、配置示例与 CI 门禁。 |
 | 2026-12-14 | E1–E2 评审修复。新增 activeStreams 与断锁回归，更新超时、生命周期、AI、缓存、限流、WS、调度锁、连接池和 Compose。 |
 | 2026-12-14 | E2 新增 redisRateLimitStore、cacheStore、wsEventBus、distributedLock、worker 和测试，更新中间件、路由、管理员引导、调度、进程入口与 Compose。 |
 | 2026-12-14 | E1 新增 app、lifecycle、requestTimeout、circuitBreaker 及回归测试，更新入口、审计、WS、数据库、AI 路由和依赖客户端。 |

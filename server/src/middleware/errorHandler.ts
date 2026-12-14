@@ -13,6 +13,7 @@ import { config } from '../config/index.js'
  * 自定义 API 错误类
  */
 export class ApiError extends Error {
+  code?: string
   statusCode: number
   errors: unknown | null
 
@@ -51,8 +52,15 @@ export class ApiError extends Error {
 /**
  * 全局错误处理中间件
  */
+export function sendBudgetError(error: unknown, res: Response) {
+  if (res.headersSent || !(error instanceof ApiError) || error.code !== 'LLM_BUDGET_EXCEEDED') return false
+  res.setHeader('Retry-After', String(Math.ceil((86400000 - Date.now() % 86400000) / 1000)))
+  res.status(429).type('json').json({ success: false, code: error.code, error: error.message })
+  return true
+}
+
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
-  if (res.headersSent) return
+  if (res.headersSent || sendBudgetError(err, res)) return
   // Driver errors and stacks can contain submitted values. Correlate by ID instead.
   logger.error('请求错误', {
     requestId: (req as Request & { id?: string }).id,
@@ -66,6 +74,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
       success: false,
       error: err.message,
       errors: err.errors,
+      code: err.code,
       timestamp: new Date().toISOString()
     })
     return

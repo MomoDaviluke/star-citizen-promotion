@@ -22,6 +22,8 @@ testRouter.push = pushMock
 const authServiceMock = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   changePassword: vi.fn(),
+  getSessions: vi.fn(async () => [{ id: 'a', isCurrent: true }, { id: 'b', userAgentSummary: 'Chrome' }]),
+  revokeSession: vi.fn(),
   logout: vi.fn()
 }))
 
@@ -59,6 +61,14 @@ describe('Profile 视图', () => {
       writable: true,
       value: { href: 'http://localhost/' }
     })
+  })
+
+  it('仅可踢出其他设备', async () => {
+    const wrapper = await mountProfile()
+    expect(wrapper.text()).toContain('当前设备')
+    expect(wrapper.findAll('.devices button')).toHaveLength(1)
+    await wrapper.get('.devices button').trigger('click')
+    expect(authServiceMock.revokeSession).toHaveBeenCalledWith('b')
   })
 
   it('挂载时从 authStore 回填资料表单', async () => {

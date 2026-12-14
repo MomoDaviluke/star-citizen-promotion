@@ -43,6 +43,10 @@
         />
         <span v-if="errors.password" id="password-error" role="alert">{{ errors.password }}</span>
       </div>
+      <div v-if="mfa" class="form-group">
+        <label for="otp">动态验证码</label>
+        <input id="otp" v-model="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required />
+      </div>
       <p v-if="loginError" class="form-message login-alert" role="alert">{{ loginError }}</p>
       <button
         type="submit"
@@ -53,7 +57,7 @@
         {{ isSubmitting ? '验证中...' : '登录' }}
         <span v-if="!isSubmitting" aria-hidden="true">→</span>
       </button>
-      <p>忘记密码？请联系舰队管理员协助重置。</p>
+      <p class="account-alternate"><RouterLink to="/forgot-password">忘记密码？</RouterLink></p>
     </form>
     <p class="account-alternate">
       还没有账户？
@@ -83,6 +87,8 @@ const errors = reactive({
   password: ''
 })
 
+const mfa = ref(false)
+const otp = ref('')
 const isSubmitting = ref(false)
 const loginError = ref('')
 
@@ -115,7 +121,8 @@ async function handleLogin() {
   try {
     await authStore.login({
       email: form.email,
-      password: form.password
+      password: form.password,
+      ...(mfa.value && { totpCode: otp.value })
     })
 
     // 转化埋点：登录成功
@@ -125,6 +132,7 @@ async function handleLogin() {
     const redirect = isSafeRedirect(route.query.redirect) ? route.query.redirect : '/'
     await router.push(redirect)
   } catch (error) {
+    if (error.data?.code === 'MFA_REQUIRED') mfa.value = true
     loginError.value = error.message || '登录失败，请稍后重试'
   } finally {
     isSubmitting.value = false

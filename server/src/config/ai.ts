@@ -1,3 +1,4 @@
+import './environment.js'
 /**
  * @file AI 集成配置
  * @description 通用槽位制 LLM 配置：chat / embed 两个功能槽位 + 可选 fallback 槽位，

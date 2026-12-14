@@ -1,3 +1,4 @@
+import { csrfOriginGuard, trustedOrigins } from './middleware/csrfOriginGuard.js'
 /**
  * @file Express 应用工厂
  * @description Express 服务器启动和配置
@@ -121,7 +122,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
     }
   } else {
     // 开发环境允许前端地址和本地开发服务器
-    const devOrigins = [config.frontendUrl, 'http://localhost:3000', 'http://127.0.0.1:3000']
+    const devOrigins = trustedOrigins()
     corsOptions.origin = (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       if (!origin || devOrigins.includes(origin)) {
         callback(null, true)
@@ -131,6 +132,8 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
     }
   }
 
+  app.use(cookieParser())
+  app.use(csrfOriginGuard())
   app.use(cors(corsOptions))
 
   /**
@@ -187,7 +190,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
    */
   app.use(express.json({ limit: '100kb' }))
   app.use(express.urlencoded({ extended: true, limit: '100kb' }))
-  app.use(cookieParser())
+
 
   /**
    * 请求日志
@@ -216,7 +219,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
 
   /**
    * API 速率限制
-   * @description limiters 集中定义在 middleware/rateLimiters.ts，便于路由文件显式引用
+   * @description 全局策略集中管理，路由直接调用 rateLimit
    */
   app.use('/api/', apiLimiter)
 

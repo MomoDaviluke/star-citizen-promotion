@@ -22,7 +22,7 @@ jest.unstable_mockModule('../../src/middleware/auth.js', () => ({
     req.user = { id: 'user-1', role: 'admin', email: 'admin@test.com' }
     next()
   },
-  requireAdmin: (req: any, _res: any, next: any) => {
+  requirePermission: () => (req: any, _res: any, next: any) => {
     if (req.user?.role !== 'admin') {
       return next({ statusCode: 403, message: '需要管理员权限' })
     }
