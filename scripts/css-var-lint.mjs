@@ -68,16 +68,18 @@ function extractDefsAndDeprecated(filePath) {
       ? body.slice(0, depMatch.index) + body.slice(depMatch.index + depMatch[0].length)
       : body;
 
-    const varRe = /(--[\w-]+)\s*:/g;
+    const varRe = /(?:^|;)\s*(--[\w-]+)\s*:/g;
     let v;
-    while ((v = varRe.exec(normalPart))) defs.add(v[1]);
-    while ((v = varRe.exec(deprecatedPart))) deprecated.add(v[1]);
+    for (const [part, target] of [[normalPart, defs], [deprecatedPart, deprecated]]) {
+      const css = part.replace(/\/\*[\s\S]*?\*\//g, '');
+      while ((v = varRe.exec(css))) target.add(v[1]);
+    }
   }
   return { defs, deprecated };
 }
 
 // ── collect source files ──────────────────────────────────────────
-const EXTS = new Set(['.css', '.less', '.scss', '.vue', '.html', '.svelte', '.tsx', '.jsx']);
+const EXTS = new Set(['.css', '.less', '.scss', '.vue', '.html', '.svelte', '.tsx', '.jsx', '.js']);
 const IGNORE = new Set(['node_modules', '.git', 'dist', 'coverage', '.vscode', '.idea']);
 
 function collectFiles(dir) {
@@ -94,8 +96,27 @@ function collectFiles(dir) {
 }
 
 // ── scan var() references ─────────────────────────────────────────
-function scanFile(filePath, defs, deprecated) {
-  const src = readFileSync(filePath, 'utf-8');
+function collectDefinitions(filePath, src, defs) {
+  const ext = extname(filePath);
+  const styles = ext === '.vue'
+    ? Array.from(src.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi), m => m[1])
+    : ext === '.css' ? [src] : [];
+  for (const css of styles) {
+    for (const m of css.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/g)) defs.add(m[1]);
+  }
+  if (ext === '.js' || ext === '.vue') {
+    const code = src.replace(/^\s*\/\/.*$/gm, '');
+    // homeMotion passes the second item of each [selector, key] pair to setProperty.
+    if (/\bsetProperty\s*\(\s*\w+\s*,/.test(code)) {
+      for (const m of code.matchAll(/\[\s*['"][.#][\w-]+['"]\s*,\s*['"](--[\w-]+)['"]\s*\]/g)) defs.add(m[1]);
+    }
+    for (const m of code.matchAll(/\bsetProperty\s*\(\s*['"](--[\w-]+)['"]\s*,|['"](--[\w-]+)['"]\s*:/g)) {
+      defs.add(m[1] ?? m[2]);
+    }
+  }
+}
+
+function scanFile(filePath, src, defs, deprecated) {
   const broken = [];
   const warnings = [];
   const varRe = /var\(\s*(--[\w-]+)/g;
@@ -132,13 +153,19 @@ if (!varFile) {
 const { defs, deprecated } = extractDefsAndDeprecated(varFile);
 console.log(`📋 ${defs.size} definitions, ${deprecated.size} deprecated aliases in ${varFile.replace(projectRoot, '.')}`);
 
-const files = collectFiles(SRC_DIR);
+// Collect across files first, since a component can consume variables set by JS.
+const files = collectFiles(SRC_DIR).map(file => {
+  const src = readFileSync(file, 'utf-8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g,
+    comment => comment.replace(/[^\n]/g, ' '));
+  collectDefinitions(file, src, defs);
+  return [file, src];
+});
 console.log(`📂 Scanning ${files.length} source files...\n`);
 
 const allBroken = [];
 const allWarnings = [];
-for (const f of files) {
-  const { broken, warnings } = scanFile(f, defs, deprecated);
+for (const [file, src] of files) {
+  const { broken, warnings } = scanFile(file, src, defs, deprecated);
   allBroken.push(...broken);
   allWarnings.push(...warnings);
 }

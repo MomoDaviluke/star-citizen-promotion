@@ -230,6 +230,7 @@
 
   /* Stagger — 组动画级联延迟 */
   --motion-stagger-tight: 40ms;
+  --motion-index: 0;
   --motion-stagger-normal: 80ms;
   --motion-stagger-loose: 120ms;
 

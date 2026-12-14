@@ -220,9 +220,6 @@ export default defineConfig(({ mode }) => {
             if (id.includes('node_modules/gsap')) {
               return 'vendor-gsap'
             }
-            if (id.includes('node_modules/chart.js') || id.includes('node_modules/swiper')) {
-              return 'vendor-misc'
-            }
           }
         }
       }
