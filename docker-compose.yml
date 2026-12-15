@@ -68,6 +68,9 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3001
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+      - OTEL_TRACES_SAMPLER_ARG
       - JWT_SECRET
       - JWT_SECRET_FILE
       # 挂载 Docker Secrets 后可用 KEY_FILE=/run/secrets/... 替代对应 KEY，非空显式值优先。

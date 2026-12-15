@@ -99,7 +99,7 @@ describe('monitorService', () => {
 
       expect(sendBeacon).toHaveBeenCalledTimes(1)
       const [url, blob] = sendBeacon.mock.calls[0]
-      expect(url).toBe('/monitor/reports')
+      expect(url).toBe('/api/v1/monitor/reports')
       expect(blob).toBeInstanceOf(Blob)
       expect(blob.type).toBe('application/json')
 
@@ -129,10 +129,11 @@ describe('monitorService', () => {
       global.fetch = vi.fn()
 
       const { reportIssue } = await import('@/services/monitorService.js')
-      await reportIssue({ message: 'x', requestId: 'req-abc' })
+      await reportIssue({ message: 'x', requestId: 'req-abc', traceId: 'a'.repeat(32) })
 
       const parsed = JSON.parse(await sendBeacon.mock.calls[0][1].text())
       expect(parsed.requestId).toBe('req-abc')
+      expect(parsed.payload.traceId).toBe('a'.repeat(32))
     })
 
     it('sendBeacon 返回 false 时降级为 fetch', async () => {
@@ -145,7 +146,7 @@ describe('monitorService', () => {
 
       expect(global.fetch).toHaveBeenCalledTimes(1)
       const [url, options] = global.fetch.mock.calls[0]
-      expect(url).toBe('/monitor/reports')
+      expect(url).toBe('/api/v1/monitor/reports')
       expect(options.method).toBe('POST')
       expect(options.headers['Content-Type']).toBe('application/json')
       expect(options.credentials).toBe('include')

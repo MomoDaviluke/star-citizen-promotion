@@ -1,3 +1,4 @@
+import { withSpan } from '../../observability/tracing.js'
 /**
  * @file Redis 客户端
  * @description 用于 LLM 响应缓存,单例模式
@@ -60,14 +61,14 @@ export async function prepareSharedRedis() {
  */
 export async function cacheSet(key: string, value: unknown, ttlSeconds: number = aiConfig.cacheTtl): Promise<void> {
   const payload = JSON.stringify(value)
-  await circuit.execute(() => getRedis().set(key, payload, 'EX', ttlSeconds))
+  await withSpan('redis.set', () => ({ 'circuit.state': circuit.getState() }), () => circuit.execute(() => getRedis().set(key, payload, 'EX', ttlSeconds)))
 }
 
 /**
  * 读取缓存 JSON 数据,未命中返回 null
  */
 export async function cacheGet<T>(key: string): Promise<T | null> {
-  const raw = await circuit.execute(() => getRedis().get(key))
+  const raw = await withSpan('redis.get', () => ({ 'circuit.state': circuit.getState() }), () => circuit.execute(() => getRedis().get(key)))
   if (!raw) return null
   try {
     return JSON.parse(raw) as T
@@ -95,9 +96,9 @@ return 1
 
 export function getRedisClient(): RedisLike {
   return {
-    get: key => circuit.execute(() => getRedis().get(key)),
-    set: (key, value, mode, ttl) => circuit.execute(() => getRedis().set(key, value, mode, ttl)),
+    get: key => withSpan('redis.get', () => ({ 'circuit.state': circuit.getState() }), () => circuit.execute(() => getRedis().get(key))),
+    set: (key, value, mode, ttl) => withSpan('redis.set', () => ({ 'circuit.state': circuit.getState() }), () => circuit.execute(() => getRedis().set(key, value, mode, ttl))),
     compareAndSet: async (key, expected, value, ttl) =>
-      (await circuit.execute(() => getRedis().eval(SAVE_IF_CURRENT, 1, key, expected, value, ttl))) === 1,
+      (await withSpan('redis.eval', () => ({ 'circuit.state': circuit.getState() }), () => circuit.execute(() => getRedis().eval(SAVE_IF_CURRENT, 1, key, expected, value, ttl)))) === 1,
   }
 }

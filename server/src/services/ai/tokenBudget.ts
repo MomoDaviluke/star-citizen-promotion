@@ -1,3 +1,4 @@
+import { reportQuota } from '../../observability/metrics.js'
 import { getRedis, redisCircuit, sharedRedisEnabled } from './redisClient.js'
 import logger from '../../utils/logger.js'
 import { ApiError } from '../../middleware/errorHandler.js'
@@ -49,6 +50,7 @@ export class TokenBudget {
           'llm:budget:req:' + date, 'llm:budget:tok:' + date, this.requests, this.tokens, amount)) as number[]
         local.requests = requests
         local.tokens = tokens
+        reportQuota(date, requests, tokens, this.requests, this.tokens)
         return !!ok
       } catch { /* Fall through to bounded process counters. */ }
     }
@@ -56,14 +58,15 @@ export class TokenBudget {
       logger.warn('Redis 不可用，AI 配额降级', { failClosed: process.env.LLM_BUDGET_FAIL_CLOSED === 'true' })
       this.warned = Date.now()
     }
+    const replicas = limit(process.env.EXPECTED_REPLICAS) || 2
+    const share = (cap: number) => cap ? Math.max(1, Math.floor(cap / replicas)) : 0
     if (amount) local.tokens += amount
     else {
       if (process.env.LLM_BUDGET_FAIL_CLOSED === 'true') return false
-      const replicas = limit(process.env.EXPECTED_REPLICAS) || 2
-      const share = (cap: number) => Math.max(1, Math.floor(cap / replicas))
       if ((this.requests && local.requests >= share(this.requests)) || (this.tokens && local.tokens >= share(this.tokens))) return false
       local.requests++
     }
+    reportQuota(date, local.requests, local.tokens, share(this.requests), share(this.tokens))
     return true
   }
 }

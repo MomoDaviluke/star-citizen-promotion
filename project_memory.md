@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-15（Checkpoint 2 评审修复）
+> **最后更新**: 2026-12-15（Phase E5）
 > **当前版本**: v1.9.0（V6 发布候选基线）
-> **当前阶段**: Checkpoint 2 指定的 M1–M5、S1/S3/S4/S5/S7/S8/S9/S11、N4 已完成本地修复和复验。未推送、未部署。
+> **当前阶段**: Phase E5 可观测性与契约治理已完成本地验收。未推送、未部署。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -20,6 +20,10 @@
 - **安全**: JWT httpOnly cookie + helmet + 速率限制 + metrics IP 白名单
 
 ## 当前进度（2026-12-15）
+
+- [x] E5.1 Node 22 和 24 实测本地 OTLP/HTTP JSON、MySQL 8、Redis 7。GET /api/settings 的 HTTP → Express → mysql.query / redis.cache 父子关系、W3C 上游、响应头和 Winston JSON 关联一致。未配置端点时不加载 SDK 和 exporter。前端接口失败回报仅保留最近五分钟的标识。
+- [x] E5.2 Prometheus 3.5 抓取 up=1，8 类指标均有样本。promtool 校验 10 条告警和 16 个仪表盘查询。LLM 使用模拟 Provider，未调用外部模型。Worker 无 HTTP 端口，抓取示例默认关闭。部署需放行抓取地址，并通过 node_exporter 等提供 backup_last_success_timestamp_seconds，缺失会告警。未连接线上 Grafana 或通知渠道。
+- [x] E5.3 Zod 生成 OpenAPI 3.1.0（58 个路径、78 个 Schema），开发 Swagger 共用生成器，申请回执查询接入校验。字节一致性与独立 Swagger Parser 校验通过，隔离库 19 条迁移后验证 22 个实际响应。Jest 91 套件 967 条、Vitest 71 文件 819 条通过。两端构建、后端类型、改动源码零警告、Compose 双配置通过，全仓后端 17、前端 219 条既有警告。后端生产依赖审计零漏洞，Trivy 文件系统与 API 镜像均为 0 HIGH / 0 CRITICAL。
 
 - [x] Checkpoint 2 容灾复验。MySQL 8.0.46、PG 16.15、MinIO 下，模拟 PG 上传中断只留下未发布对象，回退批次 20261215_080353。双库验签、解密、结构及行数通过（19 条迁移，MySQL 核心业务表为空，PG demo 1 行），归档年龄 92 秒，演练 3 秒。篡改清单、无确认、源库冲突、非演练名、非 public 表、根前缀、路径穿越、纯注释导出均被拒。锁与当日去重、失败通知、本地及远端保留 3 批并保留孤立对象通过。已清理演练容器和数据卷。
 - [x] Checkpoint 2 回归。Jest 963、Vitest 817，类型、两端构建、改动源码零警告、生产依赖审计、Compose 双配置与四种密钥组合通过。全仓 lint 后端 17、前端 219 条既有警告。Trivy 0.65.0 扫描文件系统及 API、Nginx、Backup 生产镜像，均为 0 HIGH / 0 CRITICAL，无新增豁免。WS 跨节点通过模拟 Redis 总线回归，未验证真实多节点集群或生产复制延迟。
@@ -148,6 +152,7 @@ npm run dev
 
 | 日期 | 决策 | 理由 |
 |------|------|------|
+| 2026-12-15 | E5 用按需加载的 NodeTracerProvider 和显式异步 Span，独立 Prometheus 注册表，Zod 共用契约生成器 | 避免 ESM 加载顺序和连接池循环依赖，禁用时省去导出与 SQL 脱敏开销。只导出服务端定义的路由标签，生成文件固定 LF，便于跨平台校验。 |
 | 2026-12-15 | 仅已发布清单可恢复，加密清单用独立派生密钥认证。WS 绑定稳定 token_family 并兼容 sid | 避免半批次被选中及会话清理后设备撤销失效 |
 | 2026-12-15 | E4 备份镜像复用只读 checkSchema 与迁移文件，远端强制加密。公网只读查询显式选池，V6 图鉴只作种子、规格和离线展示 | 防止还原时自动补迁移掩盖损坏，避免复制延迟影响写入结果和静态列表覆盖后台数据 |
 | 2026-12-15 | 迁移 19 新增 user_sessions.replaced_by 和 users.mfa_last_used_step。仅在 10 秒内仍有活跃后继时返回 409，其余重放提交吊销后返回 401 | 生产默认要求 sid 和 access 类型，兼容开关 ALLOW_LEGACY_TOKENS 需显式开启。新 MFA 绑定要求独立密钥，密文 v1 兼容无前缀格式。 |
@@ -180,6 +185,10 @@ npm run dev
 | 2026-08-31 | MCP 两阶段生成：决策轮 maxTokens=300 非流式快速判断，最终轮才流式 | 决策只需容纳"调用哪个工具"，小输出降低成本与延迟；最终流式保证首 token 体验；无工具时完全跳过决策轮省一次调用 |
 | 2026-08-31 | MCP 传输抽象为 McpTransport 接口 + InProcessTransport 默认实现 | 进程内直连零网络开销；未来拆独立 MCP 进程只换 transport，Agent 代码不变；与 Notifier/仓储 deps 注入惯例一致 |
 | 2026-08-31 | 工具级错误走 result.isError、方法级错误走 JSON-RPC error 双层错误模型 | MCP 规范要求：业务失败是"合法结果"，LLM 可读可解释；协议错误才中断。工具执行失败回填错误文本让 LLM 自行向用户解释，对话不中断 |
+
+## Lessons Learned（2026-12-15 E5）
+
+- QUAL-E5：SDK 2.x 与 exporter 需核对 API peer 范围。用真实 OTLP 接收端验证上下游 ID，单独检查 HTTP 头不足以证明 Span 已导出。UTC 日额度需在无新请求时也能清除旧读数。
 
 ## Lessons Learned（2026-12-15 E4）
 
@@ -282,6 +291,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-15 | E5 新增 server/src/observability、contracts、生成脚本、docs/openapi.json、deploy/observability 与测试。更新 API/Worker 生命周期、数据访问、业务指标、错误关联与环境示例，移除 swagger-jsdoc 依赖。 |
 | 2026-12-15 | Checkpoint 2 新增 backup/manifest.mjs 与回归，更新备份、调度、恢复、Compose、容灾手册、会话与 WS 总线、副本探测、跨标签刷新及舰队快照。保持 19 条迁移。 |
 | 2026-12-15 | E4 新增备份调度、加密上传、恢复验证、容灾手册和舰库种子。更新镜像、Compose、证书权限、读池、服务查询、V6 展示与测试。 |
 | 2026-12-15 | E3 评审修复涉及迁移 19、会话清理与轮换、WS、MFA、SMTP、OIDC、配额、认证限流、CSV、前端刷新协调、Compose 与备份密钥、CI 及回归脚本。 |

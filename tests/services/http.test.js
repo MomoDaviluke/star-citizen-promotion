@@ -26,6 +26,29 @@ function mockResponse({ ok, status = 200, body = null } = {}) {
 
 // ---- Tests ------------------------------------------------------------
 describe('HTTP 客户端', () => {
+  it('保留 API 错误响应的关联标识', async () => {
+    mockFetch.mockResolvedValueOnce({ ...mockResponse({ status: 500, body: { error: '失败' } }),
+      headers: new Headers({ 'X-Request-ID': 'req-1', 'X-Trace-Id': 'a'.repeat(32) }) })
+    await expect(httpClient.get('/fleet')).rejects.toMatchObject({ requestId: 'req-1', traceId: 'a'.repeat(32) })
+  })
+  it('接口失败回报自动携带最近一次错误标识，不覆盖手填的其他请求', async () => {
+    const { reportIssue } = await import('@/services/monitorService.js')
+    const headers = new Headers({ 'X-Request-ID': 'req-2', 'X-Trace-Id': 'b'.repeat(32) })
+    mockFetch.mockResolvedValueOnce({ ...mockResponse({ status: 503 }), headers })
+    await expect(httpClient.get('/stats')).rejects.toThrow()
+    const beacon = vi.fn(() => true)
+    vi.stubGlobal('navigator', { sendBeacon: beacon })
+    try {
+      await reportIssue({ category: 'api_failure', message: '失败' })
+      await reportIssue({ category: 'api_failure', message: '其他', requestId: 'other' })
+      const body = async i => JSON.parse(await beacon.mock.calls[i][1].text())
+      expect(await body(0)).toMatchObject({ requestId: 'req-2', payload: { traceId: 'b'.repeat(32) } })
+      expect(await body(1)).toMatchObject({ requestId: 'other', payload: null })
+    } finally {
+      vi.unstubAllGlobals()
+      vi.stubGlobal('fetch', mockFetch)
+    }
+  })
   it('日历以 Blob 返回且不添加 responseType 参数', async () => {
     const blob = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' })
     mockFetch.mockResolvedValueOnce({ ok: true, blob: async () => blob })

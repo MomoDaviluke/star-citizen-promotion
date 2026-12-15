@@ -1,3 +1,4 @@
+import { withSpan } from '../../observability/tracing.js'
 /**
  * @file PostgreSQL 连接池
  * @description 独立于 MySQL pool,专用于 pgvector 向量库
@@ -38,7 +39,7 @@ export async function pgQuery<T extends pg.QueryResultRow = pg.QueryResultRow>(
   text: string,
   params?: unknown[]
 ): Promise<pg.QueryResult<T>> {
-  return pgPool.query<T>(text, params)
+  return withSpan('postgresql.query', { 'db.system.name': 'postgresql' }, () => pgPool.query<T>(text, params))
 }
 
 export async function closePgPool(): Promise<void> {

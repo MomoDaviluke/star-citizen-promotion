@@ -1,3 +1,5 @@
+import { slowQueries } from '../observability/metrics.js'
+import { withSpan } from '../observability/tracing.js'
 /**
  * @file MySQL 数据库连接池
  * @description 管理 MySQL 连接池，提供统一的数据库访问接口
@@ -116,11 +118,14 @@ async function runQuery<T>(connection: Pool, sql: string, params: unknown[]): Pr
   // query 仍为参数化查询（客户端转义），不存在 SQL 注入风险。
   const start = Date.now()
   try {
-    const [rows] = await connection.query<RowDataPacket[]>(sql, normalizeParams(params) as never)
+    const [rows] = await withSpan('mysql.query', () => ({
+      'db.system.name': 'mysql', 'db.query.text': sanitizeSql(sql)
+    }), () => connection.query<RowDataPacket[]>(sql, normalizeParams(params) as never))
     return rows as unknown as T
   } finally {
     const durationMs = Date.now() - start
     if (durationMs > config.database.slowQueryMs) {
+      slowQueries.inc()
       logger.warn('检测到慢查询', { durationMs, sql: sanitizeSql(sql) })
     }
   }
@@ -185,7 +190,7 @@ export async function transaction<T>(callback: (connection: PoolConnection) => P
       locked = true
     }
     await connection.beginTransaction()
-    const result = await callback(connection)
+    const result = await withSpan('mysql.transaction', {}, () => callback(connection))
     await connection.commit()
     return result
   } catch (error) {
@@ -227,10 +232,13 @@ export async function queryWithTiming<T = RowDataPacket[]>(
   try {
     const connection = getPool()
     // 同 query：使用 query 避免 execute 对 LIMIT 占位符的不兼容；normalizeParams 转换 ISO 8601 时间
-    const [rows] = await connection.query<RowDataPacket[]>(sql, normalizeParams(params) as never)
+    const [rows] = await withSpan('mysql.query', () => ({
+      'db.system.name': 'mysql', 'db.query.text': sanitizeSql(sql)
+    }), () => connection.query<RowDataPacket[]>(sql, normalizeParams(params) as never))
     const durationMs = Date.now() - start
 
     if (durationMs > slowThreshold) {
+      slowQueries.inc()
       logger.warn('慢查询', {
         durationMs,
         rowCount: rows.length

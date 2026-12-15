@@ -1,3 +1,4 @@
+import { initTracing } from './observability/tracing.js'
 import { startSessionCleanupJob } from './services/sessionCleanup.js'
 import { pathToFileURL } from 'node:url'
 import { initDatabase, closePool } from './database/init.js'
@@ -33,6 +34,7 @@ export function createMonitoring(metricsCollector = new MetricsCollector()) {
 }
 
 export async function startWorker() {
+  await initTracing({ serviceName: 'star-citizen-worker' })
   await initDatabase()
   await prepareSharedRedis()
   const { metricsCollector, monitorScheduler } = createMonitoring()

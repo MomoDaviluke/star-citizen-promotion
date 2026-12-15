@@ -1,3 +1,4 @@
+import { breakerState } from '../observability/metrics.js'
 export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN'
 
 interface Options {
@@ -23,7 +24,9 @@ export class CircuitBreaker {
   private probes = 0
   private generation = 0
 
-  constructor(private readonly options: Options) {}
+  constructor(private readonly options: Options) {
+    breakerState.set({ name: options.name }, 0)
+  }
 
   getState() {
     if (this.state === 'OPEN' && Date.now() >= this.retryAt) this.transition('HALF_OPEN')
@@ -41,6 +44,7 @@ export class CircuitBreaker {
   private transition(next: CircuitState) {
     const previous = this.state
     this.state = next
+    breakerState.set({ name: this.options.name }, { CLOSED: 0, HALF_OPEN: 1, OPEN: 2 }[next])
     this.generation++
     this.probes = 0
     this.retryAt = next === 'OPEN' ? Date.now() + (this.options.cooldownMs ?? 30_000) : 0

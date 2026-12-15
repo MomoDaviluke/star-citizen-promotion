@@ -1,3 +1,4 @@
+import { withSpan } from '../observability/tracing.js'
 import { getRedis, redisCircuit } from '../services/ai/redisClient.js'
 import logger from '../utils/logger.js'
 
@@ -130,7 +131,7 @@ export class RedisCacheStore implements HttpCacheStore {
   readonly mode = 'redis'
   constructor(private readonly client?: Client) {}
   private run<T>(fn: (redis: Client) => Promise<T>) {
-    return redisCircuit.execute(() => fn(this.client ?? getRedis()))
+    return withSpan('redis.cache', {}, () => redisCircuit.execute(() => fn(this.client ?? getRedis())))
   }
   private version(name: string) {
     return this.run(async redis => (await redis.get('httpcache:ver:' + name)) ?? '0')

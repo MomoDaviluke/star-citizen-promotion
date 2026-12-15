@@ -1,3 +1,4 @@
+import { cacheRequests } from '../observability/metrics.js'
 /**
  * @file HTTP 缓存中间件
  * @description TTL 缓存 + ETag 条件请求 + Cache-Control 分层策略
@@ -113,6 +114,7 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
     try {
       snapshot = await cacheStore.get(cacheKey)
     } catch {
+      cacheRequests.inc({ result: 'miss' })
       logger.warn('缓存不可用，直查数据库', { path })
       return next()
     }
@@ -121,6 +123,7 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
 
     // 检查缓存是否有效
     if (entry && (now - entry.timestamp) < rule.ttl * 1000) {
+      cacheRequests.inc({ result: 'hit' })
       res.set('ETag', entry.etag)
       res.set('Cache-Control', 'public, no-cache')
       res.set('X-Cache', 'HIT')
@@ -138,6 +141,7 @@ export function cacheMiddleware(options?: { skipAuthRoutes?: boolean }) {
       return
     }
 
+    cacheRequests.inc({ result: 'miss' })
     // Express 的 json 内部还会调用 send，只拦截一次。
     const originalJson = res.json.bind(res)
 

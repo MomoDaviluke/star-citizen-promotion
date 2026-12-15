@@ -1,3 +1,5 @@
+import { llmRequests, firstToken } from '../../observability/metrics.js'
+import { withSpan } from '../../observability/tracing.js'
 import { budget } from './tokenBudget.js'
 /**
  * @file LLM Service
@@ -13,6 +15,45 @@ import type { ChatMessage, ChatOpts, ChatResponse } from './providers/types.js'
 export interface CacheAdapter {
   get<T>(key: string): Promise<T | null>
   set(key: string, value: unknown, ttl?: number): Promise<void>
+}
+
+async function observedChat(provider: string, call: () => Promise<ChatResponse>) {
+  try {
+    const result = await withSpan('llm.chat', { provider }, call)
+    llmRequests.inc({ provider, status: 'success' })
+    return result
+  } catch (error) {
+    llmRequests.inc({ provider, status: 'error' })
+    throw error
+  }
+}
+
+async function* observedStream(provider: string, stream: AsyncGenerator<string, void, unknown>) {
+  const start = performance.now()
+  let emitted = false
+  let status = 'cancelled'
+  try {
+    while (true) {
+      const next = emitted ? await stream.next() : await withSpan('llm.first_token', { provider }, async () => {
+        let item = await stream.next()
+        while (!item.done && !item.value) item = await stream.next()
+        return item
+      })
+      if (next.done) {
+        status = emitted ? 'success' : 'error'
+        return
+      }
+      if (!emitted) firstToken.observe({ provider }, (performance.now() - start) / 1000)
+      emitted = true
+      yield next.value
+    }
+  } catch (error) {
+    status = 'error'
+    throw error
+  } finally {
+    llmRequests.inc({ provider, status })
+    await stream.return()
+  }
 }
 
 export class LlmService {
@@ -33,7 +74,7 @@ export class LlmService {
     // 调用 provider(带降级)
     const chain = [aiConfig.routing.chat.primary, ...aiConfig.routing.chat.fallback]
     const result = await routeWithFallback(this.registry, chain, (provider, signal) =>
-      provider.chat(messages, { ...opts, signal, model: this.modelFor(provider.name, opts.model || aiConfig.models.chat) }),
+      observedChat(provider.name, () => provider.chat(messages, { ...opts, signal, model: this.modelFor(provider.name, opts.model || aiConfig.models.chat) })),
       opts.signal
     )
 
@@ -51,11 +92,11 @@ export class LlmService {
     const date = await budget.acquire()
     let chars = JSON.stringify(messages).length
     const stream = routeStreamWithFallback(this.registry, chain, (provider, signal) =>
-      provider.chatStream(messages, {
+      observedStream(provider.name, provider.chatStream(messages, {
         ...opts,
         signal,
         model: this.modelFor(provider.name, opts.model || aiConfig.models.chatStream),
-      }),
+      })),
       opts.signal
     )
     try {

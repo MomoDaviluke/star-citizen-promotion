@@ -1,3 +1,6 @@
+import { validateSchema } from '../contracts/validateSchema.js'
+import { schemas } from '../contracts/schemas.js'
+import { applications } from '../observability/metrics.js'
 import { permissionsFor } from '../config/permissions.js'
 /**
  * @file 申请路由
@@ -80,13 +83,9 @@ router.get('/by-email/:email', (_req: Request, res: Response) => {
   res.status(410).json({ success: false, error: '已改用申请回执。没有回执请联系招募组，无需重新提交。' })
 })
 
-router.post('/status', rateLimit(buildLimiterOptions({ prefix: 'status', windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false })), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/status', rateLimit(buildLimiterOptions({ prefix: 'status', windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false })), validateSchema(schemas.Receipt, '请输入完整的 64 位申请回执'), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const receipt = req.body?.receipt
-    if (typeof receipt !== 'string' || !/^[0-9a-f]{64}$/.test(receipt)) {
-      throw ApiError.badRequest('请输入完整的 64 位申请回执')
-    }
-    const application = await getApplicationByReceipt(receipt)
+    const application = await getApplicationByReceipt(req.body.receipt)
     const data = application ? { status: application.status, created_at: application.created_at } : null
     res.json({ success: true, data })
   } catch (error) {
@@ -109,6 +108,7 @@ router.post(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const newApplication = await submitApplication(req.body)
+      applications.inc()
       res.status(201).json({
         success: true,
         message: '申请提交成功，我们将尽快审核',

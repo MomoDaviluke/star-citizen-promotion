@@ -1,3 +1,4 @@
+import { wsConnections } from './observability/metrics.js'
 import { legacySession, resolveActiveSession } from './services/activeSession.js'
 /**
  * @file WebSocket 服务
@@ -130,6 +131,7 @@ export function startWebSocket(server: HttpServer, events = createWsEventBus()) 
     }
 
     clients.set(clientId, client)
+    wsConnections.inc()
     wsToClientId.set(ws, clientId)
 
     ws.on('pong', () => {
@@ -152,6 +154,7 @@ export function startWebSocket(server: HttpServer, events = createWsEventBus()) 
     })
 
     ws.on('close', () => {
+      wsConnections.dec()
       logger.info('WebSocket 客户端断开', { clientId, userId: client.userId })
       clients.delete(clientId)
       wsToClientId.delete(ws)

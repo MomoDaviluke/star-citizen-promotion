@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files: [alerts.yml]
+scrape_configs:
+  # Attach Prometheus to app_net and allow its address in METRICS_ALLOWED_IPS.
+  - job_name: stellar-api
+    static_configs:
+      - targets: ['backend:3001']
+  # Worker has no HTTP listener. Add an exporter before enabling this job.
+  # - job_name: stellar-worker
+  #   static_configs:
+  #     - targets: ['worker-exporter:9091']
+  # Provide backup_last_success_timestamp_seconds via node_exporter textfile collector.
+  # - job_name: backup
+  #   static_configs:
+  #     - targets: ['node-exporter:9100']

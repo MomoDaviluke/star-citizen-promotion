@@ -81,7 +81,8 @@ export function captureException(error, context = {}) {
     return
   }
   loadSentry().then((Sentry) => {
-    Sentry.captureException(error, { extra: context })
+    const { requestId, traceId } = /** @type {Error & {requestId?: string, traceId?: string}} */ (error)
+    Sentry.captureException(error, { extra: { ...context, ...(requestId && { requestId }), ...(traceId && { traceId }) } })
   })
 }
 

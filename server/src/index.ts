@@ -1,3 +1,4 @@
+import { initTracing } from './observability/tracing.js'
 import { startSessionCleanupJob } from './services/sessionCleanup.js'
 import { closeMailTransport } from './services/mailService.js'
 import { independentMfaKey } from './services/mfaService.js'
@@ -21,6 +22,7 @@ async function startServer() {
     if (!independentMfaKey()) logger.warn('请配置独立的 MFA_ENCRYPTION_KEY（至少 32 字符），已禁止新 MFA 绑定')
     if (!process.env.SMTP_HOST) logger.warn('未配置 SMTP_HOST，无法发送重置邮件')
   }
+  await initTracing()
   const { createApp } = await import('./app.js')
   const { app, monitorScheduler, metricsCollector } = createApp()
   await initDatabase()

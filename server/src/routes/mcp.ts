@@ -1,3 +1,4 @@
+import { mcpRequests } from '../observability/metrics.js'
 import { createHash, timingSafeEqual } from 'node:crypto'
 /**
  * @file MCP HTTP 路由
@@ -55,6 +56,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * JSON-RPC 2.0 单请求入口
    */
   router.post('/', mcpLimiter, async (req: Request, res: Response) => {
+    mcpRequests.inc()
     if (keys.length) {
       const candidate = hash(req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1] || '')
       if (!keys.map(key => timingSafeEqual(key, candidate)).includes(true)) {

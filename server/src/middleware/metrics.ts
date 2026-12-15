@@ -1,3 +1,4 @@
+import { register } from '../observability/metrics.js'
 /**
  * @file Prometheus 指标中间件
  * @description 提供应用性能监控指标，支持 HTTP 请求追踪和系统指标收集
@@ -13,7 +14,13 @@ import { config } from '../config/index.js'
 import { routeLabel } from './requestLogger.js'
 import logger from '../utils/logger.js'
 
-const register = new client.Registry()
+if (config.database?.read) new client.Gauge({
+  registers: [register], name: 'db_read_replica_up', help: 'Configured replica responds to SELECT 1',
+  async collect() {
+    const { testReadReplica } = await import('../database/pool.js')
+    this.set((await testReadReplica()).status === 'healthy' ? 1 : 0)
+  }
+})
 
 client.collectDefaultMetrics({ register })
 

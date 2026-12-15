@@ -1,3 +1,4 @@
+import { getTraceContext } from '../observability/tracing.js'
 /**
  * @file Winston 日志模块
  * @description 统一的日志管理，支持控制台、文件和按日期轮转输出
@@ -66,6 +67,7 @@ for (const transport of transports) {
 
 const logger = winston.createLogger({
   level: config.logging?.level || 'info',
+  format: winston.format(info => Object.assign(info, getTraceContext()))(),
   defaultMeta: { service: 'star-citizen-api' },
   transports
 })

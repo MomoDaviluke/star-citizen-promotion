@@ -7,7 +7,7 @@
  */
 
 /**
- * @typedef {Error & { status?: number, isApiError?: boolean, data?: any }} ApiError
+ * @typedef {Error & { requestId?: string, traceId?: string, status?: number, isApiError?: boolean, data?: any }} ApiError
  */
 
 /**
@@ -20,6 +20,18 @@ const API_BASE_URL = '/api/v1'
 
 /** @type {{ promise: Promise<boolean>, notified: boolean } | null} */
 let refreshState = null
+
+// Keep only correlation IDs, never API payloads or credentials.
+let lastFailure
+function correlate(error, response) {
+  const requestId = response.headers?.get?.('X-Request-ID')
+  const traceId = response.headers?.get?.('X-Trace-Id')
+  if (requestId) error.requestId = requestId
+  if (traceId) error.traceId = traceId
+  error.isApiError = true
+  lastFailure = { requestId, traceId, at: Date.now() }
+  return error
+}
 
 /**
  * HTTP 请求客户端
@@ -45,8 +57,9 @@ async function http(endpoint, options = {}) {
     headers
   })
 
+  let response
   try {
-    const response = await fetch(url, config)
+    response = await fetch(url, config)
     if (response.ok && options._blob) return response.blob()
 
     // 先读取响应文本，避免空响应体导致 JSON 解析崩溃
@@ -89,6 +102,7 @@ async function http(endpoint, options = {}) {
   } catch (err) {
     // 将 unknown 类型的 err 断言为 ApiError，确保可以安全访问 message 和 instanceof
     const error = /** @type {ApiError} */ (err instanceof Error ? err : new Error(String(err)))
+    if (response) correlate(error, response)
     // 跳过已标记的 API 错误（避免重复包装）
     if (!error.isApiError && error instanceof TypeError) {
       error.message = '网络连接失败，请检查网络设置'
@@ -148,10 +162,10 @@ async function refreshSession() {
         timeout = setTimeout(() => resolve('timeout'), 500)
       })])
       clearTimeout(timeout)
-      if (result === 'failed') throw new Error('登录已过期，请重新登录')
+      if (result === 'failed') throw correlate(new Error('登录已过期，请重新登录'), response)
       return result === 'timeout'
     }
-    if (!response.ok) throw new Error('登录已过期，请重新登录')
+    if (!response.ok) throw correlate(new Error('登录已过期，请重新登录'), response)
     channel?.postMessage('success')
     return false
   } catch (error) {
@@ -170,6 +184,9 @@ async function refreshSession() {
  *              认证完全依赖 httpOnly cookie，前端不存储 Token
  */
 export const httpClient = {
+  recentFailure() {
+    return lastFailure && Date.now() - lastFailure.at < 300000 ? lastFailure : null
+  },
   getBlob(endpoint) {
     return http(endpoint, { method: 'GET', _blob: true })
   },

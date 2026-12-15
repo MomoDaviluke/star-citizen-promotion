@@ -1,3 +1,5 @@
+import { deprecatedRequests } from './observability/metrics.js'
+import { tracingMiddleware } from './observability/tracing.js'
 import { csrfOriginGuard, trustedOrigins } from './middleware/csrfOriginGuard.js'
 /**
  * @file Express 应用工厂
@@ -100,8 +102,9 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
    */
   const corsOptions: cors.CorsOptions = {
     credentials: true,
+    exposedHeaders: ['X-Request-ID', 'X-Trace-Id'],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'traceparent', 'tracestate', 'X-Request-ID']
   }
 
   if (config.nodeEnv === 'production') {
@@ -132,6 +135,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
     }
   }
 
+  app.use(tracingMiddleware, requestId)
   app.use(cookieParser())
   app.use(csrfOriginGuard())
   app.use(cors(corsOptions))
@@ -161,7 +165,6 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
   /**
    * 请求 ID 追踪
    */
-  app.use(requestId)
   app.use(requestTimeout)
 
   /**
@@ -361,6 +364,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
   for (const { path: routePath, router } of routeMounts) {
     // 兼容前缀 /api/*（已标记为弃用，建议使用 /api/v1/*）
     app.use(`${apiCompatPrefix}${routePath}`, (_req: Request, res: Response, next: NextFunction) => {
+      deprecatedRequests.inc({ route: apiCompatPrefix + routePath })
       // 添加弃用警告头，提醒客户端迁移到新版本
       res.setHeader('Deprecation', 'true')
       res.setHeader('Sunset', new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toUTCString())

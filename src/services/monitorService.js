@@ -14,7 +14,7 @@ const logger = createLogger('MonitorService')
 const BASE_URL = '/monitor'
 
 /** 问题回报端点：sendBeacon 需要完整路径，不能使用相对基址 */
-const REPORT_ENDPOINT = '/monitor/reports'
+const REPORT_ENDPOINT = '/api/v1/monitor/reports'
 
 const ALLOWED_CATEGORIES = new Set(['frontend_error', 'slow_page', 'api_failure', 'manual'])
 
@@ -135,19 +135,25 @@ function collectBrowserInfo() {
  * @param {string} [input.category] 问题类别，未知值回落为 manual
  * @param {string} [input.message] 问题描述
  * @param {object} [input.payload] 附加数据（控制台错误、失败请求等）
+ * @param {string} [input.traceId] 关联的后端追踪 ID
  * @param {string} [input.requestId] 关联的后端请求 ID
  * @returns {Promise<void>}
  */
-async function reportIssue({ category = 'manual', message, payload, requestId } = {}) {
+async function reportIssue({ category = 'manual', message, payload, requestId, traceId } = {}) {
   if (!message && !payload) {
     logger.warn('问题回报缺少 message 与 payload，已跳过')
     return
   }
 
+  const recent = category === 'api_failure' && httpClient.recentFailure?.()
+  if (recent && (!requestId || requestId === recent.requestId) && (!traceId || traceId === recent.traceId)) {
+    requestId ||= recent.requestId
+    traceId ||= recent.traceId
+  }
   const body = JSON.stringify({
     category: ALLOWED_CATEGORIES.has(category) ? category : 'manual',
     message: message || null,
-    payload: payload || null,
+    payload: traceId ? { ...payload, traceId } : payload || null,
     requestId: requestId || null,
     browser: collectBrowserInfo()
   })

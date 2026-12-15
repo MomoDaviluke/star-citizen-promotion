@@ -1,0 +1,53 @@
+groups:
+  - name: stellar
+    rules:
+      - alert: SloFastBurn
+        expr: (sum(rate(http_requests_total{job="stellar-api",status_code=~"5.."}[1h])) / sum(rate(http_requests_total{job="stellar-api"}[1h])) > 14.4 * 0.001) and (sum(rate(http_requests_total{job="stellar-api",status_code=~"5.."}[5m])) / sum(rate(http_requests_total{job="stellar-api"}[5m])) > 14.4 * 0.001)
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "可用性错误预算快速消耗" }
+      - alert: SloSlowBurn
+        expr: (sum(rate(http_requests_total{job="stellar-api",status_code=~"5.."}[6h])) / sum(rate(http_requests_total{job="stellar-api"}[6h])) > 6 * 0.001) and (sum(rate(http_requests_total{job="stellar-api",status_code=~"5.."}[30m])) / sum(rate(http_requests_total{job="stellar-api"}[30m])) > 6 * 0.001)
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "可用性错误预算持续消耗" }
+      - alert: ApiDown
+        expr: up{job="stellar-api"} == 0 or absent(up{job="stellar-api"})
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "API 抓取失败" }
+      - alert: ApiLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="stellar-api"}[5m]))) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "API P95 超过一秒" }
+      - alert: PoolSaturated
+        expr: db_pool_waiting_requests > 0 or db_pool_active_connections / db_pool_connection_limit >= 0.95
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "MySQL 连接排队或接近耗尽" }
+      - alert: ReadReplicaDown
+        expr: db_read_replica_up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "只读副本不可用" }
+      - alert: BreakerOpen
+        expr: circuit_breaker_state == 2
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "熔断器持续打开" }
+      - alert: QuotaNearLimit
+        expr: llm_daily_quota_ratio >= 0.9 and llm_daily_quota_ratio < 1
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "AI 日配额接近上限" }
+      - alert: QuotaExhausted
+        expr: llm_daily_quota_ratio >= 1
+        for: 0m
+        labels: { severity: critical }
+        annotations: { summary: "AI 日配额耗尽" }
+      - alert: BackupStale
+        expr: time() - backup_last_success_timestamp_seconds > 93600 or absent(backup_last_success_timestamp_seconds)
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: "最近 26 小时无备份成功记录" }
