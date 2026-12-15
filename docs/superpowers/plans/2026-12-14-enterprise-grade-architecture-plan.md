@@ -192,6 +192,12 @@ flowchart TB
 
 **Phase E4 验收门禁：** 在本地模拟 MinIO/S3 跑通加密备份上传 → `verify-restore.sh` 自动下载解密还原 → `checkSchema` 与数据行数 100% 校验通过。
 
+**E4.1–E4.3 与 Checkpoint 2 独立评审修复本地验收通过（2026-12-15，提交 `83029d2` + `0bff551`）**：
+- `backup/Dockerfile`（非 root UID 10001）与 `Dockerfile.nginx`（非 root UID 101，8080/8443）完成去 root 改造，彻底消除 Trivy `AVD-DS-0002`（无任何豁免）。
+- 本地 MySQL 8.0.46 + PostgreSQL 16.15 + MinIO 实测加密备份上传、模拟中断仅留下未发布对象、独立容器验签解密还原（19 条迁移与行数校验 100% 通过），篡改归档/无确认/源库冲突/路径穿越/非演练库名均按预期拒绝。
+- `pool.ts` 接入可选 `DB_READ_HOST` 只读连接池与主库回退，`server/scripts/seed-fleet.mjs` 显式收敛舰库单一事实源。
+- 回归结果：后端 Jest 963 套件/用例全绿、前端 Vitest 817 项通过、Trivy 0.65.0 扫描文件系统与 API / Nginx / Backup 生产镜像均为 0 HIGH / 0 CRITICAL。
+
 ---
 
 ### Phase E5：企业级可观测性（Metrics / Logs / Traces）与 API 契约治理
@@ -216,6 +222,11 @@ flowchart TB
 - 渐进引入 `zod`（或基于单一 Schema 定义同时生成校验中间件与 OpenAPI 3.1 文档），替代手写分散的 `express-validator` 与容易漂移的 Swagger 注释；自动产出 `docs/openapi.json` 供前后端类型与契约测试共享。
 
 **Phase E5 验收门禁：** 本地对接 OTel Collector / Jaeger 验证一条 API 请求完整呈现 `HTTP → Express → MySQL/Redis` 调用链与 `traceId` 日志关联；Prometheus 成功抓取全部新指标。
+
+**E5.1–E5.3 本地验收通过（2026-12-15，提交 `f011ebe`）**：
+- Node 22 与 24 实测本地 OTLP/HTTP JSON 接收端，验证 `GET /api/settings` 的 `HTTP → Express → mysql.query / redis.cache` Span 父子关系、W3C `traceparent` 传播、`X-Trace-Id` 响应头与 Winston JSON 日志 `traceId` 关联一致；未配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 时零开销禁用。
+- Prometheus 3.5 实测抓取 `up=1`，8 类核心指标均有样本；`promtool` 校验 `deploy/observability/alerts.yml`（10 条告警）与 `grafana-dashboard.json`（16 个仪表盘查询）通过。
+- 基于 Zod 生成 OpenAPI 3.1.0 规范（58 个路径、78 个 Schema）落地 `docs/openapi.json`，Swagger Parser 校验及隔离库 19 条迁移后 22 个真实响应对齐通过；回归 Jest 91 套件 / 967 项、Vitest 71 文件 / 819 项通过，Trivy 文件系统与 API 镜像均为 0 HIGH / 0 CRITICAL。
 
 ---
 
@@ -253,6 +264,18 @@ flowchart TB
   - 基于现有 `load-tests/`（L1–L5）建立版本压测基线并固化门槛（核心读 P95 < 100ms、写 P95 < 250ms、5xx < 0.1%、30 分钟 Soak 无内存增长），写入发布准入检查表。
 
 **Phase E6 验收门禁：** `vue-tsc --noEmit`、`eslint --max-warnings=0`、全量单测 + E2E 全绿；`helm lint` + `helm template` + `kubeconform` 校验 0 错误；压测 SLO 达标。
+
+**E6.1–E6.3 与 Checkpoint 3 终审收口验收通过（2026-12-15，提交 `8bf1594` + `c6a93d6` + `ad925e5`）**：
+- **E6.1 视图拆分与零警告门禁**：`Calendar.vue`(177 行)、`Monitor.vue`(133 行)、`RecruiterTerminal.vue`(220 行)、`ApplicationsAdmin.vue`(82 行) 全部拆至 ≤ 220 行并完整保留 V6 视觉，全仓清零前后端 ESLint 存量警告并启用 `--max-warnings=0`。
+- **E6.2 前端强类型化**：从 `docs/openapi.json` 生成 `src/types/api.d.ts`（78 个 DTO/信封），核心 `services/`、`stores/`、`composables/` 迁至 TypeScript 并通过 `vue-tsc --noEmit`；Chromium Mock E2E 115 项通过、`dist/sw.js` 0 处 Sentry/Replay。
+- **E6.3 云原生交付与 SLO 准入**：落地 `deploy/helm/stellar-nexus/`、`.github/workflows/release.yml`（双架构构建 + Cosign 签名 + CycloneDX SBOM + Trivy Rego/fs + Staging→Production 环境晋级）、`scripts/release-helm.sh` 与 `docs/guides/SLO_RELEASE_GATE.md`。
+- **Checkpoint 3 终审闭合（`ad925e5`）**：修复全部 MF-1..3 / SF-1..4 / N1..4（独立非 root `migrate` 镜像、ConfigMap 密钥防遮蔽、`ShipDetail.test.js` 双环境回归、`routeLabel` 统一前缀、`OpenAPI` 分页与 `Alert` Schema 对齐、`thresholds.mjs`/`soak-runner.mjs` 缺失样本拒批、`backup.sh` 原子产出成功时间戳）。
+- **最终双端与平台实测结果**：
+  - 前端：`eslint . --max-warnings=0`（0 警告）、`vue-tsc --noEmit`、Vitest 默认与 `VITE_USE_API=true` 双环境均 **75 文件 / 832 项通过**、`vite build`（`dist/sw.js` 0 处 Sentry/Replay）、`css-var-lint.mjs` 0 断链、`npm audit --omit=dev --audit-level=high` 0 漏洞。
+  - 后端：`eslint src/ --max-warnings=0`（0 警告）、`tsc --noEmit`、Jest **91 套件 / 968 项通过**、`npm run build`、`npm audit --omit=dev --audit-level=high` 0 漏洞。
+  - 容器与迁移：3 套 Compose 配置（默认 / `--profile production` / `docker-compose.test.yml`）均 0 错误；`stellar-migrate` 镜像在真实 MySQL 8 上以 `--read-only --tmpfs /tmp --user 1001:1001` 实测通过 19 条迁移及幂等重跑（`19 applied → 0 applied`），Trivy 0 HIGH / 0 CRITICAL。
+  - Helm 与安全策略：`values.yaml` 与 `values-prod.example.yaml` 严格 `helm lint --strict` 0 错误 0 警告；`helm template` + `kubeconform -strict -ignore-missing-schemas` 校验 22 项资源（Valid 21 / Skipped 1 ExternalSecret CRD / Invalid 0），4 组密钥防遮蔽冲突均退出 1 阻断；Trivy 0.65.0 Rego 策略扫描 `release.yml`（0 misconfig）与仓库快照文件系统扫描（13 目标 0 vuln / 0 misconfig）全部通过。
+  - **收口状态**：本地 E1–E6 全部代码、测试与配置验证均已闭合；真实远端推送（`origin/main`）、云端外部联调与 30 分钟预发布 Soak 压测详见最终交接文档 [2026-12-15-enterprise-e6-final-handoff.md](../handoffs/2026-12-15-enterprise-e6-final-handoff.md)。
 
 ---
 
