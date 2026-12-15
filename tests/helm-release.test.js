@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { load, loadAll } from 'js-yaml'
 import { expect, test } from 'vitest'
@@ -19,6 +20,28 @@ test('Helm defaults and production overlays', () => {
 })
 
 if (process.env.RENDER_DIR) {
+  test('mounted secrets cannot be shadowed by ConfigMap defaults', () => {
+    const render = (...args) => spawnSync('helm', ['template', 'stellar', 'deploy/helm/stellar-nexus', ...args], { encoding: 'utf8' })
+    for (const [key, flag] of [
+      ['REDIS_URL', 'optionalKeys[0]=REDIS_URL'],
+      ['REDIS_URL', 'secrets.optionalKeys[0]=REDIS_URL'],
+      ['REDIS_URL', 'secrets.requiredKeys[0]=REDIS_URL'],
+      ['DB_PASSWORD', 'config.DB_PASSWORD=value']
+    ]) {
+      const conflict = render('--set', flag)
+      expect(conflict.status).toBe(1)
+      expect(conflict.stderr).toContain('config.' + key)
+    }
+    const ok = render('--set', 'optionalKeys[0]=REDIS_URL', '--set-string', 'config.REDIS_URL=')
+    expect(ok.status).toBe(0)
+    const docs = loadAll(ok.stdout)
+    expect(docs.find(d => d.kind === 'ConfigMap').data.REDIS_URL).toBe('')
+    for (const deployment of docs.filter(d => d.kind === 'Deployment')) {
+      expect(deployment.spec.template.spec.containers[0].env).toContainEqual({
+        name: 'REDIS_URL_FILE', value: '/run/secrets/stellar/REDIS_URL'
+      })
+    }
+  })
   for (const profile of ['values', 'values-prod.example']) {
     test('rendered pod contracts ' + profile, () => {
       const docs = loadAll(readFileSync(process.env.RENDER_DIR + '/' + profile + '.yaml', 'utf8'))
@@ -36,7 +59,7 @@ if (process.env.RENDER_DIR) {
         expect(env.DB_PASSWORD_FILE).toBe('/run/secrets/stellar/DB_PASSWORD')
         if (container.name === 'migrate') {
           expect(container.envFrom).toBeUndefined()
-          expect(container.command).toEqual(['npm', 'run', 'db:migrate'])
+          expect(container.command).toEqual(['node', 'dist/database/migrate.js'])
         } else {
           expect(env.RUN_MODE).toBe(container.name)
           for (const key of ['JWT_SECRET', 'PG_PASSWORD', 'MFA_ENCRYPTION_KEY']) {
@@ -54,6 +77,7 @@ if (process.env.RENDER_DIR) {
 
 test('release gates both architectures and promotion', () => {
   const source = readFileSync('.github/workflows/release.yml', 'utf8')
+  expect(source).toContain('migrate) opts=(--target migrate)')
   const { jobs } = load(source)
   expect(jobs['deploy-production'].needs).toContain('deploy-staging')
   for (const stage of ['staging', 'production']) expect(jobs['deploy-' + stage].environment).toBe(stage)
@@ -64,9 +88,10 @@ test('release gates both architectures and promotion', () => {
 test('reject SLO boundaries, missing observations and short soak', () => {
   expect(THRESHOLDS.l1.p95Ms).toBe(100)
   expect(THRESHOLDS.write.p95Ms).toBe(250)
-  const valid = { readP95: 99, writeP95: 249, serverErrorRate: 0.0009, duration: 1800, rssGrowthPct: 0 }
+  const valid = { readP95: 99, writeP95: 249, serverErrorRate: 0.0009, duration: 1800, rssGrowthPct: 0, heapGrowthPct: 29, eventLoopLagP95: 0.049 }
   expect(passesRelease(valid)).toBe(true)
-  for (const change of [{ readP95: 100 }, { writeP95: 250 }, { serverErrorRate: 0.001 }, { duration: 1799 }, { rssGrowthPct: 1 }, { rssGrowthPct: null }]) {
+  for (const change of [{ readP95: 100 }, { writeP95: 250 }, { serverErrorRate: 0.001 }, { duration: 1799 }, { rssGrowthPct: 1 }, { rssGrowthPct: null },
+    { heapGrowthPct: 30 }, { heapGrowthPct: null }, { eventLoopLagP95: 0.05 }, { eventLoopLagP95: undefined }]) {
     expect(passesRelease({ ...valid, ...change })).toBe(false)
   }
 })

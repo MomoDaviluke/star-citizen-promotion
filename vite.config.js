@@ -211,11 +211,6 @@ export default defineConfig(({ mode }) => {
       minify: 'oxc',
       /** 非生产环境生成 source map，便于调试 */
       sourcemap: mode !== 'production',
-      /** esbuild 配置 */
-      esbuild: {
-        /** 生产环境移除 console 和 debugger 语句，减少代码体积 */
-        drop: mode === 'production' ? ['console', 'debugger'] : []
-      },
       /**
        * Rollup 打包配置
        * @description 配置代码分割策略，优化缓存和加载性能

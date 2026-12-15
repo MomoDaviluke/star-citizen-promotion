@@ -60,23 +60,4 @@ const {
   padding: 0.35rem 0.6rem;
   font-size: 0.7rem;
 }
-
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-}
-@media (max-width: 1100px) {
-
-  .pagination {
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .pagination .btn-sm {
-    min-height: 44px;
-    padding: 0.5rem 1rem;
-  }
-}
 </style>

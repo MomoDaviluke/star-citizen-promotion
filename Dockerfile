@@ -50,6 +50,28 @@ COPY server/migrations/ ./migrations/
 RUN npm run build
 
 # --------------------------------------------
+# Resolve only the locked migration dependency tree, including the Knex CLI library.
+FROM node:22-alpine AS migration-deps
+WORKDIR /app/server
+COPY server/package*.json ./
+RUN node -e "const p=require('./package.json'); require('fs').writeFileSync('package.json', JSON.stringify({type:'module', dependencies:{knex:p.devDependencies.knex,mysql2:p.dependencies.mysql2,dotenv:p.dependencies.dotenv}}))" && \
+    npm ci --omit=dev --ignore-scripts
+
+FROM node:22-alpine AS migrate
+RUN apk upgrade --no-cache && \
+    addgroup -g 1001 -S nodejs && adduser -S -G nodejs -u 1001 nodejs && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+WORKDIR /app/server
+COPY --from=migration-deps --chown=nodejs:nodejs /app/server/package.json ./
+COPY --from=migration-deps --chown=nodejs:nodejs /app/server/node_modules ./node_modules
+COPY --from=backend-builder --chown=nodejs:nodejs /app/server/dist/database/migrate.js /app/server/dist/database/schema.js ./dist/database/
+COPY --from=backend-builder --chown=nodejs:nodejs /app/server/dist/config/environment.js ./dist/config/
+COPY --from=backend-builder --chown=nodejs:nodejs /app/server/migrations ./migrations
+COPY --from=backend-builder --chown=nodejs:nodejs /app/server/knexfile.js ./
+ENV NODE_ENV=production
+USER nodejs
+CMD ["node", "dist/database/migrate.js"]
+
 # 生产阶段 — 最小化镜像
 # --------------------------------------------
 FROM node:22-alpine AS production
@@ -65,12 +87,12 @@ RUN apk upgrade --no-cache && apk add --no-cache wget ca-certificates && \
 # 关键：不能直接 COPY builder 的 node_modules，否则会带入 typescript/jest 等 dev 依赖
 COPY --from=backend-builder /app/server/package*.json ./server/
 WORKDIR /app/server
-# 运行时只执行 node。迁移命令仍在 backend-builder 使用完整的 npm。
+# 运行时只执行 node。
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 
-# 复制编译后的后端代码、迁移文件与 knex 配置（供独立 migrate 服务复用）
+# 复制编译后的后端代码、迁移文件与 knex 配置
 COPY --from=backend-builder /app/server/dist ./server/dist
 COPY --from=backend-builder /app/server/migrations ./server/migrations
 COPY --from=backend-builder /app/server/knexfile.js ./server/knexfile.js
@@ -100,5 +122,5 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget -q -O /dev/null http://localhost:3001/health/live || exit 1
 
-# 启动只验证数据库版本；必须先用 backend-builder 执行 npm run db:migrate，不会隐式写入示例数据。
+# 启动只验证数据库版本；必须先用 migrate 镜像执行迁移，不会隐式写入示例数据。
 CMD ["node", "server/dist/index.js"]

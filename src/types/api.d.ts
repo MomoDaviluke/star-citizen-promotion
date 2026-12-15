@@ -231,8 +231,8 @@ export type Review = {
 export type Search = {
   "search"?: string
   "status"?: "pending" | "approved" | "rejected"
+  "page"?: number
   "limit"?: number
-  "offset"?: number
 }
 
 export type ShipCreate = {
@@ -615,8 +615,22 @@ export type MonitorMetrics = {
       "critical": number
       "latest": Array<{
           "id": string
+          "rule": string
           "severity": "warn" | "critical"
           "status": "active" | "acked" | "resolved"
+          "metricValue": number
+          "threshold": number
+          "hitCount": number
+          "message": string
+          "createdAt": number
+          "updatedAt": number
+          "resolvedAt": number | null
+          "ackBy": string | null
+          "snapshot": {
+            "sample": Record<string, unknown>
+            "recentErrors": Array<Record<string, unknown>>
+            "triggeredAt": number
+          }
         }>
     }
     "requests": Record<string, unknown>
@@ -639,8 +653,22 @@ export type Alerts = {
   "message"?: string
   "data": Array<{
       "id": string
+      "rule": string
       "severity": "warn" | "critical"
       "status": "active" | "acked" | "resolved"
+      "metricValue": number
+      "threshold": number
+      "hitCount": number
+      "message": string
+      "createdAt": number
+      "updatedAt": number
+      "resolvedAt": number | null
+      "ackBy": string | null
+      "snapshot": {
+        "sample": Record<string, unknown>
+        "recentErrors": Array<Record<string, unknown>>
+        "triggeredAt": number
+      }
     }>
 }
 
@@ -649,8 +677,22 @@ export type Alert = {
   "message"?: string
   "data": {
     "id": string
+    "rule": string
     "severity": "warn" | "critical"
     "status": "active" | "acked" | "resolved"
+    "metricValue": number
+    "threshold": number
+    "hitCount": number
+    "message": string
+    "createdAt": number
+    "updatedAt": number
+    "resolvedAt": number | null
+    "ackBy": string | null
+    "snapshot": {
+      "sample": Record<string, unknown>
+      "recentErrors": Array<Record<string, unknown>>
+      "triggeredAt": number
+    }
   }
 }
 

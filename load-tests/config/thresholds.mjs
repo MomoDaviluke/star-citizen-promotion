@@ -40,10 +40,17 @@ export const THRESHOLDS = {
   }
 }
 
-export function passesRelease({ readP95, writeP95, serverErrorRate, duration, rssGrowthPct }) {
-  return [readP95, writeP95, serverErrorRate, duration, rssGrowthPct].every(Number.isFinite) &&
+export function heapGrowth(start, end) {
+  return Number.isFinite(start) && start > 0 && Number.isFinite(end) && end >= 0
+    ? ((end - start) / start) * 100 : null
+}
+
+export function passesRelease({ readP95, writeP95, serverErrorRate, duration, rssGrowthPct, heapGrowthPct, eventLoopLagP95 }) {
+  return [readP95, writeP95, serverErrorRate, duration, rssGrowthPct, heapGrowthPct, eventLoopLagP95].every(Number.isFinite) &&
     readP95 >= 0 && readP95 < THRESHOLDS.l1.p95Ms &&
     writeP95 >= 0 && writeP95 < THRESHOLDS.write.p95Ms &&
     serverErrorRate >= 0 && serverErrorRate < THRESHOLDS.serverErrorRate &&
-    duration >= THRESHOLDS.l3.duration && rssGrowthPct >= -100 && rssGrowthPct <= THRESHOLDS.l3.rssGrowthPct
+    duration >= THRESHOLDS.l3.duration && rssGrowthPct >= -100 && rssGrowthPct <= THRESHOLDS.l3.rssGrowthPct &&
+    heapGrowthPct >= -100 && heapGrowthPct < THRESHOLDS.l3.heapGrowthPct &&
+    eventLoopLagP95 >= 0 && eventLoopLagP95 * 1000 < THRESHOLDS.l3.eventLoopLagP95Ms
 }

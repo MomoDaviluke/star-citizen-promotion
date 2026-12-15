@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-15（Phase E6-B）
-> **当前版本**: v1.9.0（V6 发布候选基线）
-> **当前阶段**: Phase E6-B（E6.3）本地配置与回归验收完成。待外部签名发布、预发布集群容量基线及生产审批。未推送、未部署。
+> **最后更新**: 2026-12-15（Phase E1–E6 全部完结 · Checkpoint 3 终审闭合）
+> **当前版本**: v1.9.0（V6 企业级发布候选基线）
+> **当前阶段**: Phase E1 → E6 全部开发、独立评审与本地收口验收完成；待授权推送 `origin/main`、远端 CI、外部联调与预发布审批。未推送、未部署。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -21,6 +21,7 @@
 
 ## 当前进度（2026-12-15）
 
+- [x] **Checkpoint 3 终审闭合与 E1–E6 收口验收（2026-12-15）**：全部 MF-1..3 / SF-1..4 / N1..4 修复落地并复验通过。新增非 root `migrate` 目标镜像（UID 1001、无 npm/devDependencies、Trivy 0 HIGH/CRITICAL，真实 MySQL 8 `--read-only --tmpfs /tmp --user 1001:1001` 实测 19 条迁移与幂等重跑 `19 applied → 0 applied`）；修复 `ShipDetail.test.js`（注入 Pinia 与隔离 `VITE_USE_API`）；Helm ConfigMap 禁止非空配置覆盖挂载密钥；`routeLabel` 统一输出 `baseUrl + route.path` 并修正 OTel `/v1/traces` 幂等拼接；校准 OpenAPI 分页参数与 `Alert` 完整 Schema 并重生成 `docs/openapi.json` / `src/types/api.d.ts`；收紧 `thresholds.mjs` / `monitor.mjs` / `soak-runner.mjs` 缺失指标拒绝放行；`backup.sh` 原子输出 `backup_last_success_timestamp_seconds`；清理 `ApplicationsAdmin.vue` 死样式与 `vite.config.js` 冗余 `esbuild` 段。双端实测：前端 ESLint 0 警告、`vue-tsc --noEmit`、Vitest 默认与 `VITE_USE_API=true` 双环境 **75 文件 / 832 项通过**、`vite build`（`dist/sw.js` 0 处 Sentry/Replay）、CSS 门禁 0 断链、生产依赖审计 0 漏洞；后端 ESLint 0 警告、`tsc --noEmit`、Jest **91 套件 / 968 项通过**、`npm run build`、生产依赖审计 0 漏洞；3 套 Compose（默认 / `production` / `docker-compose.test.yml`）通过；Helm 双 profile `--strict` lint、template + Kubeconform（22 资源：21 valid / 1 skipped CRD / 0 invalid）及密钥防覆盖实测通过；Trivy 0.65.0 Rego 策略（`release.yml` 0 misconfig）与 clean snapshot 文件系统扫描（13 目标 0 vuln / 0 misconfig）通过。
 - [x] E6.3 Helm 与 Compose 双轨，四目标双架构签名发布、摘要部署和 SLO 门禁。默认及生产样例 Helm 严格 lint 通过，Kubeconform 补充 ExternalSecret schema 后 22/22 通过，Trivy 清单、工作流专项与仓库快照无高危或严重项。Vitest 74 文件 827 条、渲染专项 5 条、Jest 91 套件 967 条，两端 lint、类型检查、构建与 Compose 双配置通过。无凭据演练禁止晋级。未执行真实 GHCR 发布、集群升级或 30 分钟容量验收。
 - [x] E6.1 V6 日历、监控、招募终端、申请管理分别缩至 177、133、220、82 行。拆出 13 个子组件，新增日历、监控、申请管理与视口同步组合函数。前后端 ESLint 启用 `--max-warnings=0`，CI 沿用两端 npm 脚本。CSS 变量检查无断链，另有 2 处既有 `--accent` 废弃别名提示。
 - [x] E6.2 `npm run types:generate` 从 OpenAPI 生成 78 个 DTO 和响应信封。服务、Store、组合函数顶层模块迁至 TS，`vue-tsc --noEmit` 严格检查通过。隔离环境下 Vitest 73 文件 824 条、Jest 91 套件 967 条、Chromium mock 115 条通过，两端 lint、类型检查、构建通过，生产审计各 0 漏洞。对比 f011ebe，dist/assets 顶层文件由 1,076,805 降至 1,060,885 字节，预缓存 1022.12 → 1021.09 KiB，sw.js 无 Sentry / Replay 引用。
@@ -156,6 +157,7 @@ npm run dev
 
 | 日期 | 决策 | 理由 |
 |------|------|------|
+| 2026-12-15 | Checkpoint 3 独立构建最小非 root `migrate` 镜像（仅含 `knex`/`mysql2`/`dotenv` 与 `dist/database/migrate.js`），Helm 禁止 ConfigMap 非空键遮蔽挂载 Secret，SLO 门禁拒绝缺失观测样本 | 避免 `release.yml` 与迁移 Hook 带入全量 devDependencies/npm，防止默认 ConfigMap 覆盖密钥文件，确保未采样或空数据不能通过晋级门禁 |
 | 2026-12-15 | E6-B 迁移 Hook 使用预置 DDL Secret 和内联数据库配置，API、Worker 共享运行时 Secret | 首装时普通资源尚未建立。避免迁移任务获得 JWT 等业务密钥。 |
 | 2026-12-15 | E6-A 共享 OpenAPI 类型，保留 JS 页面渐进迁移。生产构建用 Oxc、带冲突检测的短作用域 ID，移除 Sentry SDK 调试日志 | 编译期共享接口，生成物防漂移。控制组件拆分开销，保留 Sentry 独立按需加载。 |
 | 2026-12-15 | E5 用按需加载的 NodeTracerProvider 和显式异步 Span，独立 Prometheus 注册表，Zod 共用契约生成器 | 避免 ESM 加载顺序和连接池循环依赖，禁用时省去导出与 SQL 脱敏开销。只导出服务端定义的路由标签，生成文件固定 LF，便于跨平台校验。 |
@@ -305,6 +307,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-15 | Checkpoint 3 终审修复（MF-1..3 / SF-1..4 / N1..4）：新增最小 `migrate` 镜像与 `routeLabel.ts`，加固 Helm ConfigMap 密钥防遮蔽与 OpenAPI 分页/Alert 契约，修复 `ShipDetail.test.js` 双环境回归与 SLO 缺失样本拒批，`backup.sh` 输出成功时间戳，`docker-compose.test.yml` 与观测配置补齐。 |
 | 2026-12-15 | E6-B 新增 deploy/helm/stellar-nexus、deploy/trivy、release.yml、release-helm.sh、部署回归及 SLO_RELEASE_GATE.md。压测记录实际 P95、5xx 和 RSS，按摘要生成准入报告。 |
 | 2026-12-15 | E6-A 拆分 4 个 V6 视图，迁移核心 TS 模块，加入 OpenAPI 生成脚本、类型声明、组件和 Chromium 回归。更新 Vite、CSS 扫描、两端 lint 门禁、RAG 日志和数据行类型。 |
 | 2026-12-15 | E5 新增 server/src/observability、contracts、生成脚本、docs/openapi.json、deploy/observability 与测试。更新 API/Worker 生命周期、数据访问、业务指标、错误关联与环境示例，移除 swagger-jsdoc 依赖。 |

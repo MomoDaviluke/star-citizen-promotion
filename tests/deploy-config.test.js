@@ -150,3 +150,21 @@ test('恢复与调度在读远端前执行保护', () => {
   expect(read('backup/scheduler.sh')).toContain('.last_backup_date')
   expect(read('backup/backup.sh')).toContain('curl --config -')
 })
+
+test('Compose runs compiled migrations as nodejs', () => {
+  const integration = read('docker-compose.test.yml').split('  migrate:')[1].split('  backend:')[0]
+  expect(integration).toContain('target: migrate')
+  expect(integration).toContain('command: ["node", "dist/database/migrate.js"]')
+  expect(service('migrate')).toContain('target: migrate')
+  expect(service('migrate')).toContain('command: ["node", "dist/database/migrate.js"]')
+  const stage = read('Dockerfile').split('FROM node:22-alpine AS migrate\n')[1]?.split('FROM ')[0]
+  expect(stage).toContain('USER nodejs')
+  expect(stage).toContain('CMD ["node", "dist/database/migrate.js"]')
+})
+
+test('backup publication precedes atomic metrics and alerts require a target', () => {
+  const script = read('backup/backup.sh')
+  expect(script.indexOf('backup_last_success_timestamp_seconds')).toBeGreaterThan(script.indexOf('mv "$BACKUP_DIR/.$manifest"'))
+  expect(script).toMatch(/mv .* "\$BACKUP_DIR\/backup_metrics.prom"/)
+  expect(read('deploy/observability/alerts.yml')).toMatch(/name: backup[\s\S]*BackupStale[\s\S]*up\{job="backup"\}/)
+})

@@ -46,8 +46,13 @@ groups:
         for: 0m
         labels: { severity: critical }
         annotations: { summary: "AI 日配额耗尽" }
+  # Requires the backup job and node_exporter textfile collector.
+  - name: backup
+    rules:
       - alert: BackupStale
-        expr: time() - backup_last_success_timestamp_seconds > 93600 or absent(backup_last_success_timestamp_seconds)
+        expr: |
+          (time() - backup_last_success_timestamp_seconds{job="backup"} > 93600)
+          or (up{job="backup"} unless on(job, instance) backup_last_success_timestamp_seconds{job="backup"})
         for: 10m
         labels: { severity: critical }
         annotations: { summary: "最近 26 小时无备份成功记录" }

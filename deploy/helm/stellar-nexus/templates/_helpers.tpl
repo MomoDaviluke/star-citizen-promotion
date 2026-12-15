@@ -1,5 +1,7 @@
 {{- define "stellar.keys" -}}
-{{- concat (list "DB_PASSWORD" "PG_PASSWORD" "JWT_SECRET" "MFA_ENCRYPTION_KEY") .Values.optionalKeys | uniq | toJson }}
+{{- $secrets := .Values.secrets | default dict }}
+{{- concat (list "DB_PASSWORD" "PG_PASSWORD" "JWT_SECRET" "MFA_ENCRYPTION_KEY") .Values.optionalKeys
+    ($secrets.requiredKeys | default list) ($secrets.optionalKeys | default list) | uniq | toJson }}
 {{- end }}
 
 {{- define "stellar.pod" -}}
@@ -57,7 +59,7 @@ containers:
       seccompProfile: {type: RuntimeDefault}
     resources: {{ .Values.resources | toJson }}
     {{- if $job }}
-    command: ["npm", "run", "db:migrate"]
+    command: ["node", "dist/database/migrate.js"]
     {{- else }}
     envFrom:
       - configMapRef: {name: {{ .Release.Name }}}

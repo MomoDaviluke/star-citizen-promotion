@@ -35,3 +35,17 @@ test('Express responses and receipt validation obey the published contracts', as
     expect(schemas.Receipt.safeParse({ receipt: 'a'.repeat(64) }).success).toBe(true)
   } finally { metricsCollector.stop() }
 })
+
+test('pagination inputs match middleware and alert events preserve their payload', () => {
+  const doc = generateOpenApiDocument()
+  expect(doc.paths['/api/v1/fleet'].get).toMatchObject({ parameters: expect.arrayContaining([
+    expect.objectContaining({ name: 'page', schema: { type: 'integer', minimum: 1 } }),
+    expect.objectContaining({ name: 'limit' })
+  ]) })
+  expect(schemas.Search.parse({ page: 2, limit: 50 })).toEqual({ page: 2, limit: 50 })
+  expect(schemas.Search.safeParse({ page: 0 }).success).toBe(false)
+  const data = { id: 'a', rule: 'cpu', severity: 'warn', status: 'active', metricValue: 90, threshold: 80,
+    hitCount: 1, message: 'CPU', createdAt: 1, updatedAt: 1, resolvedAt: null, ackBy: null,
+    snapshot: { sample: {}, recentErrors: [], triggeredAt: 1 } }
+  expect(schemas.Alert.parse({ success: true, data }).data).toEqual(data)
+})

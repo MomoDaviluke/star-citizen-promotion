@@ -10,7 +10,7 @@ import { startMonitoring, sample } from '../../lib/monitor.mjs'
 import { saveResult, appendSummary } from '../../lib/report.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { THRESHOLDS } from '../../config/thresholds.mjs'
+import { heapGrowth, THRESHOLDS } from '../../config/thresholds.mjs'
 import { TARGETS } from '../../config/targets.mjs'
 
 /** 默认并发（L1 基线推导失败时 fallback）*/
@@ -95,7 +95,7 @@ async function main() {
     // 计算 heap 增长
     const endSample = samples[samples.length - 1] || {}
     const endHeap = endSample.heapUsed
-    const heapGrowthPct = startHeap && endHeap ? ((endHeap - startHeap) / startHeap) * 100 : 0
+    const heapGrowthPct = heapGrowth(startHeap, endHeap)
 
     // 计算 event loop lag P95
     const lagValues = samples.map(s => s.eventLoopLag).filter(v => v != null)
@@ -114,21 +114,22 @@ async function main() {
 
     // 阈值评估
     const thresholdEval = {
-      pass: heapGrowthPct < THRESHOLDS.l3.heapGrowthPct && (lagP95 === null || lagP95 * 1000 < THRESHOLDS.l3.eventLoopLagP95Ms) &&
+      pass: heapGrowthPct !== null && heapGrowthPct < THRESHOLDS.l3.heapGrowthPct &&
+        lagP95 !== null && lagP95 * 1000 < THRESHOLDS.l3.eventLoopLagP95Ms &&
         Number.isFinite(result.serverErrorRate) && result.serverErrorRate < THRESHOLDS.serverErrorRate &&
         Object.keys(result.statusCodes).some(code => code.startsWith('2')) &&
         (args.smoke || (result.duration >= THRESHOLDS.l3.duration && Number.isFinite(result.rssGrowthPct) &&
           result.rssGrowthPct <= THRESHOLDS.l3.rssGrowthPct)),
       details: [
         `RSS: ${result.rssGrowthPct ?? 'N/A'}%, 5xx: ${result.serverErrorRate}`,
-        `heap 增长: ${heapGrowthPct.toFixed(1)}% < 30% ${heapGrowthPct < 30 ? '✓' : '✗'}`,
-        `event loop lag P95: ${lagP95 ? (lagP95 * 1000).toFixed(1) + 'ms' : 'N/A'} < 50ms ${lagP95 === null || lagP95 * 1000 < 50 ? '✓' : '✗'}`
+        `heap 增长: ${heapGrowthPct?.toFixed(1) ?? 'N/A'}% < 30% ${heapGrowthPct !== null && heapGrowthPct < 30 ? '✓' : '✗'}`,
+        `event loop lag P95: ${lagP95 !== null ? (lagP95 * 1000).toFixed(1) + 'ms' : 'N/A'} < 50ms ${lagP95 !== null && lagP95 * 1000 < 50 ? '✓' : '✗'}`
       ]
     }
     if (!thresholdEval.pass) process.exitCode = 1
     appendSummary('L3', 'soak', result, thresholdEval)
 
-    console.log(`\nheap 增长: ${heapGrowthPct.toFixed(1)}% | event loop lag P95: ${lagP95 ? (lagP95 * 1000).toFixed(1) + 'ms' : 'N/A'}`)
+    console.log(`\nheap 增长: ${heapGrowthPct?.toFixed(1) ?? 'N/A'}% | event loop lag P95: ${lagP95 !== null ? (lagP95 * 1000).toFixed(1) + 'ms' : 'N/A'}`)
     console.log(`错误率: ${(result.errorRate * 100).toFixed(3)}%`)
     console.log(`${thresholdEval.pass ? '✅' : '❌'} L3 长跑完成`)
   } catch (err) {

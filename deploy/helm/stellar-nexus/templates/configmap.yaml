@@ -3,8 +3,12 @@ kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}
 data:
+  {{- $secretKeys := include "stellar.keys" . | fromJsonArray }}
   {{- range $key, $value := .Values.config }}
-  {{- if or (regexMatch "(PASSWORD|SECRET|API_KEY|ENCRYPTION_KEY|SMTP_PASS)" $key) (and (eq $key "REDIS_URL") (contains "@" $value)) }}
+  {{- if and (has $key $secretKeys) (ne (toString $value) "") }}
+  {{- fail (printf "config.%s must be empty when %s_FILE is mounted" $key $key) }}
+  {{- end }}
+  {{- if and (ne (toString $value) "") (or (regexMatch "(PASSWORD|SECRET|API_KEY|ENCRYPTION_KEY|SMTP_PASS)" $key) (and (eq $key "REDIS_URL") (contains "@" $value))) }}
   {{- fail "Credentials must use mounted Secret files" }}
   {{- end }}
   {{ $key }}: {{ $value | quote }}

@@ -22,6 +22,8 @@ externalSecret:
   enabled: true
   store: vault-prod
   remoteKey: prod/stellar/runtime
+# 使用 REDIS_URL_FILE 时，在下面的 optionalKeys 中追加 REDIS_URL，
+# 并在 config 下显式设置 REDIS_URL: ""，清除默认连接地址。
 optionalKeys: [DB_READ_PASSWORD, SMTP_PASS, MCP_API_KEYS, OIDC_CLIENT_SECRET]
 config:
   ALLOWED_ORIGINS: https://nexus.example.com

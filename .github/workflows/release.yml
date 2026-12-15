@@ -81,7 +81,7 @@ jobs:
           for target in api migrate nginx backup; do
             case "$target" in
               api) opts=(--target production) ;;
-              migrate) opts=(--target backend-builder) ;;
+              migrate) opts=(--target migrate) ;;
               nginx) opts=(-f Dockerfile.nginx) ;;
               backup) opts=(-f backup/Dockerfile) ;;
             esac

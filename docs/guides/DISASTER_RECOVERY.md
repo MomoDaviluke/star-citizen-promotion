@@ -106,3 +106,12 @@ gzip -t /tmp/recovery.sql.gz || exit 1
 - [ ] 保存双库行数、迁移、归档年龄、端到端恢复时间和告警回执。
 - [ ] 演练 binlog 截止点、旧主隔离、提升、回切和副本延迟。
 - [ ] 清理临时资源，登记负责人、日期、差距与整改期限。
+
+### 启用备份时效告警
+
+清单发布后，备份任务在 BACKUP_DIR 原子更新 backup_metrics.prom。让 node_exporter
+以备份用户身份读取该目录（文件权限 0600），设置 --collector.textfile.directory
+指向该目录。确认 /metrics 有 backup_last_success_timestamp_seconds 后，取消
+deploy/observability/prometheus.yml 中 backup 采集任务的注释，调整地址并重载。
+保留任务名 backup。每个目标超过 26 小时未更新或连续 10 分钟缺失指标时触发
+BackupStale。默认未配置目标时不会触发。

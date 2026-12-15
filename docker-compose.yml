@@ -18,7 +18,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      target: backend-builder
+      target: migrate
     depends_on:
       mysql:
         condition: service_healthy
@@ -31,7 +31,7 @@ services:
       - DB_PASSWORD
       - DB_PASSWORD_FILE
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
-    command: ["npm", "run", "db:migrate"]
+    command: ["node", "dist/database/migrate.js"]
     restart: "no"
     logging:
       driver: json-file

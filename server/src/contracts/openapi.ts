@@ -10,7 +10,8 @@ type Options = {
 }
 
 const user = { auth: 'user' } as const
-const page = ['limit', 'offset']
+const page = ['page', 'limit']
+const monitorPage = ['limit', 'offset']
 const filters = [...page, 'status']
 const dates = ['startDate', 'endDate', 'status']
 const security = {
@@ -33,7 +34,7 @@ export function generateOpenApiDocument() {
     const parameters = [
       ...Array.from(path.matchAll(/\{(\w+)\}/g), ([, name]) => ({ name, in: 'path', required: true, schema: { type: 'string' } })),
       ...(options.query ?? []).map(name => ({ name, in: 'query', schema:
-        ['limit','offset','points'].includes(name) ? { type: 'integer', minimum: name === 'offset' ? 0 : 1 }
+        ['page','limit','offset','points'].includes(name) ? { type: 'integer', minimum: name === 'offset' ? 0 : 1 }
           : name === 'format' ? { type: 'string', enum: ['json','csv'] } : { type: 'string' } }))
     ]
     const headers = {
@@ -104,10 +105,10 @@ export function generateOpenApiDocument() {
   route('get','/activity-logs/export','ActivityExport',{ ...user, query: ['action','userId','from','to','format'] })
   route('get','/monitor/metrics','MonitorMetrics',{ ...user, query: ['points'] })
   route('get','/monitor/health','MonitorHealth',user)
-  route('get','/monitor/alerts','Alerts',{ ...user, query: [...filters,'severity','rule'] })
+  route('get','/monitor/alerts','Alerts',{ ...user, query: [...monitorPage,'status','severity','rule'] })
   route('post','/monitor/alerts/{id}/ack','Alert',user)
   route('post','/monitor/reports','ReportSaved',{ body: 'Report', status: 201 })
-  route('get','/monitor/reports','Reports',{ ...user, query: [...page,'requestId'] })
+  route('get','/monitor/reports','Reports',{ ...user, query: [...monitorPage,'requestId'] })
   route('get','/ai/health','AiHealth')
   route('post','/ai/retrieve','Rag',{ body: 'Retrieve' })
   route('post','/ai/recruiter/session','Session')

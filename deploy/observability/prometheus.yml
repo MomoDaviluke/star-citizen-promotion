@@ -11,7 +11,8 @@ scrape_configs:
   # - job_name: stellar-worker
   #   static_configs:
   #     - targets: ['worker-exporter:9091']
-  # Provide backup_last_success_timestamp_seconds via node_exporter textfile collector.
+  # Enable only after node_exporter reads backup_metrics.prom from BACKUP_DIR
+  # via --collector.textfile.directory. Keep the job name for BackupStale.
   # - job_name: backup
   #   static_configs:
   #     - targets: ['node-exporter:9100']

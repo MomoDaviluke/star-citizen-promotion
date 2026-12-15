@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { createPinia } from 'pinia'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { nextTick } from 'vue'
@@ -47,7 +48,7 @@ async function mountShip(slug) {
   await router.isReady()
 
   const { default: ShipDetail } = await import('@/views/ShipDetail.vue')
-  const wrapper = mount(ShipDetail, { global: { plugins: [router] } })
+  const wrapper = mount(ShipDetail, { global: { plugins: [router, createPinia()] } })
   await flushPromises()
 
   return { wrapper, router }
@@ -68,7 +69,10 @@ async function runRevealSetup() {
 }
 
 describe('ShipDetail 视图', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   beforeEach(() => {
+    vi.stubEnv('VITE_USE_API', 'false')
     vi.clearAllMocks()
     gsapMock.setupFns.length = 0
   })

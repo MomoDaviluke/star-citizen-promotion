@@ -26,14 +26,14 @@ export async function sample() {
     sampleData.rss = extractMetric(text, 'process_resident_memory_bytes')
     sampleData.heapUsed = extractMetric(text, 'nodejs_heap_size_used_bytes')
     sampleData.eventLoopLag = extractMetric(text, 'nodejs_eventloop_lag_seconds')
-    sampleData.poolActive = extractMetric(text, 'mysql_pool_active_connections')
+    sampleData.poolActive = extractMetric(text, 'db_pool_active_connections')
   }
 
   if (healthRes.status === 'fulfilled' && healthRes.value.ok) {
     const data = await healthRes.value.json()
     sampleData.healthy = data.status === 'ok'
     if (data.checks?.poolStatus) {
-      sampleData.poolActive = sampleData.poolActive ?? data.checks.poolStatus.active
+      sampleData.poolActive = sampleData.poolActive ?? data.checks.poolStatus.activeConnections
     }
   }
 
@@ -47,7 +47,7 @@ export async function sample() {
  * @returns {number|null}
  */
 function extractMetric(text, metricName) {
-  const regex = new RegExp(`^${metricName}\\s+([\\d.]+)`, 'm')
+  const regex = new RegExp(`^${metricName}\\s+([+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)(?=\\s|$)`, 'm')
   const match = text.match(regex)
   return match ? parseFloat(match[1]) : null
 }

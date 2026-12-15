@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { passesRelease, THRESHOLDS } from './config/thresholds.mjs'
+import { passesRelease } from './config/thresholds.mjs'
 import { evaluateThreshold } from './lib/report.mjs'
 
 const image = process.argv[2]
@@ -21,8 +21,9 @@ const report = {
   writeP95: Math.max(...writes.map(r => r.latency.p95)),
   serverErrorRate: Math.max(...[...reads, ...writes, mixed, soak].map(r => r.serverErrorRate)),
   duration: soak.duration,
-  rssGrowthPct: soak.rssGrowthPct
+  rssGrowthPct: soak.rssGrowthPct,
+  heapGrowthPct: soak.heapGrowthPct,
+  eventLoopLagP95: soak.eventLoopLagP95
 }
-if (!passesRelease(report) || !Number.isFinite(soak.eventLoopLagP95) || !(soak.heapGrowthPct < THRESHOLDS.l3.heapGrowthPct) ||
-  !(soak.eventLoopLagP95 * 1000 < THRESHOLDS.l3.eventLoopLagP95Ms)) throw Error('Release SLO failed')
+if (!passesRelease(report)) throw Error('Release SLO failed')
 console.log(JSON.stringify(report))

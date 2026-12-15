@@ -83,6 +83,9 @@ if [ -n "$remote" ]; then
     rclone copyto "$manifest" "$remote/$manifest" --immutable
 fi
 mv "$BACKUP_DIR/.$manifest" "$BACKUP_DIR/$manifest"
+metrics=$(mktemp "$BACKUP_DIR/.backup_metrics.XXXXXXXX")
+printf 'backup_last_success_timestamp_seconds %s\n' "$(date +%s)" > "$metrics"
+mv "$metrics" "$BACKUP_DIR/backup_metrics.prom"
 node /backup/manifest.mjs rotate "$BACKUP_DIR" "$days" "$minimum"
 if [ -n "$remote" ]; then node /backup/manifest.mjs rotate remote "$days" "$minimum"; fi
 echo "published $manifest"

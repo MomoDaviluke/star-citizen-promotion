@@ -41,7 +41,12 @@ const projectRow = project.extend({ ...row, period: text.nullish(), description:
 const settings = z.object({ siteName: text.max(1000), siteDescription: text.max(1000), contactEmail: text.max(1000) }).partial()
 const activity = z.object({ id: required, action: text, user_id: text.nullable(), entity_type: text.nullable(),
   entity_id: text.nullable(), created_at: text, details: z.unknown(), username: text.nullish() })
-const alert = z.object({ id: required, severity: z.enum(['warn','critical']), status: z.enum(['active','acked','resolved']) })
+const alert = z.object({
+  id: required, rule: text, severity: z.enum(['warn','critical']), status: z.enum(['active','acked','resolved']),
+  metricValue: z.number(), threshold: z.number(), hitCount: count, message: text,
+  createdAt: count, updatedAt: count, resolvedAt: count.nullable(), ackBy: text.nullable(),
+  snapshot: z.object({ sample: dict, recentErrors: z.array(dict), triggeredAt: count })
+})
 const report = z.object({ requestId: text.nullish(), message: text.nullish(), browser: dict.nullish(), payload: dict.nullish(),
   category: z.enum(['frontend_error','slow_page','api_failure','manual']).optional() })
 const history = z.array(z.object({ role: text, content: text })).optional()
@@ -72,7 +77,7 @@ export const schemas = {
   Submitted: data(z.object({ id: required, status, createdAt: text, receipt })),
   Receipt: z.object({ receipt }), ApplicationStatus: data(z.object({ status, created_at: text }).nullable()),
   Applications: list(application), Application: data(application), Review: z.object({ status, note: text.optional() }),
-  Search: z.object({ search: text.max(100), status, limit: count, offset: count }).partial(),
+  Search: z.object({ search: text.max(100), status, page: z.int().positive(), limit: z.int().positive().max(200) }).partial(),
   ShipCreate: ship, ShipUpdate: ship.partial(), Ship: data(shipRow), Fleet: list(shipRow),
   FleetStats: data(z.object({ totalShips: count, totalValue: decimal, byCategory: z.record(text,count), byStatus: z.record(text,count) })),
   EventCreate: event, EventUpdate: event.partial(), Event: data(eventRow), Events: list(eventRow),

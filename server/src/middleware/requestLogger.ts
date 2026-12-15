@@ -1,10 +1,8 @@
 import { Request, Response, NextFunction } from 'express'
 import logger from '../utils/logger.js'
+import { routeLabel } from './routeLabel.js'
 
-/** Express route definitions are server-owned; originalUrl, path and headers are not. */
-export function routeLabel(req: Request): string {
-  return typeof req.route?.path === 'string' ? req.route.path : 'unmatched'
-}
+export { routeLabel }
 
 /** Never log request bodies, referers, URL parameters or arbitrary headers, even in dev. */
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
