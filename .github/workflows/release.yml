@@ -1,0 +1,150 @@
+name: Signed release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stellar-release
+  cancel-in-progress: false
+env:
+  TRIVY: aquasec/trivy@sha256:a22415a38938a56c379387a8163fcb0ce38b10ace73e593475d3658d578b2436
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: '22'}
+      - run: |
+          npm ci
+          npm --prefix server ci
+          npm run lint -- --max-warnings=0
+          npm --prefix server run lint -- --max-warnings=0
+          npm run typecheck
+          npm --prefix server run typecheck
+          npm run test:run
+          npm --prefix server test -- --runInBand
+          npm --prefix server run openapi:generate
+          npm run types:generate
+          git diff --exit-code -- docs/openapi.json src/types/api.d.ts
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+        with: {version: v3.17.3}
+      - name: Validate both Helm profiles
+        run: |
+          chart=deploy/helm/stellar-nexus
+          mkdir rendered
+          for profile in values values-prod.example; do
+            helm lint --strict "$chart" -f "$chart/$profile.yaml"
+            helm template stellar-nexus "$chart" -f "$chart/$profile.yaml" > "rendered/$profile.yaml"
+          done
+          docker run --rm -v "$PWD/rendered:/yaml:ro" ghcr.io/yannh/kubeconform@sha256:0925177fb05b44ce18574076141b5c3d83235e1904d3f952182ac99ddc45762c -strict -ignore-missing-schemas -summary /yaml
+          RENDER_DIR=rendered npm run test:run -- tests/helm-release.test.js
+          docker run --rm -v "$PWD:/src:ro" "$TRIVY" config --misconfig-scanners yaml \
+            --config-check /src/deploy/trivy/release.rego --check-namespaces user \
+            --severity HIGH,CRITICAL --exit-code 1 /src/.github/workflows/release.yml
+          docker run --rm -v "$PWD:/src:ro" "$TRIVY" fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 /src
+
+  build-sign-publish:
+    needs: quality-gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      api: ${{ steps.images.outputs.api }}
+      migrate: ${{ steps.images.outputs.migrate }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - id: images
+        name: Scan each platform before signing the multi-arch digest
+        run: |
+          set -euo pipefail
+          mkdir sbom
+          scan() {
+            docker run --rm -v "$HOME/.docker/config.json:/root/.docker/config.json:ro" \
+              -v "$RUNNER_TEMP/trivy:/root/.cache/trivy" "$TRIVY" "$@"
+          }
+          for target in api migrate nginx backup; do
+            case "$target" in
+              api) opts=(--target production) ;;
+              migrate) opts=(--target backend-builder) ;;
+              nginx) opts=(-f Dockerfile.nginx) ;;
+              backup) opts=(-f backup/Dockerfile) ;;
+            esac
+            repo="ghcr.io/${GITHUB_REPOSITORY,,}-$target"
+            docker buildx build "${opts[@]}" --platform linux/amd64,linux/arm64 \
+              --sbom=true --provenance=mode=max --metadata-file "$RUNNER_TEMP/build.json" \
+              --tag "$repo:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --push .
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/build.json")
+            ref="$repo@$digest"
+            for arch in amd64 arm64; do
+              scan image --platform "linux/$arch" --severity HIGH,CRITICAL --exit-code 1 "$ref"
+              scan image --platform "linux/$arch" --format cyclonedx "$ref" > "sbom/$target-$arch.json"
+            done
+            cosign sign --yes "$ref"
+            for arch in amd64 arm64; do
+              cosign attest --yes --type cyclonedx --predicate "sbom/$target-$arch.json" "$ref"
+            done
+            docker buildx imagetools create --tag "$repo:sha-$GITHUB_SHA" "$ref"
+            echo "$target=$ref" >> "$GITHUB_OUTPUT"
+            echo "$target $ref" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: 'sbom/*.json'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: cyclonedx, path: sbom, if-no-files-found: error}
+
+  deploy-staging:
+    needs: [build-sign-publish]
+    environment: staging
+    runs-on: ubuntu-latest
+    outputs:
+      deployed: ${{ steps.rollout.outputs.deployed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+        with: {version: v3.17.3}
+      - id: rollout
+        env:
+          STAGE: staging
+          API_IMAGE: ${{ needs.build-sign-publish.outputs.api }}
+          MIGRATE_IMAGE: ${{ needs.build-sign-publish.outputs.migrate }}
+          CLUSTER_CONFIG: ${{ secrets.KUBECONFIG_STAGING }}
+          HELM_VALUES: ${{ vars.HELM_VALUES }}
+        run: bash scripts/release-helm.sh
+
+  deploy-production:
+    needs: [build-sign-publish, deploy-staging]
+    environment: production
+    runs-on: ubuntu-latest
+    if: needs.deploy-staging.outputs.deployed == 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+        with: {version: v3.17.3}
+      - id: rollout
+        env:
+          STAGE: production
+          API_IMAGE: ${{ needs.build-sign-publish.outputs.api }}
+          MIGRATE_IMAGE: ${{ needs.build-sign-publish.outputs.migrate }}
+          CLUSTER_CONFIG: ${{ secrets.KUBECONFIG_PRODUCTION }}
+          HELM_VALUES: ${{ vars.HELM_VALUES }}
+          SLO_REPORT: ${{ vars.SLO_REPORT }}
+        run: bash scripts/release-helm.sh

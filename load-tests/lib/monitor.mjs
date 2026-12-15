@@ -23,6 +23,7 @@ export async function sample() {
 
   if (metricsRes.status === 'fulfilled' && metricsRes.value.ok) {
     const text = await metricsRes.value.text()
+    sampleData.rss = extractMetric(text, 'process_resident_memory_bytes')
     sampleData.heapUsed = extractMetric(text, 'nodejs_heap_size_used_bytes')
     sampleData.eventLoopLag = extractMetric(text, 'nodejs_eventloop_lag_seconds')
     sampleData.poolActive = extractMetric(text, 'mysql_pool_active_connections')

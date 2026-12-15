@@ -1,0 +1,3 @@
+Release {{ .Release.Name }} in {{ .Release.Namespace }}
+kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ .Release.Name }}-api
+See docs/guides/SLO_RELEASE_GATE.md for migration credentials and rollback.

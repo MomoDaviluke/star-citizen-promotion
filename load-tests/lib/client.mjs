@@ -74,9 +74,16 @@ export async function runScenario(opts) {
     duration,
     headers,
     body: typeof body === 'object' ? JSON.stringify(body) : body,
+    requests: opts.requests,
     timeout: 30
   })
 
+  // Bound memory by recording millisecond buckets, not every response in a long soak.
+  const histogram = new Map()
+  instance.on('response', (_client, _status, _bytes, elapsed) => {
+    const ms = Math.floor(elapsed)
+    histogram.set(ms, (histogram.get(ms) ?? 0) + 1)
+  })
   return new Promise((resolve, reject) => {
     let settled = false
     instance.on('error', (err) => {
@@ -101,6 +108,14 @@ export async function runScenario(opts) {
       if (!settled) {
         settled = true
         clearTimeout(timer)
+        let rank = Math.ceil(r.requests.total * 0.95)
+        for (const [ms, count] of [...histogram].sort(([a], [b]) => a - b)) {
+          rank -= count
+          if (rank <= 0) {
+            r.latency.p95 = ms
+            break
+          }
+        }
         resolve(formatResult(r, expectRateLimit))
       }
     })
@@ -141,12 +156,13 @@ export function formatResult(result, expectRateLimit = false) {
       min: result.latency.min,
       p50: result.latency.p50,
       p90: result.latency.p90,
-      // autocannon 7.x 不返回 p95，从 p90/p99 插值估算
-      p95: result.latency.p95 ?? Math.round((result.latency.p90 + result.latency.p99) / 2),
+      p95: result.latency.p95 ?? null,
       p99: result.latency.p99,
       max: result.latency.max
     },
     statusCodes: statusCodeStats,
+    serverErrorRate: total ? Object.entries(statusCodeStats)
+      .reduce((sum, [code, count]) => sum + (/^5\d\d$/.test(code) ? count : 0), 0) / total : null,
     errors,
     rateLimited,
     nonRateLimitErrors: Math.max(0, nonRateLimitErrors),

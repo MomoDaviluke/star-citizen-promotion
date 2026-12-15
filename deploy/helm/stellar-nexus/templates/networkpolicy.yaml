@@ -1,0 +1,51 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-runtime
+spec:
+  podSelector:
+    matchLabels: {stellar-runtime: {{ .Release.Name }}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    {{- range $service, $port := dict "mysql" 3306 "postgres" 5432 "redis" 6379 }}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ $.Values.networkPolicy.dataNamespace }}}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: {{ $service }}}
+      ports: [{port: {{ $port }}, protocol: TCP}]
+    {{- end }}
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-api
+spec:
+  podSelector:
+    matchLabels: {app: {{ .Release.Name }}-api}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 3001, protocol: TCP}]
+      from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}}
+          podSelector:
+            matchLabels: {app.kubernetes.io/component: controller, app.kubernetes.io/name: ingress-nginx}
+        {{- if .Values.metrics }}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus}
+        {{- end }}
+{{- end }}

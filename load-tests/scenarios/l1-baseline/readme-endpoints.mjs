@@ -60,10 +60,12 @@ async function main() {
         saveResult('l1', title, result)
 
         const evaluation = evaluateThreshold(result, 'l1')
+        if (!evaluation.pass) process.exitCode = 1
         appendSummary('L1', title, result, evaluation)
 
         console.log(`  P50=${result.latency.p50}ms P95=${result.latency.p95}ms QPS=${result.requests.qps} 错误率=${(result.errorRate * 100).toFixed(2)}% ${evaluation.pass ? '✅' : '❌'}`)
       } catch (err) {
+        process.exitCode = 1
         console.error(`  ❌ 失败: ${err.message}`)
         saveResult('l1', `${title}-ERROR`, { title, error: err.message })
       }

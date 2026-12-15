@@ -49,6 +49,11 @@ export function evaluateThreshold(result, thresholdKey) {
 
   const details = []
   let pass = true
+  if (['l1', 'write', 'l2', 'l3'].includes(thresholdKey)) {
+    pass = Number.isFinite(result.serverErrorRate) && result.serverErrorRate < THRESHOLDS.serverErrorRate &&
+      Number.isFinite(result.latency?.p95) && Object.entries(result.statusCodes).some(([code, count]) => code.startsWith('2') && count > 0)
+    details.push(`5xx: ${result.serverErrorRate} < ${THRESHOLDS.serverErrorRate}`)
+  }
 
   if (threshold.p95Ms && result.latency?.p95 != null) {
     const ok = result.latency.p95 < threshold.p95Ms

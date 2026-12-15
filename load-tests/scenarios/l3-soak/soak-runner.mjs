@@ -1,7 +1,7 @@
 /**
  * @file L3 稳定性长跑
  * @description 30min 持续负载，旁路监控 heap/eventloop/pool
- *              并发数从 L1 基线推导：/api/stats P95<200ms 时的最大并发 × 0.8
+ *              并发数从 L1 基线推导：/api/stats P95<100ms 时的最大并发 × 0.8
  * @module load-tests/scenarios/l3-soak/soak-runner
  */
 
@@ -10,6 +10,7 @@ import { startMonitoring, sample } from '../../lib/monitor.mjs'
 import { saveResult, appendSummary } from '../../lib/report.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { THRESHOLDS } from '../../config/thresholds.mjs'
 import { TARGETS } from '../../config/targets.mjs'
 
 /** 默认并发（L1 基线推导失败时 fallback）*/
@@ -21,20 +22,20 @@ const DEFAULT_CONCURRENCY = 50
  */
 function deriveConcurrencyFromL1() {
   try {
-    // 查找 /api/stats P95<200ms 的最大并发级别
+    // 查找 /api/stats P95<100ms 的最大并发级别
     const l1Dir = 'load-tests/reports/l1'
     const files = readdirSync(l1Dir).filter(f => f.startsWith('L1-stats-') && f.endsWith('.json'))
 
     let maxValidConcurrency = 0
     for (const file of files) {
       const data = JSON.parse(readFileSync(join(l1Dir, file), 'utf-8'))
-      if (data.latency?.p95 != null && data.latency.p95 < 200 && data.connections > maxValidConcurrency) {
+      if (data.latency?.p95 != null && data.latency.p95 < THRESHOLDS.l1.p95Ms && data.connections > maxValidConcurrency) {
         maxValidConcurrency = data.connections
       }
     }
 
     if (maxValidConcurrency > 0) {
-      const derived = Math.floor(maxValidConcurrency * 0.8)
+      const derived = Math.max(1, Math.floor(maxValidConcurrency * 0.8))
       console.log(`📊 从 L1 基线推导并发: ${maxValidConcurrency} × 0.8 = ${derived}`)
       return derived
     }
@@ -59,7 +60,7 @@ function percentile(values, p) {
 
 async function main() {
   const args = parseArgs()
-  const duration = args.smoke ? 10 : 1800 // 烟雾 10s，完整 30min
+  const duration = args.smoke ? 10 : THRESHOLDS.l3.duration // 烟雾 10s，完整 30min
   const connections = args.smoke ? 1 : deriveConcurrencyFromL1()
 
   console.log(`🚀 L3 稳定性长跑 ${args.smoke ? '[SMOKE]' : '[FULL]'}`)
@@ -100,6 +101,11 @@ async function main() {
     const lagValues = samples.map(s => s.eventLoopLag).filter(v => v != null)
     const lagP95 = lagValues.length > 0 ? percentile(lagValues, 95) : null
 
+    const rss = samples.map(s => s.rss).filter(Number.isFinite)
+    const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length
+    const first = mean(rss.slice(0, 12))
+    const last = mean(rss.slice(-12))
+    result.rssGrowthPct = rss.length >= 350 && first > 0 ? (last / first - 1) * 100 : null
     result.heapGrowthPct = heapGrowthPct
     result.eventLoopLagP95 = lagP95
     result.samples = samples.length
@@ -108,12 +114,18 @@ async function main() {
 
     // 阈值评估
     const thresholdEval = {
-      pass: heapGrowthPct < 30 && (lagP95 === null || lagP95 * 1000 < 50),
+      pass: heapGrowthPct < THRESHOLDS.l3.heapGrowthPct && (lagP95 === null || lagP95 * 1000 < THRESHOLDS.l3.eventLoopLagP95Ms) &&
+        Number.isFinite(result.serverErrorRate) && result.serverErrorRate < THRESHOLDS.serverErrorRate &&
+        Object.keys(result.statusCodes).some(code => code.startsWith('2')) &&
+        (args.smoke || (result.duration >= THRESHOLDS.l3.duration && Number.isFinite(result.rssGrowthPct) &&
+          result.rssGrowthPct <= THRESHOLDS.l3.rssGrowthPct)),
       details: [
+        `RSS: ${result.rssGrowthPct ?? 'N/A'}%, 5xx: ${result.serverErrorRate}`,
         `heap 增长: ${heapGrowthPct.toFixed(1)}% < 30% ${heapGrowthPct < 30 ? '✓' : '✗'}`,
         `event loop lag P95: ${lagP95 ? (lagP95 * 1000).toFixed(1) + 'ms' : 'N/A'} < 50ms ${lagP95 === null || lagP95 * 1000 < 50 ? '✓' : '✗'}`
       ]
     }
+    if (!thresholdEval.pass) process.exitCode = 1
     appendSummary('L3', 'soak', result, thresholdEval)
 
     console.log(`\nheap 增长: ${heapGrowthPct.toFixed(1)}% | event loop lag P95: ${lagP95 ? (lagP95 * 1000).toFixed(1) + 'ms' : 'N/A'}`)

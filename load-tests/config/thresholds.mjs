@@ -7,10 +7,12 @@
 export const THRESHOLDS = {
   /** L1 公开读端点（缓存命中）*/
   l1: {
-    p95Ms: 200,
+    p95Ms: 100,
     errorRate: 0.01,
     minQps: 50
   },
+  write: { p95Ms: 250 },
+  serverErrorRate: 0.001,
   /** L1 认证端点（bcrypt 12 轮）*/
   l1Auth: {
     p95Ms: 500,
@@ -23,6 +25,8 @@ export const THRESHOLDS = {
   },
   /** L3 稳定性长跑 */
   l3: {
+    duration: 1800,
+    rssGrowthPct: 0,
     heapGrowthPct: 30,
     eventLoopLagP95Ms: 50,
     errorRate: 0.001
@@ -34,4 +38,12 @@ export const THRESHOLDS = {
     inp: 200,
     fps: 50
   }
+}
+
+export function passesRelease({ readP95, writeP95, serverErrorRate, duration, rssGrowthPct }) {
+  return [readP95, writeP95, serverErrorRate, duration, rssGrowthPct].every(Number.isFinite) &&
+    readP95 >= 0 && readP95 < THRESHOLDS.l1.p95Ms &&
+    writeP95 >= 0 && writeP95 < THRESHOLDS.write.p95Ms &&
+    serverErrorRate >= 0 && serverErrorRate < THRESHOLDS.serverErrorRate &&
+    duration >= THRESHOLDS.l3.duration && rssGrowthPct >= -100 && rssGrowthPct <= THRESHOLDS.l3.rssGrowthPct
 }

@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-15（Phase E6-A）
+> **最后更新**: 2026-12-15（Phase E6-B）
 > **当前版本**: v1.9.0（V6 发布候选基线）
-> **当前阶段**: Phase E6-A（E6.1、E6.2）已完成本地验收。下一批单独推进 E6-B（E6.3）。未推送、未部署。
+> **当前阶段**: Phase E6-B（E6.3）本地配置与回归验收完成。待外部签名发布、预发布集群容量基线及生产审批。未推送、未部署。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -21,6 +21,7 @@
 
 ## 当前进度（2026-12-15）
 
+- [x] E6.3 Helm 与 Compose 双轨，四目标双架构签名发布、摘要部署和 SLO 门禁。默认及生产样例 Helm 严格 lint 通过，Kubeconform 补充 ExternalSecret schema 后 22/22 通过，Trivy 清单、工作流专项与仓库快照无高危或严重项。Vitest 74 文件 827 条、渲染专项 5 条、Jest 91 套件 967 条，两端 lint、类型检查、构建与 Compose 双配置通过。无凭据演练禁止晋级。未执行真实 GHCR 发布、集群升级或 30 分钟容量验收。
 - [x] E6.1 V6 日历、监控、招募终端、申请管理分别缩至 177、133、220、82 行。拆出 13 个子组件，新增日历、监控、申请管理与视口同步组合函数。前后端 ESLint 启用 `--max-warnings=0`，CI 沿用两端 npm 脚本。CSS 变量检查无断链，另有 2 处既有 `--accent` 废弃别名提示。
 - [x] E6.2 `npm run types:generate` 从 OpenAPI 生成 78 个 DTO 和响应信封。服务、Store、组合函数顶层模块迁至 TS，`vue-tsc --noEmit` 严格检查通过。隔离环境下 Vitest 73 文件 824 条、Jest 91 套件 967 条、Chromium mock 115 条通过，两端 lint、类型检查、构建通过，生产审计各 0 漏洞。对比 f011ebe，dist/assets 顶层文件由 1,076,805 降至 1,060,885 字节，预缓存 1022.12 → 1021.09 KiB，sw.js 无 Sentry / Replay 引用。
 
@@ -155,6 +156,7 @@ npm run dev
 
 | 日期 | 决策 | 理由 |
 |------|------|------|
+| 2026-12-15 | E6-B 迁移 Hook 使用预置 DDL Secret 和内联数据库配置，API、Worker 共享运行时 Secret | 首装时普通资源尚未建立。避免迁移任务获得 JWT 等业务密钥。 |
 | 2026-12-15 | E6-A 共享 OpenAPI 类型，保留 JS 页面渐进迁移。生产构建用 Oxc、带冲突检测的短作用域 ID，移除 Sentry SDK 调试日志 | 编译期共享接口，生成物防漂移。控制组件拆分开销，保留 Sentry 独立按需加载。 |
 | 2026-12-15 | E5 用按需加载的 NodeTracerProvider 和显式异步 Span，独立 Prometheus 注册表，Zod 共用契约生成器 | 避免 ESM 加载顺序和连接池循环依赖，禁用时省去导出与 SQL 脱敏开销。只导出服务端定义的路由标签，生成文件固定 LF，便于跨平台校验。 |
 | 2026-12-15 | 仅已发布清单可恢复，加密清单用独立派生密钥认证。WS 绑定稳定 token_family 并兼容 sid | 避免半批次被选中及会话清理后设备撤销失效 |
@@ -189,6 +191,10 @@ npm run dev
 | 2026-08-31 | MCP 两阶段生成：决策轮 maxTokens=300 非流式快速判断，最终轮才流式 | 决策只需容纳"调用哪个工具"，小输出降低成本与延迟；最终流式保证首 token 体验；无工具时完全跳过决策轮省一次调用 |
 | 2026-08-31 | MCP 传输抽象为 McpTransport 接口 + InProcessTransport 默认实现 | 进程内直连零网络开销；未来拆独立 MCP 进程只换 transport，Agent 代码不变；与 Notifier/仓储 deps 注入惯例一致 |
 | 2026-08-31 | 工具级错误走 result.isError、方法级错误走 JSON-RPC error 双层错误模型 | MCP 规范要求：业务失败是"合法结果"，LLM 可读可解释；协议错误才中断。工具执行失败回填错误文本让 LLM 自行向用户解释，对话不中断 |
+
+## Lessons Learned（2026-12-15 E6-B）
+
+- QUAL-E63：Trivy 0.65 默认不会识别 Actions YAML。需另启 yaml 扫描器与仓库 Rego 规则，并核对识别数和反例。COMPOSE_DISABLE_ENV_FILE 只能传给 Compose，后端会将 *_FILE 解释成密钥文件。
 
 ## Lessons Learned（2026-12-15 E6-A）
 
@@ -299,6 +305,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-15 | E6-B 新增 deploy/helm/stellar-nexus、deploy/trivy、release.yml、release-helm.sh、部署回归及 SLO_RELEASE_GATE.md。压测记录实际 P95、5xx 和 RSS，按摘要生成准入报告。 |
 | 2026-12-15 | E6-A 拆分 4 个 V6 视图，迁移核心 TS 模块，加入 OpenAPI 生成脚本、类型声明、组件和 Chromium 回归。更新 Vite、CSS 扫描、两端 lint 门禁、RAG 日志和数据行类型。 |
 | 2026-12-15 | E5 新增 server/src/observability、contracts、生成脚本、docs/openapi.json、deploy/observability 与测试。更新 API/Worker 生命周期、数据访问、业务指标、错误关联与环境示例，移除 swagger-jsdoc 依赖。 |
 | 2026-12-15 | Checkpoint 2 新增 backup/manifest.mjs 与回归，更新备份、调度、恢复、Compose、容灾手册、会话与 WS 总线、副本探测、跨标签刷新及舰队快照。保持 19 条迁移。 |

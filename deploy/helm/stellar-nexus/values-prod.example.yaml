@@ -1,0 +1,48 @@
+# Replace registry, hostnames, trusted controller CIDR and egress destinations.
+image: ghcr.io/stellar-nexus/stellar-nexus-api:1.9.0
+imagePullSecrets: [{name: ghcr}]
+replicaCount: 3
+workerReplicas: 2
+hardAntiAffinity: true
+resources:
+  requests: {cpu: 500m, memory: 512Mi}
+  limits: {cpu: "2", memory: 1Gi}
+hpa: {enabled: true, min: 3, max: 12, cpu: 65, memory: 75}
+pdb: {enabled: true}
+migrate:
+  enabled: true
+  image: ghcr.io/stellar-nexus/stellar-nexus-migrate:1.9.0
+  secretName: stellar-migration
+  user: stellar_ddl
+ingress:
+  enabled: true
+  host: nexus.example.com
+  tlsSecret: nexus-tls
+externalSecret:
+  enabled: true
+  store: vault-prod
+  remoteKey: prod/stellar/runtime
+optionalKeys: [DB_READ_PASSWORD, SMTP_PASS, MCP_API_KEYS, OIDC_CLIENT_SECRET]
+config:
+  ALLOWED_ORIGINS: https://nexus.example.com
+  FRONTEND_URL: https://nexus.example.com
+  METRICS_ALLOWED_IPS: 10.42.9.0/24,loopback
+  TRUSTED_PROXIES: 10.42.8.0/24
+  DB_READ_HOST: mysql-reader.data.svc.cluster.local
+  DB_READ_USER: stellar_reader
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.monitoring.svc.cluster.local:4318
+  SMTP_HOST: smtp.example.com
+  SMTP_PORT: "587"
+networkPolicy:
+  enabled: true
+  extraEgress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: opentelemetry-collector}
+      ports: [{protocol: TCP, port: 4318}]
+    - to: [{ipBlock: {cidr: 192.0.2.10/32}}]
+      ports: [{protocol: TCP, port: 443}]
+    - to: [{ipBlock: {cidr: 192.0.2.11/32}}]
+      ports: [{protocol: TCP, port: 587}]

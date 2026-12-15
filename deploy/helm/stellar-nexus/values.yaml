@@ -1,0 +1,55 @@
+image: ghcr.io/stellar-nexus/stellar-nexus-api:1.9.0
+imagePullSecrets: []
+replicaCount: 2
+workerReplicas: 2
+secretName: stellar-runtime
+optionalKeys: []
+externalSecret:
+  enabled: false
+  store: vault
+  remoteKey: stellar/runtime
+migrate:
+  enabled: true
+  image: ghcr.io/stellar-nexus/stellar-nexus-migrate:1.9.0
+  # Provision before first install with DDL access. Runtime credentials need only DML.
+  secretName: stellar-migration
+  user: stellar_ddl
+config:
+  NODE_ENV: production
+  PORT: "3001"
+  FRONTEND_URL: https://stellar.example.com
+  ALLOWED_ORIGINS: https://stellar.example.com
+  TRUSTED_PROXIES: loopback
+  DB_HOST: mysql.data.svc.cluster.local
+  DB_NAME: star_citizen_promotion
+  DB_USER: app_user
+  DB_READ_HOST: ""
+  PG_HOST: postgres.data.svc.cluster.local
+  PG_USER: app_user
+  PG_DB: star_citizen_ai
+  REDIS_URL: redis://redis.data.svc.cluster.local:6379
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  LLM_DAILY_REQUEST_LIMIT: "100"
+resources:
+  requests: {cpu: 250m, memory: 256Mi}
+  limits: {cpu: "1", memory: 512Mi}
+hardAntiAffinity: false
+hpa:
+  enabled: true
+  min: 2
+  max: 10
+  cpu: 70
+  memory: 80
+pdb:
+  enabled: true
+metrics: true
+ingress:
+  enabled: false
+  host: stellar.example.com
+  tlsSecret: stellar-tls
+networkPolicy:
+  enabled: true
+  dataNamespace: data
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+  extraEgress: []

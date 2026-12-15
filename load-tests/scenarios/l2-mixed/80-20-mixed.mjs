@@ -5,8 +5,7 @@
  * @module load-tests/scenarios/l2-mixed/80-20-mixed
  */
 
-import autocannon from 'autocannon'
-import { parseArgs, probe, buildUrl, formatResult } from '../../lib/client.mjs'
+import { parseArgs, probe, buildUrl, runScenario } from '../../lib/client.mjs'
 import { saveResult, appendSummary, evaluateThreshold } from '../../lib/report.mjs'
 import { authHeaders } from '../../lib/auth.mjs'
 import { TARGETS } from '../../config/targets.mjs'
@@ -47,43 +46,20 @@ async function main() {
     body: JSON.stringify({ username: 'loadtest_member' })
   }))
 
-  const allRequests = [...readRequests, ...writeRequests]
+  const allRequests = [...Array(8).fill(readRequests).flat(), ...writeRequests]
 
-  const instance = autocannon({
+  const formatted = await runScenario({
     title: 'L2-80-20-mixed',
     url: TARGETS.backend,
     connections,
     duration,
     requests: allRequests,
-    timeout: 30
+    expectRateLimit: true
   })
-
-  const result = await new Promise((resolve, reject) => {
-    let settled = false
-    instance.on('error', (err) => {
-      if (!settled) { settled = true; reject(err) }
-    })
-    autocannon.track(instance, { renderProgressBar: false, renderResultsTable: false })
-    const timeout = setTimeout(() => {
-      if (!settled) { instance.stop(); reject(new Error('L2 超时')) }
-    }, (duration + 10) * 1000)
-    instance.on('done', (res) => {
-      if (!settled) {
-        settled = true
-        clearTimeout(timeout)
-        resolve(res)
-      }
-    })
-  })
-
-  // 统计 X-Cache 头分布（autocannon 不直接提供，需要从 result 提取）
-  const cacheHitRate = 0 // autocannon 默认不解析响应头，需自定义监控；此处记录为待人工核查
-  // 应用 formatResult 统一处理 p95 插值和 429 统计
-  const formatted = formatResult(result, true)
-  formatted.cacheHitRate = cacheHitRate
 
   saveResult('l2', '80-20-mixed', formatted)
   const evaluation = evaluateThreshold(formatted, 'l2')
+  if (!evaluation.pass) process.exitCode = 1
   appendSummary('L2', '80-20-mixed', formatted, evaluation)
 
   console.log(`\nP50=${formatted.latency.p50}ms P95=${formatted.latency.p95}ms QPS=${formatted.requests.qps} 429=${formatted.rateLimited} 错误率=${(formatted.errorRate * 100).toFixed(2)}% ${evaluation.pass ? '✅' : '❌'}`)

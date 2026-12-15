@@ -36,10 +36,12 @@ async function main() {
         body: { username: 'loadtest_member' }
       })
       saveResult('l1', title, result)
-      const evaluation = evaluateThreshold(result, 'l1Auth')
+      const evaluation = evaluateThreshold(result, 'write')
+      if (!evaluation.pass) process.exitCode = 1
       appendSummary('L1', title, result, evaluation)
       console.log(`  P95=${result.latency.p95}ms ${evaluation.pass ? '✅' : '❌'}`)
     } catch (err) {
+      process.exitCode = 1
       console.error(`  ❌ ${err.message}`)
     }
   }
