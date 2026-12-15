@@ -219,13 +219,13 @@ it('revokes sessions and rejects refresh with the previous JWT', async () => {
   await expect(refreshUserToken(old)).rejects.toMatchObject({ statusCode: 401 })
 })
 
-it('旧设备 ID 指向当前轮换链时清理当前凭证，并通知仍连接的旧套接字', async () => {
+it.each(['old', 'live', 'other'])('按设备轮换链判断当前凭证 %s 是否需要清理', async current => {
   const { revokeDevice } = await import('../../src/services/sessionService.ts')
   const execute = jest.fn().mockResolvedValueOnce([[{ id: 'u' }]])
-    .mockResolvedValueOnce([[{ id: 'old', revoked_at: new Date() }, { id: 'live', revoked_at: null }]])
+    .mockResolvedValueOnce([[{ id: 'old', token_family: 'f', revoked_at: new Date() }, { id: 'live', token_family: 'f', revoked_at: null }]])
     .mockResolvedValueOnce([{ affectedRows: 1 }])
   transaction.mockImplementationOnce(cb => cb({ execute }))
-  await expect(revokeDevice('u', 'old', 'live')).resolves.toEqual({ revokedIds: ['old', 'live'], revokedCurrent: true })
+  await expect(revokeDevice('u', 'old', current)).resolves.toEqual({ tokenFamily: 'f', revokedIds: ['old', 'live'], revokedCurrent: current !== 'other' })
   expect(execute.mock.calls[0][0]).toMatch(/users.*FOR UPDATE/)
   expect(execute.mock.calls[1][1]).toEqual(['old', 'u'])
 })

@@ -184,8 +184,8 @@ services:
     # alpine 的 mysql-client 不支持 MySQL 8.0 默认的 caching_sha2_password 插件
     command: ["--default-authentication-plugin=mysql_native_password"]
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-${DB_PASSWORD:-}}
-      MYSQL_ROOT_PASSWORD_FILE: ${DB_ROOT_PASSWORD_FILE:-${DB_PASSWORD_FILE:-}}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-}
+      MYSQL_ROOT_PASSWORD_FILE: ${DB_ROOT_PASSWORD_FILE:-}
       MYSQL_DATABASE: ${DB_NAME:-star_citizen_promotion}
       MYSQL_USER: ${DB_USER:-app_user}
       MYSQL_PASSWORD: ${DB_PASSWORD:-}
@@ -312,8 +312,7 @@ services:
       - DB_USER=root
       - DB_ROOT_PASSWORD
       - DB_ROOT_PASSWORD_FILE
-      - DB_PASSWORD
-      - DB_PASSWORD_FILE
+      - MIN_RETENTION_BATCHES
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
       - PG_HOST=postgres
       - PG_PORT=5432

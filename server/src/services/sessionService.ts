@@ -66,15 +66,15 @@ export async function sessions(userId: string, sid?: string) {
 export async function revokeDevice(userId: string, id: string, currentSid?: string) {
   return transaction(async conn => {
     await conn.execute('SELECT id FROM users WHERE id=? FOR UPDATE', [userId])
-    const [rows] = await conn.execute<RowDataPacket[]>(`SELECT live.id,live.revoked_at FROM user_sessions live JOIN user_sessions target
+    const [rows] = await conn.execute<RowDataPacket[]>(`SELECT live.id,live.revoked_at,live.token_family FROM user_sessions live JOIN user_sessions target
       ON live.token_family=target.token_family AND live.user_id=target.user_id
       WHERE target.id=? AND target.user_id=? FOR UPDATE`, [id, userId])
-    const activeIds = rows.filter(row => !row.revoked_at).map(row => String(row.id))
-    if (!activeIds.length) throw ApiError.notFound('设备不存在')
+    if (!rows.some(row => !row.revoked_at)) throw ApiError.notFound('设备不存在')
     await conn.execute(`UPDATE user_sessions live JOIN user_sessions target
       ON live.token_family=target.token_family AND live.user_id=target.user_id
       SET live.revoked_at=NOW() WHERE target.id=? AND target.user_id=? AND live.revoked_at IS NULL`, [id, userId])
     // Sockets authenticated before rotation still carry the previous sid.
-    return { revokedIds: rows.map(row => String(row.id)), revokedCurrent: !!currentSid && activeIds.includes(currentSid) }
+    const revokedIds = rows.map(row => String(row.id))
+    return { tokenFamily: String(rows[0].token_family), revokedIds, revokedCurrent: !!currentSid && revokedIds.includes(currentSid) }
   })
 }

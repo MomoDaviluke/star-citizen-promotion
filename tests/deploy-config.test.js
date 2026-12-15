@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 
@@ -78,7 +79,7 @@ test('backup image can optionally dump the vector database', () => {
   expect(read('Dockerfile.nginx')).toContain('USER 101')
   expect(service('nginx')).toContain('80:8080')
   expect(service('nginx')).toContain('443:8443')
-  expect(read('backup/verify-restore.sh')).toContain('sha256sum')
+  expect(read('backup/verify-restore.sh')).toContain('manifest.mjs verify')
   expect(service('backup')).toContain('BACKUP_ENCRYPT_KEY_FILE')
   expect(read('backup/Dockerfile')).toContain('postgresql16-client')
   const script = read('backup/backup.sh')
@@ -128,4 +129,24 @@ test('Compose forwards mounted credentials without masking them', () => {
   const ci = read('.github/workflows/ci.yml')
   expect(ci).not.toContain('snyk/actions/node@master')
   expect(ci).not.toContain('!cancelled()')
+})
+
+test.each([[true,true],[false,false],[true,false],[false,true]])('Compose root 直配 %s 应用直配 %s', (root, app) => {
+  const env = { ...process.env, COMPOSE_DISABLE_ENV_FILE: '1', DB_ROOT_PASSWORD: root ? 'root-test' : '',
+    DB_ROOT_PASSWORD_FILE: root ? '' : '/run/root', DB_PASSWORD: app ? 'app-test' : '',
+    DB_PASSWORD_FILE: app ? '' : '/run/app' }
+  const { mysql, backup } = JSON.parse(execFileSync('docker', ['compose', '--profile', 'production', 'config', '--format', 'json'], { env, encoding: 'utf8' })).services
+  for (const [service, prefix] of [[mysql, 'MYSQL'], [backup, 'DB']]) {
+    expect(service.environment[prefix + '_ROOT_PASSWORD'] || '').toBe(env.DB_ROOT_PASSWORD)
+    expect(service.environment[prefix + '_ROOT_PASSWORD_FILE'] || '').toBe(env.DB_ROOT_PASSWORD_FILE)
+  }
+  expect(mysql.environment.MYSQL_PASSWORD).toBe(env.DB_PASSWORD)
+  expect(mysql.environment.MYSQL_PASSWORD_FILE).toBe(env.DB_PASSWORD_FILE)
+})
+
+test('恢复与调度在读远端前执行保护', () => {
+  const restore = read('backup/verify-restore.sh')
+  for (const key of ['RESTORE_DRILL_CONFIRM', 'RESTORE_DB_PASSWORD', 'RESTORE_PG_PASSWORD', 'information_schema.tables', 'ALLOW_CUSTOM_DRILL_DB']) expect(restore).toContain(key)
+  expect(read('backup/scheduler.sh')).toContain('.last_backup_date')
+  expect(read('backup/backup.sh')).toContain('curl --config -')
 })

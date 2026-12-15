@@ -1,4 +1,4 @@
-import { activeSession } from './services/activeSession.js'
+import { legacySession, resolveActiveSession } from './services/activeSession.js'
 /**
  * @file WebSocket 服务
  * @description 基于 ws 库的 WebSocket 实时通信服务
@@ -21,6 +21,7 @@ let bus: WsEventBus = new LocalWsEventBus()
 interface ClientInfo {
   ws: WebSocket
   authenticating?: boolean
+  tokenFamily: string | null
   sessionId: string | null
   userId: string | null
   isAlive: boolean
@@ -121,6 +122,7 @@ export function startWebSocket(server: HttpServer, events = createWsEventBus()) 
 
     const client: ClientInfo = {
       ws,
+      tokenFamily: null,
       sessionId: null,
       userId: null,
       isAlive: true,
@@ -252,16 +254,18 @@ function rememberRevoke(userId: string): void {
   recentlyRevoked.set(userId, now)
 }
 
-function revokeDevicesLocal(userId: string, sessionIds: string[]) {
+function revokeDevicesLocal(userId: string, sessionIds: string[], tokenFamily?: string) {
+  if (tokenFamily) rememberRevoke('family:' + tokenFamily)
   const ids = new Set(sessionIds)
   for (const sid of ids) rememberRevoke('sid:' + sid)
   for (const [id, client] of clients) {
-    if (client.userId === userId && client.sessionId && ids.has(client.sessionId)) closeRevoked(id, client)
+    if (client.userId === userId && ((tokenFamily && client.tokenFamily === tokenFamily) ||
+        (client.sessionId && ids.has(client.sessionId)))) closeRevoked(id, client)
   }
 }
 
-export async function disconnectDeviceSessions(userId: string, sessionIds: string[]) {
-  await bus.publishSessionRevoke(userId, sessionIds)
+export async function disconnectDeviceSessions(userId: string, sessionIds: string[], tokenFamily?: string) {
+  await bus.publishSessionRevoke(userId, sessionIds, tokenFamily)
 }
 
 function revokeLocal(userId: string): void {
@@ -306,16 +310,17 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
     const decoded = verifyToken(data.token)
     const startedAt = Date.now()
     const user = await queryOne<{ token_version: number }>('SELECT token_version FROM users WHERE id = ?', [decoded.userId])
-    const active = decoded.sid ? await activeSession(decoded.userId, decoded.sid)
-      : process.env.NODE_ENV !== 'production' || process.env.ALLOW_LEGACY_TOKENS === 'true'
+    const { active, tokenFamily } = decoded.sid ? await resolveActiveSession(decoded.userId, decoded.sid) : legacySession()
     if (!clients.has(clientId) || client.ws.readyState !== WebSocket.OPEN) return
     // 超出撤销记录保留期的查询也不能再用于授权。
     if (Date.now() - startedAt > 60_000 || (recentlyRevoked.get(decoded.userId) ?? 0) >= startedAt ||
+        (tokenFamily && (recentlyRevoked.get('family:' + tokenFamily) ?? 0) >= startedAt) ||
         (decoded.sid && (recentlyRevoked.get('sid:' + decoded.sid) ?? 0) >= startedAt)) {
       closeRevoked(clientId, client)
       return
     }
     if (!user || decoded.tokenVersion !== user.token_version || !active) throw new Error('Session revoked')
+    client.tokenFamily = tokenFamily
     client.sessionId = decoded.sid ?? null
     client.userId = decoded.userId
     safeSend(client.ws, JSON.stringify({

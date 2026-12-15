@@ -15,12 +15,20 @@ export const useFleetStore = defineStore('fleet', () => {
   const ships = ref([])
   const publicShips = ref(null)
   let pending
+  let sequence = 0
+  function invalidatePublicFleet() {
+    sequence++
+    pending = null
+    publicShips.value = null
+  }
   async function loadPublicFleet() {
     if (pending) return pending
+    const request = ++sequence
     pending = (async () => {
       const rows = []
       for (let page = 1; ; page++) {
         const batch = unwrap(await fleetService.getFleet({ page, limit: 200 }))
+        if (request !== sequence) return
         if (!Array.isArray(batch)) throw new Error('舰库响应无效')
         rows.push(...batch)
         if (batch.length < 200) break
@@ -28,8 +36,8 @@ export const useFleetStore = defineStore('fleet', () => {
       publicShips.value = rows
     })().catch(() => {
       // Retain the last successful response during a network outage.
-      if (!publicShips.value) error.value = '舰库暂时离线'
-    }).finally(() => { pending = null })
+      if (request === sequence && !publicShips.value) error.value = '舰库暂时离线'
+    }).finally(() => { if (request === sequence) pending = null })
     return pending
   }
   const loading = ref(false)
@@ -132,6 +140,7 @@ export const useFleetStore = defineStore('fleet', () => {
   async function addShip(shipData) {
     return withLoading(async () => {
       const data = unwrap(await fleetService.createShip(shipData))
+      invalidatePublicFleet()
       ships.value.push(data)
       return data
     }, '添加飞船失败')
@@ -142,6 +151,7 @@ export const useFleetStore = defineStore('fleet', () => {
     if (!shipId) throw new Error('shipId is required')
     return withLoading(async () => {
       const data = unwrap(await fleetService.updateShip(shipId, updates))
+      invalidatePublicFleet()
       const index = ships.value.findIndex(s => s.id === shipId)
       if (index !== -1) {
         ships.value[index] = { ...ships.value[index], ...data }
@@ -155,6 +165,7 @@ export const useFleetStore = defineStore('fleet', () => {
     if (!shipId) throw new Error('shipId is required')
     return withLoading(async () => {
       await fleetService.deleteShip(shipId)
+      invalidatePublicFleet()
       ships.value = ships.value.filter(s => s.id !== shipId)
     }, '删除飞船失败')
   }

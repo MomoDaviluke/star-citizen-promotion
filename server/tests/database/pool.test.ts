@@ -91,7 +91,7 @@ describe('连接生命周期', () => {
   it('无法读取时返回未知，正常时读取底层队列和真实上限', () => {
     expect(getPoolStatus().waitingRequests).toBeNaN()
     Object.assign(mockPool.pool, { _allConnections: [1, 2], _freeConnections: [1], _connectionQueue: [1, 2, 3] })
-    expect(getPoolStatus()).toEqual({ totalConnections: 2, activeConnections: 1, idleConnections: 1, waitingRequests: 3, connectionLimit: 12, readReplica: false })
+    expect(getPoolStatus()).toEqual({ totalConnections: 2, activeConnections: 1, idleConnections: 1, waitingRequests: 3, connectionLimit: 12, readReplicaConfigured: false })
   })
 
   it('探测失败也归还连接', async () => {
@@ -262,13 +262,14 @@ it('未配置复用主库，启用副本后仅显式读取走副本，关闭两�
   const mysql = (await import('mysql2/promise')).default
   await db.createPool()
   expect(db.getReadPool()).toBe(db.getPool())
+  expect(await db.testReadReplica()).toEqual({ status: 'unconfigured', latencyMs: null })
   await db.closePool()
   jest.clearAllMocks()
   const replica = { ...mockPool, query: jest.fn().mockResolvedValue([[{ id: 7 }]]), end: jest.fn() }
   config.database.read = { host: 'replica', port: 3307, user: 'reader', password: 'test', connectionLimit: 3 }
   mysql.createPool.mockReturnValueOnce(mockPool).mockReturnValueOnce(replica)
   await db.createPool()
-  expect(db.getPoolStatus().readReplica).toBe(true)
+  expect(db.getPoolStatus().readReplicaConfigured).toBe(true)
   expect(mysql.createPool).toHaveBeenLastCalledWith(expect.objectContaining({ host: 'replica', connectionLimit: 3, queueLimit: 100 }))
   expect(await db.queryOneRead('SELECT 7')).toEqual({ id: 7 })
   mockQuery.mockResolvedValueOnce([[]])
@@ -278,6 +279,10 @@ it('未配置复用主库，启用副本后仅显式读取走副本，关闭两�
   expect(mockQuery).toHaveBeenCalledTimes(1)
   expect(mockGetConnection).toHaveBeenCalledTimes(1)
   expect(replica.query).toHaveBeenCalledTimes(1)
+  expect(await db.testReadReplica()).toEqual({ status: 'healthy', latencyMs: expect.any(Number) })
+  expect(replica.query).toHaveBeenLastCalledWith('SELECT 1')
+  replica.query.mockRejectedValueOnce(new Error('offline'))
+  expect(await db.testReadReplica()).toMatchObject({ status: 'unavailable' })
   await db.closePool()
   expect(replica.end).toHaveBeenCalledTimes(1)
   expect(mockPool.end).toHaveBeenCalledTimes(1)

@@ -18,7 +18,7 @@
  */
 const API_BASE_URL = '/api/v1'
 
-/** @type {{ promise: Promise<void>, notified: boolean } | null} */
+/** @type {{ promise: Promise<boolean>, notified: boolean } | null} */
 let refreshState = null
 
 /**
@@ -104,8 +104,9 @@ async function handleTokenRefresh(endpoint, options) {
     refreshState = { promise: pending.finally(() => { refreshState = null }), notified: false }
   }
   const pending = refreshState
+  let timedOut
   try {
-    await pending.promise
+    timedOut = await pending.promise
   } catch (error) {
     if (endpoint !== '/auth/me' && !pending.notified) {
       pending.notified = true
@@ -113,10 +114,25 @@ async function handleTokenRefresh(endpoint, options) {
     }
     throw error
   }
-  return http(endpoint, options)
+  try {
+    return await http(endpoint, options)
+  } catch (error) {
+    if (!timedOut || error.status !== 401) throw error
+    await new Promise(resolve => setTimeout(resolve, 950))
+    return http(endpoint, options)
+  }
 }
 
 async function refreshSession() {
+  let channel
+  let notify
+  const winner = new Promise(resolve => { notify = resolve })
+  try {
+    channel = new BroadcastChannel('stellar-auth-refresh')
+    channel.onmessage = ({ data }) => {
+      if (data === 'success' || data === 'failed') notify(data)
+    }
+  } catch { /* Restricted browsers rely on bounded retries. */ }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 10000)
   try {
@@ -127,11 +143,22 @@ async function refreshSession() {
       signal: controller.signal
     })
     if (response.status === 409 && (await response.json()).code === 'CONCURRENT_REFRESH') {
-      await new Promise(resolve => setTimeout(resolve, 150))
-      return
+      let timeout
+      const result = await Promise.race([winner, new Promise(resolve => {
+        timeout = setTimeout(() => resolve('timeout'), 500)
+      })])
+      clearTimeout(timeout)
+      if (result === 'failed') throw new Error('登录已过期，请重新登录')
+      return result === 'timeout'
     }
     if (!response.ok) throw new Error('登录已过期，请重新登录')
+    channel?.postMessage('success')
+    return false
+  } catch (error) {
+    channel?.postMessage('failed')
+    throw error
   } finally {
+    channel?.close()
     clearTimeout(timer)
   }
 }

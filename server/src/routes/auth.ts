@@ -205,7 +205,7 @@ router.get('/sessions', readLimiter, authenticate, async (req: AuthenticatedRequ
 router.delete('/sessions/:id', writeLimiter, authenticate, async (req: AuthenticatedRequest, res, next) => {
   try {
     const result = await revokeDevice(req.user!.id, String(req.params.id), req.user!.sessionId)
-    await disconnectDeviceSessions(req.user!.id, result.revokedIds)
+    await disconnectDeviceSessions(req.user!.id, result.revokedIds, result.tokenFamily)
     if (result.revokedCurrent) clearPair(res)
     res.json({ success: true })
   } catch (error) { next(error) }

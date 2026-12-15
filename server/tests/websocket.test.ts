@@ -330,7 +330,10 @@ describe('WebSocket Server', () => {
       } finally { env.restore() }
     })
 
-    it('跨节点踢出只关闭指定设备', async () => {
+    it.each([false, true])('跨节点撤销设备，握手 sid 已被清理 %s', async cleaned => {
+      const families = new Map([['a','other'], ['b','target']])
+      queryOne.mockImplementation(async (sql, args) => sql.includes('user_sessions')
+        ? { token_family: families.get(args[0]) } : { token_version: 1 })
       const { fakeBuses } = await import('./services/fakeBuses.js')
       const [a, b] = fakeBuses()
       await startWebSocket(createMockHttpServer(), b)
@@ -342,7 +345,10 @@ describe('WebSocket Server', () => {
         return ws
       })
       await jest.advanceTimersByTimeAsync(1)
-      await a.publishSessionRevoke('devices', ['b'])
+      families.set('b2', 'target')
+      if (cleaned) families.delete('b')
+      await a.publishSessionRevoke('devices', cleaned ? ['b2'] : ['b'], cleaned ? 'target' : undefined)
+      queryOne.mockImplementation(async () => ({ token_version: 1 }))
       expect(sockets.map(ws => ws.closeCode)).toEqual([undefined, 4001, 4001])
       await a.close()
     })

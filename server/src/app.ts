@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { config } from './config/index.js'
 import { hasBroadProxyTrust, trustProxy } from './config/proxy.js'
 import logger from './utils/logger.js'
-import { query, getPoolStatus } from './database/pool.js'
+import { query, getPoolStatus, testReadReplica } from './database/pool.js'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { requestLogger, routeLabel } from './middleware/requestLogger.js'
 import { requestTimeout } from './middleware/requestTimeout.js'
@@ -256,7 +256,7 @@ export function createApp(deps: { metricsCollector?: MetricsCollector } = {}) {
   }
 
   app.get('/health', async (_req: Request, res: Response) => {
-    const checks = await performHealthCheck()
+    const checks = { ...await performHealthCheck(), readReplica: await testReadReplica() }
     const allHealthy = checks.database
 
     res.status(allHealthy ? 200 : 503).json(healthResponse(checks, config.nodeEnv))

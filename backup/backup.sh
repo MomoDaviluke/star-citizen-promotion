@@ -17,54 +17,72 @@ finish() {
             slack) body='{"text":"backup '$status'"}' ;;
             *) body='{"job":"backup","status":"'$status'","exitCode":'$rc'}' ;;
         esac
-        curl --max-time 10 -fs -H 'Content-Type: application/json' -d "$body" -- "$MONITOR_WEBHOOK_URL" >/dev/null || echo 'webhook failed' >&2
+        if printf '%s' "$MONITOR_WEBHOOK_URL" | grep -q '[\\"[:cntrl:]]' || [ "$(printf '%s' "$MONITOR_WEBHOOK_URL" | wc -l)" -ne 0 ]; then
+            echo 'invalid webhook' >&2
+        else
+            printf 'url = "%s"\n' "$MONITOR_WEBHOOK_URL" | curl --config - --max-time 10 -fs -H 'Content-Type: application/json' -d "$body" >/dev/null || echo 'webhook failed' >&2
+        fi
     fi
     exit "$rc"
 }
 trap finish EXIT
 trap 'exit 143' TERM INT
-if [ -n "${DB_ROOT_PASSWORD_FILE:-}" ] || [ -n "${DB_ROOT_PASSWORD:-}" ]; then
-    DB_PASSWORD=${DB_ROOT_PASSWORD:-}
-    DB_PASSWORD_FILE=${DB_ROOT_PASSWORD_FILE:-}
-fi
 configure
+secret DB_ROOT_PASSWORD "${DB_ROOT_PASSWORD_FILE:-}"
+secret DB_PASSWORD "${DB_PASSWORD_FILE:-}"
+secret PG_PASSWORD "${PG_PASSWORD_FILE:-}"
+export MYSQL_PWD="${DB_ROOT_PASSWORD:-${DB_PASSWORD:?}}" PGPASSWORD="${PG_PASSWORD:-}"
 days=${RETENTION_DAYS:-30}
-echo "$days" | grep -Eq '^[1-9][0-9]*$' || exit 2
-if [ -n "$remote" ]; then : "${BACKUP_ENCRYPT_KEY:?remote backups require encryption}"; fi
+minimum=${MIN_RETENTION_BATCHES:-3}
+for n in "$days" "$minimum"; do
+    case "$n" in ''|0*|*[!0-9]*) echo 'invalid retention' >&2; exit 2;; esac
+done
 mkdir -p "$BACKUP_DIR"
 BACKUP_DIR=$(realpath "$BACKUP_DIR")
 work=$(mktemp -d /tmp/dr.XXXXXXXX)
 cd "$work"
 stamp=$(date -u +%Y%m%d_%H%M%S)
-publish() {
+manifest=manifest_$stamp.json
+prepare() {
     file=$1
+    gzip -t "$file"
+    gzip -dc "$file" | awk '/^[[:space:]]*(CREATE|INSERT|COPY|ALTER)[[:space:]]/ { sql=1 } END { exit !sql }'
     if [ -n "${BACKUP_ENCRYPT_KEY:-}" ]; then
         crypt -in "$file" -out "$file.enc"
         rm "$file"
         file=$file.enc
     fi
+    test -s "$file"
     sha256sum "$file" > "$file.sha256"
-    cp "$file" "$file.sha256" "$BACKUP_DIR/"
-    if [ -n "$remote" ]; then
-        rclone copy . "$remote" --include "/$file" --include "/$file.sha256"
-    fi
-    echo "saved $file"
 }
 set -- -h "${DB_HOST:?}" -P "${DB_PORT:-3306}" -u "${DB_USER:?}" "${DB_NAME:?}"
-mysql_counts "$@" > counts
+mysql_counts "$@" > mysql.counts
 file=backup_$stamp.sql.gz
-{ printf '%s\n' "-- counts $(base64 -w0 counts)"; mysqldump --single-transaction --routines --triggers "$@"; } | gzip > "$file"
-publish "$file"
+mysqldump --single-transaction --routines --triggers "$@" | gzip > "$file"
+prepare "$file"
 if [ -n "$PGPASSWORD" ]; then
     set -- -h "${PG_HOST:-postgres}" -p "${PG_PORT:-5432}" -U "${PG_USER:-app_user}" -d "${PG_DB:-star_citizen_ai}"
-    pg_counts "$@" > counts
+    pg_counts "$@" > postgres.counts
     file=backup_pg_$stamp.sql.gz
-    { printf '%s\n' "-- counts $(base64 -w0 counts)"; pg_dump --no-owner --no-privileges "$@"; } | gzip > "$file"
-    publish "$file"
+    pg_dump --no-owner --no-privileges "$@" | gzip > "$file"
+    prepare "$file"
 fi
-for suffix in sql.gz sql.gz.enc sql.gz.sha256 sql.gz.enc.sha256; do
-    find "$BACKUP_DIR" -maxdepth 1 -type f -name "backup_*.$suffix" -mtime "+$days" -delete
+node /backup/manifest.mjs create "$stamp"
+node /backup/manifest.mjs verify "$stamp"
+for object in backup_* manifest_*.hmac; do
+    [ -f "$object" ] || continue
+    cp "$object" "$BACKUP_DIR/"
+    cmp "$object" "$BACKUP_DIR/$object"
     if [ -n "$remote" ]; then
-        rclone delete "$remote" --min-age "${days}d" --include "/backup_*.$suffix"
+        rclone copyto "$object" "$remote/$object" --ignore-times
+        rclone cat "$remote/$object" | cmp "$object" -
     fi
 done
+cp "$manifest" "$BACKUP_DIR/.$manifest"
+if [ -n "$remote" ]; then
+    rclone copyto "$manifest" "$remote/$manifest" --immutable
+fi
+mv "$BACKUP_DIR/.$manifest" "$BACKUP_DIR/$manifest"
+node /backup/manifest.mjs rotate "$BACKUP_DIR" "$days" "$minimum"
+if [ -n "$remote" ]; then node /backup/manifest.mjs rotate remote "$days" "$minimum"; fi
+echo "published $manifest"

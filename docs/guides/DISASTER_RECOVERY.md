@@ -22,13 +22,14 @@ docker compose --profile production run --rm --no-deps backup --run-once
 
 Nginx 以 101:101 只读挂载证书，对外 80/443 映射至 8080/8443。证书同步和宿主重载任务使用相同的 NGINX_GID（默认 101）。自定义组时还需在 Compose 覆盖文件中为 nginx 设置对应的 group_add。由具备修改证书权限的宿主任务运行 `scripts/reload-nginx-after-cert.sh`，仅在测试及重载均成功后记录指纹。
 
-备份进程以 10001:10001 写入 /backups，临时空间 /tmp 应能容纳解压后的 SQL。可挂载容量受控的 tmpfs。日志见 `docker compose --profile production logs backup`。BACKUP_SCHEDULE_HHMM 为两位小时和分钟，默认 03:00。错过调度窗口后手动补跑并核对最新对象时间。RETENTION_DAYS 默认为 30。设置 MONITOR_WEBHOOK_FORMAT 为 generic、dingtalk、wecom 或 slack。另设独立告警监控最后成功时间和远端对象年龄，防止容器停机或通知失败无人发现。
+备份进程以 10001:10001 写入 /backups，临时空间 /tmp 应能容纳解压后的 SQL。可挂载容量受控的 tmpfs。日志见 `docker compose --profile production logs backup`。BACKUP_SCHEDULE_HHMM 为两位小时和分钟，默认 03:00。错过调度窗口后手动补跑并核对最新对象时间。RETENTION_DAYS 默认为 30，MIN_RETENTION_BATCHES 默认为 3。轮转逐批校验保底副本，只删除过期清单明确列出的对象，孤立文件需人工核对。使用独占非空子路径，禁止桶根和含 .. 的前缀。手动与定时任务共用 .backup.lock 目录和 .last_backup_date，成功当日重复运行会跳过。异常断电后须确认没有活动备份再移除残留空锁目录。设置 MONITOR_WEBHOOK_FORMAT 为 generic、dingtalk、wecom 或 slack。另设独立告警监控最后成功时间和远端对象年龄，防止容器停机或通知失败无人发现。
 
 ### 存储与密钥
 
-通过密钥管理器将单行密钥只读挂载至容器，确保 UID 10001 可读。下例为容器内变量，路径需在部署覆盖文件中实际挂载。备份服务优先使用 DB_ROOT_PASSWORD_FILE 或 DB_ROOT_PASSWORD，其次使用 DB_PASSWORD_FILE 或 DB_PASSWORD。PG_PASSWORD 未配置时只备份 MySQL。归档前采集核心表行数，随后使用一致性快照。高并发写入可能造成计数差异，遇到差异应查明原因，在暂停写入的窗口重跑，禁止跳过断言。两库快照并非跨库原子事务。
+通过密钥管理器将单行密钥只读挂载至容器，确保 UID 10001 可读。下例为容器内变量，路径需在部署覆盖文件中实际挂载。MySQL 与备份容器共用独立的 root 凭据。DB_ROOT_PASSWORD 与 DB_ROOT_PASSWORD_FILE 必须二选一，应用账号另从 DB_PASSWORD 与 DB_PASSWORD_FILE 中二选一。两组可分别直配或挂载。升级前须显式补齐 root 凭据，已有数据卷应使用库内实际密码。PG_PASSWORD 未配置时只备份 MySQL。归档前采集核心表行数，随后使用一致性快照。高并发写入可能造成计数差异，遇到差异应查明原因，在暂停写入的窗口重跑，禁止跳过断言。两库快照并非跨库原子事务。
 
 ```ini
+DB_ROOT_PASSWORD_FILE=/run/secrets/mysql-root
 DB_PASSWORD_FILE=/run/secrets/mysql
 PG_PASSWORD_FILE=/run/secrets/postgres
 BACKUP_ENCRYPT_KEY_FILE=/run/secrets/archive
@@ -52,7 +53,7 @@ BACKUP_S3_REGION=us-east-1
 
 按实际账户替换桶名、区域和端点，COS 桶名包含 APPID。生产只用 HTTPS。也可不设 BACKUP_S3_BUCKET，改用 BACKUP_REMOTE_URI=archive:bucket/production，并通过部署覆盖文件注入 RCLONE_CONFIG_ARCHIVE_TYPE 等环境变量。rclone 配置指向 /dev/null。凭据只授权专用前缀的列举、读、写和过期删除，演练单独使用只读凭据。
 
-异地模式强制加密。本地模式也应设置独立高熵随机密钥，例如用 `openssl rand -base64 48` 直接交给密钥托管服务。AES-256-CBC 使用随机盐和 PBKDF2 200000 次迭代。SHA-256 可检查损坏，无法抵御同时篡改归档及校验文件，恢复前须确认可信来源和对象版本。每季度及泄露后轮换，记录 UTC 生效时间与密钥版本。先用新密钥完成备份和隔离还原，再撤销旧写权限。历史解密密钥须异地托管，至少保存到最后一份对应归档及其锁定版本过期。禁止入库、打印或与归档同桶保存。
+异地模式强制加密。本地模式也应设置独立高熵随机密钥，例如用 `openssl rand -base64 48` 直接交给密钥托管服务。AES-256-CBC 使用随机盐和 PBKDF2 200000 次迭代。加密批次使用独立派生密钥和 HMAC-SHA256 认证清单。归档与摘要核对完成后最后发布清单。仍须确认可信对象版本，防止回滚到旧批次。每季度及泄露后轮换，记录 UTC 生效时间与密钥版本。先用新密钥完成备份和隔离还原，再撤销旧写权限。历史解密密钥须异地托管，至少保存到最后一份对应归档及其锁定版本过期。禁止入库、打印或与归档同桶保存。
 
 ## 每周及发版前演练
 
@@ -66,13 +67,14 @@ docker run --rm --network drill --entrypoint /backup/verify-restore.sh \
   -e BACKUP_S3_BUCKET -e BACKUP_S3_ENDPOINT -e BACKUP_S3_REGION -e BACKUP_S3_PREFIX -e BACKUP_S3_PROVIDER \
   -e BACKUP_S3_ACCESS_KEY_FILE=/run/secrets/s3-id -e BACKUP_S3_SECRET_KEY_FILE=/run/secrets/s3-key \
   -e BACKUP_ENCRYPT_KEY_FILE=/run/secrets/archive \
-  -e DB_PASSWORD_FILE=/run/secrets/mysql -e PG_PASSWORD_FILE=/run/secrets/postgres \
-  -e RESTORE_DB_HOST=mysql-drill -e RESTORE_DB_USER=root -e RESTORE_DB_NAME=dr \
-  -e RESTORE_PG_HOST=pg-drill -e RESTORE_PG_USER=postgres -e RESTORE_PG_DB=dr stellar-dr
+  -e RESTORE_DRILL_CONFIRM=yes -e RESTORE_DB_PORT=3306 -e RESTORE_PG_PORT=5432 \
+  -e RESTORE_DB_PASSWORD_FILE=/run/secrets/mysql -e RESTORE_PG_PASSWORD_FILE=/run/secrets/postgres \
+  -e RESTORE_DB_HOST=mysql-drill -e RESTORE_DB_USER=root -e RESTORE_DB_NAME=drill_mysql \
+  -e RESTORE_PG_HOST=pg-drill -e RESTORE_PG_USER=postgres -e RESTORE_PG_DB=drill_pg stellar-dr
 ```
 
-3. 脚本按 UTC 文件名选择最新 MySQL 归档及同批 PG 归档，先核 SHA-256 再解密。检查只读 checkSchema、Knex 账本顺序及锁、MySQL 核心表和 PG public 表行数。只接受退出码 0、行数完全匹配和最终 JSON。rpoSeconds 是演练开始时归档年龄，rtoSeconds 包含下载到验证结束的时间。另行记录资源准备、流量切换和业务恢复总耗时。缺包、旧格式无计数、错密钥或失败均阻断发布，保留脱敏日志并销毁临时实例、卷和密钥挂载。重试使用新空库。
-4. 人工恢复指定版本时先将可信对象及同名 .sha256 放入独立目录，按本地模式执行。单独检查 SQL 可使用以下命令，输出仅保存在隔离临时卷。
+3. 目标库名使用 drill_、verify_ 或 restore_ 前缀，自定义需 ALLOW_CUSTOM_DRILL_DB=yes。传入 SOURCE_DB_HOST、SOURCE_DB_NAME 和 SOURCE_PG_HOST、SOURCE_PG_DB 可额外拦截源库重用。所有目标须为空，PG 覆盖全部非系统 schema。脚本只选择最新已发布清单，忽略未发布的残留归档。配置加密时先验 .hmac，再核对全部大小及 SHA-256 后解密。已发布的清单损坏或缺件时中止，禁止静默跳过。检查只读 checkSchema、Knex 账本顺序及锁、MySQL 核心表和 PG public 表行数。只接受退出码 0、行数完全匹配和最终 JSON。报告含 status、batchId、databases、migrations、rowChecks。archiveAgeSeconds 是演练开始时归档年龄，restoreDurationSeconds 包含预检至验证结束的时间。另行记录资源准备、流量切换和业务恢复总耗时。缺包、旧格式无计数、错密钥或失败均阻断发布，保留脱敏日志并销毁临时实例、卷和密钥挂载。重试使用新空库。
+4. 人工恢复指定版本时先将完整批次的 manifest_*.json、对应 .hmac（加密时）、全部可信归档及同名 .sha256 放入独立目录，按本地模式执行。单独检查 SQL 可使用以下命令，输出仅保存在隔离临时卷。
 
 ```sh
 umask 077

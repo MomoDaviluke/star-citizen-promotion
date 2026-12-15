@@ -32,5 +32,6 @@
 !backup/scheduler.sh
 !backup/verify-restore.sh
 !backup/check-schema.mjs
+!backup/manifest.mjs
 **/backups
 server/data

@@ -33,6 +33,21 @@ describe('useFleetStore', () => {
     vi.clearAllMocks()
   })
 
+  it.each(['addShip', 'updateShip', 'deleteShip'])('%s 使旧快照和在途请求失效', async method => {
+    const store = useFleetStore()
+    store.publicShips = mockShips
+    let finish
+    fleetService.getFleet.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce([{ id: 'new' }])
+    const stale = store.loadPublicFleet()
+    await store[method]('1', {})
+    expect(store.publicShips).toBeNull()
+    await store.loadPublicFleet()
+    finish(mockShips)
+    await stale
+    expect(store.publicShips).toEqual([{ id: 'new' }])
+  })
+
   describe('初始状态', () => {
     it('应该有正确的初始状态', () => {
       const store = useFleetStore()

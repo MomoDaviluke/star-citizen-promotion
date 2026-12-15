@@ -247,10 +247,17 @@ export async function queryWithTiming<T = RowDataPacket[]>(
   }
 }
 
-/**
- * 测试数据库连接
- * @returns 连接是否成功
- */
+export async function testReadReplica() {
+  if (!readPool) return { status: 'unconfigured', latencyMs: null }
+  const start = performance.now()
+  try {
+    await readPool.query('SELECT 1')
+    return { status: 'healthy', latencyMs: Math.round(performance.now() - start) }
+  } catch {
+    return { status: 'unavailable', latencyMs: Math.round(performance.now() - start) }
+  }
+}
+
 export async function testConnection(): Promise<boolean> {
   try {
     const connection = await getPool().getConnection()
@@ -273,7 +280,7 @@ export async function testConnection(): Promise<boolean> {
  * @returns 连接池状态对象
  */
 export function getPoolStatus(): {
-  readReplica: boolean
+  readReplicaConfigured: boolean
   totalConnections: number
   activeConnections: number
   idleConnections: number
@@ -293,7 +300,7 @@ export function getPoolStatus(): {
   const connectionLimit = internalPool?.config?.connectionLimit ?? NaN
 
   return {
-    readReplica: !!readPool,
+    readReplicaConfigured: !!readPool,
     totalConnections,
     activeConnections: totalConnections - freeConnections,
     idleConnections: freeConnections,

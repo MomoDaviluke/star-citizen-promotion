@@ -68,6 +68,26 @@ describe('HTTP 客户端', () => {
     } finally { vi.unstubAllGlobals(); vi.stubGlobal('fetch', mockFetch) }
   })
 
+  it('等待超过 150ms 的其他标签页刷新完成', async () => {
+    vi.useFakeTimers()
+    let channel
+    vi.stubGlobal('BroadcastChannel', class {
+      constructor() { channel = this }
+      close() {}
+      postMessage() {}
+    })
+    try {
+      mockFetch.mockResolvedValueOnce(mockResponse({ status: 401, body: {} }))
+        .mockResolvedValueOnce(mockResponse({ status: 409, body: { code: 'CONCURRENT_REFRESH' } }))
+        .mockResolvedValueOnce(mockResponse({ ok: true, body: { success: true } }))
+      const result = httpClient.get('/profile')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      channel.onmessage({ data: 'success' })
+      await expect(result).resolves.toEqual({ success: true })
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); vi.stubGlobal('fetch', mockFetch) }
+  })
+
   // ---- 请求配置 ----------------------------------------------------
   describe('请求配置', () => {
     it('应设置 credentials: include 以自动携带 httpOnly cookie', async () => {
