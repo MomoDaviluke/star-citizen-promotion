@@ -244,9 +244,10 @@ jobs:
       - name: 从临时 MySQL 容器读取认证公钥
         run: |
           docker exec ${{ job.services.mysql.id }} cat /var/lib/mysql/public_key.pem > "$RUNNER_TEMP/mysql-public.pem"
+          test -s "$RUNNER_TEMP/mysql-public.pem"
           {
             echo 'DB_SERVER_PUBLIC_KEY<<EOF'
-            cat "$RUNNER_TEMP/mysql-public.pem"
+            printf '%s\n' "$(cat "$RUNNER_TEMP/mysql-public.pem")"
             echo 'EOF'
           } >> "$GITHUB_ENV"
 
