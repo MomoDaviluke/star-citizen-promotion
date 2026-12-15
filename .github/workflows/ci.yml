@@ -187,7 +187,8 @@ jobs:
 
   e2e-test:
     name: 端到端测试
-    runs-on: ubuntu-latest
+    # ubuntu-latest 已升至 Ubuntu 26.04，Playwright 1.58.2 暂不支持 ubuntu26.04-x64，固定使用 ubuntu-24.04
+    runs-on: ubuntu-24.04
     needs: build
     timeout-minutes: 10
     services:
