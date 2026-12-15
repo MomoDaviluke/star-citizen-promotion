@@ -13,9 +13,9 @@
 <!-- 分组徽章：第一行 CI / 质量 / 安全 / 协议 -->
 <p>
   <a href="https://github.com/MomoDaviluke/star-citizen-promotion/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MomoDaviluke/star-citizen-promotion/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline" alt="CI Pipeline" /></a>
-  <a href="https://github.com/MomoDaviluke/star-citizen-promotion/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/MomoDaviluke/star-citizen-promotion/release.yml?style=flat-square&logo=githubactions&logoColor=white&label=Signed%20Release" alt="Signed Release" /></a>
   <a href="#-质量门禁与实测基线"><img src="https://img.shields.io/badge/Tests-1%2C800_Unit_%2B_115_E2E-10b981?style=flat-square" alt="Tests: 1,800 Unit + 115 E2E" /></a>
-  <a href="#-质量门禁与实测基线"><img src="https://img.shields.io/badge/Trivy_%26_Gitleaks-0_High%2FCrit_%C2%B7_0_Leaks-0ea5e9?style=flat-square" alt="Trivy and Gitleaks: 0 High/Crit, 0 Leaks" /></a>
+  <a href="#-质量门禁与实测基线"><img src="https://img.shields.io/badge/ESLint-0_Warnings-6366f1?style=flat-square&logo=eslint&logoColor=white" alt="ESLint: 0 Warnings" /></a>
+  <a href="#-质量门禁与实测基线"><img src="https://img.shields.io/badge/Security-Trivy_0_High_%C2%B7_Gitleaks_0-0ea5e9?style=flat-square" alt="Security: Trivy 0 High, Gitleaks 0" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="License: MIT" /></a>
 </p>
 
@@ -77,7 +77,7 @@
       <h3>🔭 全链路可观测与双轨云原生交付</h3>
       <ul>
         <li><strong>OpenTelemetry 按需追踪</strong>：接入 <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> 自动关联 Express / HTTP / MySQL2 / PG / Redis Span、<code>X-Trace-Id</code> 与 Winston JSON <code>traceId</code>。</li>
-        <li><strong>Prometheus &amp; Grafana</strong>：独立注册表输出 8 类核心指标，配套 <code>deploy/observability/</code>（10 条 SLO 告警规则 + 16 面板 Grafana 看板）。</li>
+        <li><strong>Prometheus &amp; Grafana</strong>：独立注册表输出 10 项核心业务/稳定性指标，配套 <code>deploy/observability/</code>（10 条 SLO 告警规则 + 16 面板 Grafana 看板）。</li>
         <li><strong>Compose + Helm K8s 双轨</strong>：Docker Compose 双 Profile 一键生产编排；Helm Chart 含 API/Worker 分离、Migrate Hook、HPA/PDB/NetworkPolicy/ExternalSecret 与 <code>release.yml</code> 签名晋级。</li>
       </ul>
     </td>
@@ -152,8 +152,8 @@ flowchart TB
 
     subgraph Obs["全链路可观测 · 契约与双轨交付"]
         OTEL["OpenTelemetry (OTLP HTTP)<br/>X-Trace-Id + Winston traceId 关联"]
-        PROM["Prometheus + Alertmanager + Grafana<br/>8 类指标 · 10 条 SLO 告警 · deploy/observability/"]
-        DELIVERY["双轨交付与供应链门禁<br/>Compose 双 profile · Helm Chart (HPA / PDB / NetworkPolicy / ExternalSecret)<br/>release.yml 多架构镜像 · Trivy · CycloneDX SBOM · Cosign"]
+        PROM["Prometheus + Alertmanager + Grafana<br/>10 项核心指标 · 10 条 SLO 告警 · deploy/observability/"]
+        DELIVERY["双轨交付与供应链门禁<br/>Compose 双 profile · Helm Chart (HPA / PDB / NetworkPolicy)<br/>ExternalSecret · release.yml 多架构 · Trivy · SBOM · Cosign"]
     end
 
     Client --> NGX
@@ -216,7 +216,7 @@ sequenceDiagram
 |---|---|---|
 | **容灾与高可用（HA）** | `createApp()` 解耦与 HTTP/WS/SSE/DB 优雅停机；3 态熔断器 + 分层超时抑制 `504`；`RUN_MODE=api\|worker\|all` + Redis 共享限流 / O(1) 缓存 / WS PubSub / 分布锁；`DB_READ_HOST` 可选读副本；UID `10001` S3 加密备份 + HMAC 自动还原演练 | [app.ts](./server/src/app.ts) · [lifecycle.ts](./server/src/bootstrap/lifecycle.ts) · [DISASTER_RECOVERY.md](./docs/guides/DISASTER_RECOVERY.md) |
 | **零信任安全与合规** | 15m Access + 7d 轮换 Refresh Cookie（家族防重放 + 10s 并发宽限）；设备会话管理；5 角色 RBAC；CSRF Origin 守卫；SMTP 重置 + TOTP MFA + OIDC 适配器；审计脱敏 CSV 防注入；非 root 只读容器 + `*_FILE` Secrets + Trivy/Gitleaks/Cosign | [sessionService.ts](./server/src/services/sessionService.ts) · [permissions.ts](./server/src/config/permissions.ts) · [SECURITY.md](./docs/guides/SECURITY.md) |
-| **可观测性与权威契约** | 按需 OpenTelemetry（`X-Trace-Id` + Winston `traceId` 关联）；Prometheus 8 类指标 + 10 条 SLO 告警 + 16 面板 Grafana 看板；Zod Schema-first 生成 OpenAPI 3.1.0（58 路径 / 78 Schema）与 `src/types/api.d.ts`（78 DTO），CI 零漂移校验 | [schemas.ts](./server/src/contracts/schemas.ts) · [openapi.json](./docs/openapi.json) · [deploy/observability/](./deploy/observability) |
+| **可观测性与权威契约** | 按需 OpenTelemetry（`X-Trace-Id` + Winston `traceId` 关联）；Prometheus 10 项核心指标 + 10 条 SLO 告警 + 16 面板 Grafana 看板；Zod Schema-first 生成 OpenAPI 3.1.0（58 路径 / 78 Schema）与 `src/types/api.d.ts`（78 DTO），CI 零漂移校验 | [schemas.ts](./server/src/contracts/schemas.ts) · [openapi.json](./docs/openapi.json) · [deploy/observability/](./deploy/observability) |
 | **Compose & Helm 双轨交付** | Docker Compose 双 Profile（默认开发集成 / `--profile production` 全栈生产）；K8s Helm Chart（API & Worker 分离、Pre-Upgrade Migrate Hook、HPA/PDB/NetworkPolicy/ExternalSecret）；`release.yml` 双架构构建、SBOM、Cosign 签名与 SLO 晋级门禁 | [deploy/helm/stellar-nexus/](./deploy/helm/stellar-nexus) · [release.yml](./.github/workflows/release.yml) · [SLO_RELEASE_GATE.md](./docs/guides/SLO_RELEASE_GATE.md) |
 
 <details>
@@ -245,7 +245,7 @@ sequenceDiagram
 #### 3. 全链路可观测性与权威契约（Observability & OpenAPI Contracts）
 
 - **OpenTelemetry 全链路追踪（按需加载）**：通过 `OTEL_EXPORTER_OTLP_ENDPOINT` 按需挂载 `NodeTracerProvider`，自动/显式追踪 Express、HTTP、MySQL2、PostgreSQL 与 Redis Span；支持 W3C `traceparent` 上游传播、全响应注入 `X-Trace-Id` 与 Winston JSON 结构化日志 `traceId` 自动关联；未配置端点时零导出与脱敏开销。
-- **8 类 Prometheus 指标与 SLO 告警看板**：独立 `prom-client` 注册表输出 `db_slow_queries_total`、`circuit_breaker_state`、`cache_requests_total`、`llm_requests_total`、`llm_first_token_duration_seconds`、`llm_daily_quota_ratio`、`ws_active_connections`、`applications_submitted_total`、`deprecated_api_requests_total`、`mcp_requests_total`；配套 [deploy/observability/](./deploy/observability) 中的 `prometheus.yml`、`alerts.yml`（10 条 SLO 告警规则）与 `grafana-dashboard.json`（16 个可视化查询面板）。
+- **10 项核心 Prometheus 指标与 SLO 告警看板**：独立 `prom-client` 注册表输出 `db_slow_queries_total`、`circuit_breaker_state`、`cache_requests_total`、`llm_requests_total`、`llm_first_token_duration_seconds`、`llm_daily_quota_ratio`、`ws_active_connections`、`applications_submitted_total`、`deprecated_api_requests_total`、`mcp_requests_total`；配套 [deploy/observability/](./deploy/observability) 中的 `prometheus.yml`、`alerts.yml`（10 条 SLO 告警规则）与 `grafana-dashboard.json`（16 个可视化查询面板）。
 - **Zod Schema-first OpenAPI 3.1.0 权威契约**：以 [server/src/contracts/schemas.ts](./server/src/contracts/schemas.ts) 为单一事实源生成 [docs/openapi.json](./docs/openapi.json)（58 条路径 / 78 个 Schema），再由 `npm run types:generate` 自动同步前端强类型契约 [src/types/api.d.ts](./src/types/api.d.ts)（78 个 DTO/信封），并在 CI/发布流水线强制 `git diff --exit-code` 校验零漂移。
 
 #### 4. 双轨交付与签名多架构发布

@@ -134,24 +134,24 @@
       <!-- Bottom Engineering Metrics Strip -->
       <g transform="translate(0, 204)">
         <!-- Pill 1 -->
-        <rect x="0" y="0" width="186" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <rect x="0" y="0" width="182" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
         <text x="14" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">TESTS (UNIT · E2E)</text>
         <text x="14" y="37" fill="#eef9ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">1,800 + 115 E2E</text>
 
         <!-- Pill 2 -->
-        <rect x="198" y="0" width="184" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
-        <text x="212" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">ZERO-TRUST &amp; TRIVY</text>
-        <text x="212" y="37" fill="#4ef2b8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">0 High CVE · 0 Leaks</text>
+        <rect x="194" y="0" width="204" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <text x="208" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">ZERO-TRUST &amp; TRIVY</text>
+        <text x="208" y="37" fill="#4ef2b8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">0 High CVE · 0 Leaks</text>
 
         <!-- Pill 3 -->
-        <rect x="394" y="0" width="174" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
-        <text x="408" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">OBSERVABILITY &amp; API</text>
-        <text x="408" y="37" fill="#7bf0ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">OTel · OpenAPI 3.1</text>
+        <rect x="410" y="0" width="182" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <text x="424" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">OBSERVABILITY &amp; API</text>
+        <text x="424" y="37" fill="#7bf0ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">OTel · OpenAPI 3.1</text>
 
         <!-- Pill 4 -->
-        <rect x="580" y="0" width="178" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
-        <text x="594" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">AI &amp; DELIVERY</text>
-        <text x="594" y="37" fill="#ffba6b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">RAG+MCP · Helm K8s</text>
+        <rect x="604" y="0" width="182" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <text x="618" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">AI &amp; DELIVERY</text>
+        <text x="618" y="37" fill="#ffba6b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">RAG+MCP · Helm K8s</text>
       </g>
     </g>
 
