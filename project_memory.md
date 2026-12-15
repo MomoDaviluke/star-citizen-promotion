@@ -307,6 +307,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-15 | 同步升级根目录 `README.md`：刷新 Phase E1–E6 实测质量基线（1,800 单测 / 115 E2E / 0 警告 / Trivy 0 高危），升级总体架构 Mermaid 图并补齐容灾高可用、零信任安全、OTel 可观测性、OpenAPI 3.1 与 Helm/Compose 双轨交付矩阵。 |
 | 2026-12-15 | Checkpoint 3 终审修复（MF-1..3 / SF-1..4 / N1..4）：新增最小 `migrate` 镜像与 `routeLabel.ts`，加固 Helm ConfigMap 密钥防遮蔽与 OpenAPI 分页/Alert 契约，修复 `ShipDetail.test.js` 双环境回归与 SLO 缺失样本拒批，`backup.sh` 输出成功时间戳，`docker-compose.test.yml` 与观测配置补齐。 |
 | 2026-12-15 | E6-B 新增 deploy/helm/stellar-nexus、deploy/trivy、release.yml、release-helm.sh、部署回归及 SLO_RELEASE_GATE.md。压测记录实际 P95、5xx 和 RSS，按摘要生成准入报告。 |
 | 2026-12-15 | E6-A 拆分 4 个 V6 视图，迁移核心 TS 模块，加入 OpenAPI 生成脚本、类型声明、组件和 Chromium 回归。更新 Vite、CSS 扫描、两端 lint 门禁、RAG 日志和数据行类型。 |
