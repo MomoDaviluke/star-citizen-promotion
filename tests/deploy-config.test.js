@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 
 const read = path => readFileSync(path, 'utf8').replaceAll('\r', '')
-const https = read('nginx.conf.tmpl').split('listen 443 ssl;')[1]
+const https = read('nginx.conf.tmpl').split('listen 8443 ssl;')[1]
 const compose = read('docker-compose.yml')
 const service = name => compose.split('\n  ' + name + ':\n')[1].split(/\n {2}\w+:/)[0]
 const monitors = ['MONITOR_WEBHOOK_URL', 'MONITOR_WEBHOOK_FORMAT', 'MONITOR_THRESHOLDS']
@@ -62,7 +62,7 @@ test('certbot deploy hook copies renewed certificates with restricted key permis
   expect(certbot).toContain('./ssl:/etc/nginx/ssl')
   expect(certbot).toMatch(/certbot renew .*--deploy-hook .*sync-letsencrypt-certs.sh/)
   const hook = read('scripts/sync-letsencrypt-certs.sh')
-  for (const token of ['RENEWED_LINEAGE', 'fullchain.pem', 'privkey.pem', 'chmod 600', 'nginx -s reload']) {
+  for (const token of ['RENEWED_LINEAGE', 'fullchain.pem', 'privkey.pem', 'chmod 640', 'NGINX_GID', 'nginx -s reload']) {
     expect(hook).toContain(token)
   }
 })
@@ -73,10 +73,16 @@ test('backup image can optionally dump the vector database', () => {
     expect(service('backup')).toContain(key)
   }
   expect(service('backup')).toMatch(/postgres:\s+condition: service_healthy/)
-  expect(read('backup/crontab').trim()).toMatch(/0 3 \* \* \* \/backup\/backup.sh$/)
+  expect(read('backup/scheduler.sh')).toContain('--run-once')
+  expect(read('backup/Dockerfile')).toContain('USER 10001:10001')
+  expect(read('Dockerfile.nginx')).toContain('USER 101')
+  expect(service('nginx')).toContain('80:8080')
+  expect(service('nginx')).toContain('443:8443')
+  expect(read('backup/verify-restore.sh')).toContain('sha256sum')
+  expect(service('backup')).toContain('BACKUP_ENCRYPT_KEY_FILE')
   expect(read('backup/Dockerfile')).toContain('postgresql16-client')
   const script = read('backup/backup.sh')
-  for (const token of ['[ -w /proc/1/fd/1 ]', 'exec >>/proc/1/fd/1 2>&1', 'exec >>/var/log/backup.log 2>&1', 'command -v pg_dump', 'PG_PASSWORD', 'PGPASSWORD=', 'pg_dump ', 'mysqldump ']) {
+  for (const token of ['--single-transaction', '--routines', '--triggers', 'rclone copy', 'sha256sum', 'pg_dump ', 'mysqldump ']) {
     expect(script).toContain(token)
   }
 })

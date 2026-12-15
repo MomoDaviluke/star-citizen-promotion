@@ -6,12 +6,14 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
+  queryRead: jest.fn(),
+  queryOneRead: jest.fn(),
   query: jest.fn(),
   queryOne: jest.fn(),
   transaction: jest.fn((cb) => cb({ execute: jest.fn() }))
 }))
 
-const { query, queryOne, transaction } = await import('../../src/database/pool.ts')
+const { queryRead, queryOneRead, query, queryOne, transaction } = await import('../../src/database/pool.ts')
 const {
   getShips,
   getShipById,
@@ -28,8 +30,8 @@ describe('fleetService', () => {
 
   describe('getShips', () => {
     it('应返回飞船列表和分页', async () => {
-      query.mockResolvedValueOnce([{ id: 's1', name: '复仇者', category: 'combat' }])
-      queryOne.mockResolvedValueOnce({ total: 1 })
+      queryRead.mockResolvedValueOnce([{ id: 's1', name: '复仇者', category: 'combat' }])
+      queryOneRead.mockResolvedValueOnce({ total: 1 })
 
       const result = await getShips({ limit: 10, offset: 0 })
 
@@ -39,44 +41,44 @@ describe('fleetService', () => {
     })
 
     it('应支持分类筛选', async () => {
-      query.mockResolvedValueOnce([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValueOnce([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       await getShips({ category: 'combat', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('category = ?'),
         expect.arrayContaining(['combat'])
       )
     })
 
     it('应支持状态筛选', async () => {
-      query.mockResolvedValueOnce([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValueOnce([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       await getShips({ status: 'available', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('status = ?'),
         expect.arrayContaining(['available'])
       )
     })
 
     it('应支持按价值排序', async () => {
-      query.mockResolvedValueOnce([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValueOnce([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       await getShips({ sortBy: 'value', order: 'desc', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('ORDER BY value DESC'),
         expect.any(Array)
       )
     })
 
     it('hasMore 为 true 当还有更多数据', async () => {
-      query.mockResolvedValueOnce(new Array(10).fill({ id: 's1' }))
-      queryOne.mockResolvedValueOnce({ total: 25 })
+      queryRead.mockResolvedValueOnce(new Array(10).fill({ id: 's1' }))
+      queryOneRead.mockResolvedValueOnce({ total: 25 })
 
       const result = await getShips({ limit: 10, offset: 0 })
 
@@ -86,7 +88,7 @@ describe('fleetService', () => {
 
   describe('getShipById', () => {
     it('应返回飞船详情', async () => {
-      queryOne.mockResolvedValueOnce({ id: 's1', name: '复仇者', category: 'combat' })
+      queryOneRead.mockResolvedValueOnce({ id: 's1', name: '复仇者', category: 'combat' })
 
       const result = await getShipById('s1')
 
@@ -95,7 +97,7 @@ describe('fleetService', () => {
     })
 
     it('不存在的飞船应返回 null', async () => {
-      queryOne.mockResolvedValueOnce(null)
+      queryOneRead.mockResolvedValueOnce(null)
 
       const result = await getShipById('s999')
 
@@ -165,7 +167,7 @@ describe('fleetService', () => {
 
   describe('getFleetStats', () => {
     it('应返回舰队统计数据', async () => {
-      query
+      queryRead
         .mockResolvedValueOnce([{ category: 'combat', count: 5 }, { category: 'transport', count: 3 }])
         .mockResolvedValueOnce([{ status: 'available', count: 6 }, { status: 'maintenance', count: 2 }])
         .mockResolvedValueOnce([{ total: 8, totalValue: 15000000 }])

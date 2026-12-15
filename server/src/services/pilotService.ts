@@ -6,7 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid'
 import { PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise'
-import { query, queryOne, transaction } from '../database/pool.js'
+import { query, queryOne, queryOneRead, transaction } from '../database/pool.js'
 import { paginatedQuery } from '../database/paginatedQuery.js'
 import { buildUpdateSet } from '../database/buildUpdateSet.js'
 import { ApiError } from '../middleware/errorHandler.js'
@@ -51,6 +51,7 @@ export async function getPilots({ status, limit, offset }: GetPilotsOptions): Pr
   }
 
   const result = await paginatedQuery<Pilot>({
+    readReplica: true,
     from: 'pilots',
     conditions,
     params,
@@ -70,7 +71,7 @@ export async function getPilots({ status, limit, offset }: GetPilotsOptions): Pr
  * 通过 ID 获取飞行员
  */
 export async function getPilotById(id: string): Promise<Pilot | null> {
-  return queryOne<Pilot>('SELECT * FROM pilots WHERE id = ?', [id])
+  return queryOneRead<Pilot>('SELECT * FROM pilots WHERE id = ?', [id])
 }
 
 /**

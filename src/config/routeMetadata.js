@@ -31,9 +31,9 @@ const shipPaths = Object.keys(shipDatabase).map(slug => '/fleet/' + slug)
 export const metadataPaths = [...Object.keys(publicPages), ...shipPaths, ...Object.keys(privatePages)]
 export const indexablePaths = [...Object.keys(publicPages), ...shipPaths]
 
-export function getRouteMetadata(path) {
+export function getRouteMetadata(path, currentShip) {
   const cleanPath = path.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/'
-  const ship = cleanPath.startsWith('/fleet/') ? Object.getOwnPropertyDescriptor(shipDatabase, cleanPath.slice(7))?.value : null
+  const ship = currentShip !== undefined ? currentShip : cleanPath.startsWith('/fleet/') ? Object.getOwnPropertyDescriptor(shipDatabase, cleanPath.slice(7))?.value : null
   const page = Object.getOwnPropertyDescriptor(publicPages, cleanPath)?.value
   const privateTitle = Object.getOwnPropertyDescriptor(privatePages, cleanPath)?.value
   const title = cleanPath === '/' ? brand : (ship?.name || page?.[0] || privateTitle || '页面未找到') + ' | 第四舰队'
@@ -45,8 +45,8 @@ export function getRouteMetadata(path) {
   }
 }
 
-export function applyRouteMetadata(path, doc = document) {
-  const meta = getRouteMetadata(path)
+export function applyRouteMetadata(path, doc = document, currentShip) {
+  const meta = getRouteMetadata(path, currentShip)
   doc.title = meta.title
   const set = (selector, element, attr, value) => {
     let node = doc.head.querySelector(selector)

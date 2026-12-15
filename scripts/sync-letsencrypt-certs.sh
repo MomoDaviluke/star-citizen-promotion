@@ -22,6 +22,8 @@ if [ ! -d "$LIVE_DIR" ]; then
 fi
 
 mkdir -p "$SSL_DIR"
+chgrp "${NGINX_GID:-101}" "$SSL_DIR"
+chmod 750 "$SSL_DIR"
 
 echo "🔄 同步 $DOMAIN 证书到 $SSL_DIR..."
 
@@ -29,9 +31,10 @@ echo "🔄 同步 $DOMAIN 证书到 $SSL_DIR..."
 cp -f "$LIVE_DIR/fullchain.pem" "$SSL_DIR/fullchain.pem"
 cp -f "$LIVE_DIR/privkey.pem" "$SSL_DIR/privkey.pem"
 
-# 设置权限（私钥仅 owner 可读）
+# 设置权限（仅 Nginx 组可读私钥）
 chmod 644 "$SSL_DIR/fullchain.pem"
-chmod 600 "$SSL_DIR/privkey.pem"
+chgrp "${NGINX_GID:-101}" "$SSL_DIR/privkey.pem"
+chmod 640 "$SSL_DIR/privkey.pem"
 
 echo "✅ 证书已同步"
 echo "   - $SSL_DIR/fullchain.pem"

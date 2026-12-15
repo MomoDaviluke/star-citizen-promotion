@@ -40,6 +40,7 @@ function getJwtSecret(): string {
 }
 
 export interface DatabaseConfig {
+  read?: Pick<DatabaseConfig, 'serverPublicKey' | 'host' | 'port' | 'user' | 'password' | 'connectionLimit'>
   serverPublicKey?: string
   host: string
   port: number
@@ -122,6 +123,14 @@ export const config: AppConfig = {
   },
 
   database: {
+    read: process.env.DB_READ_HOST ? {
+      host: process.env.DB_READ_HOST,
+      serverPublicKey: process.env.DB_READ_SERVER_PUBLIC_KEY?.replace(/\\n/g, '\n') || undefined,
+      port: positiveInt(process.env.DB_READ_PORT, Number(process.env.DB_PORT || 3306)),
+      user: process.env.DB_READ_USER || process.env.DB_USER || 'root',
+      password: process.env.DB_READ_PASSWORD || process.env.DB_PASSWORD || '',
+      connectionLimit: positiveInt(process.env.DB_READ_CONNECTION_LIMIT, Number(process.env.DB_CONNECTION_LIMIT || 10))
+    } : undefined,
     serverPublicKey: process.env.DB_SERVER_PUBLIC_KEY?.replace(/\\n/g, '\n') || undefined,
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '3306', 10),

@@ -1,5 +1,5 @@
 <template>
-  <section id="featured-vessel" class="vessel-gallery" tabindex="-1" aria-labelledby="vessel-name">
+  <section v-if="ship" id="featured-vessel" class="vessel-gallery" tabindex="-1" aria-labelledby="vessel-name">
     <div class="deck-joint" aria-hidden="true"></div>
     <div class="vessel-gallery__inner">
       <header class="vessel-heading">
@@ -25,10 +25,11 @@
           <div class="hull-frame">
             <div class="journal-plate" data-flight-reveal="hull">
               <img
+                v-if="ship.image"
                 :src="ship.image"
-                :srcset="`/images/ships/400i-480.webp 480w, /images/ships/400i-960.webp 960w, ${ship.image} 1820w`"
+                :srcset="ship.image === catalogue['400i'].image ? `/images/ships/400i-480.webp 480w, /images/ships/400i-960.webp 960w, ${ship.image} 1820w` : undefined"
                 sizes="(max-width: 700px) calc(100vw - 36px), (max-width: 1150px) 62vw, 760px"
-                :alt="ship.name + ' 在浅水边停泊，船体和已放下的舷梯完整可见。'"
+                :alt="ship.name"
                 width="1820"
                 height="1024"
                 loading="lazy"
@@ -43,7 +44,7 @@
           </figcaption>
         </figure>
         <div class="exhibit-note">
-          <h3>为深空探索而造。</h3>
+          <h3>{{ slug === '400i' ? '为深空探索而造。' : ship.category }}</h3>
           <p class="vessel-role">{{ ship.role }}</p>
           <dl class="specimen-data" data-flight-reveal="specs">
             <div v-for="field in fields" :key="field.label">
@@ -82,22 +83,25 @@
 
 <script setup>
 import { RouterLink } from 'vue-router'
-import shipDatabase, { recommendedShips } from '@/data/shipDatabase'
+import { computed } from 'vue'
+import { usePublicFleet } from '@/composables/usePublicFleet'
+import catalogue, { recommendedShips } from '@/data/shipDatabase'
 
-const slug = '400i'
-const ship = shipDatabase[slug]
+const ships = usePublicFleet()
+const ship = computed(() => ships.value.find(item => item.slug === '400i') ?? ships.value[0])
+const slug = computed(() => ship.value?.slug)
 const icons = {
   LENGTH: 'M3 5v14M21 5v14M6 12h12M9 9l-3 3 3 3m6 0 3-3-3-3',
   CREW: 'M3 21v-2a6 6 0 0 1 12 0v2M6 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0m10-3a3 3 0 0 1 0 6m1 4q4 1 4 7',
   CARGO: 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5'
 }
-const fields = Object.keys(icons)
-  .map(key => ship.details.find(field => field.label.endsWith(key)))
-  .filter(Boolean)
-const related = recommendedShips
-  .filter(candidate => candidate !== slug)
-  .slice(0, 2)
-  .map(candidate => ({ slug: candidate, name: shipDatabase[candidate].name }))
+const fields = computed(() => Object.keys(icons)
+  .map(key => ship.value?.details.find(field => field.label.endsWith(key)))
+  .filter(Boolean))
+const related = computed(() => ships.value
+  .filter(item => item.slug !== slug.value)
+  .sort((a, b) => Number(recommendedShips.includes(b.slug)) - Number(recommendedShips.includes(a.slug)))
+  .slice(0, 2))
 </script>
 
 <style scoped>

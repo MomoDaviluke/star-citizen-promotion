@@ -13,6 +13,25 @@ export const useFleetStore = defineStore('fleet', () => {
   // ========== 状态定义 ==========
   /** @type {import('vue').Ref<Array<{ id: string, name: string, callsign?: string, ship: string, category: string, status: string, value?: number, addedAt?: string, image?: string, description?: string }>>} */
   const ships = ref([])
+  const publicShips = ref(null)
+  let pending
+  async function loadPublicFleet() {
+    if (pending) return pending
+    pending = (async () => {
+      const rows = []
+      for (let page = 1; ; page++) {
+        const batch = unwrap(await fleetService.getFleet({ page, limit: 200 }))
+        if (!Array.isArray(batch)) throw new Error('舰库响应无效')
+        rows.push(...batch)
+        if (batch.length < 200) break
+      }
+      publicShips.value = rows
+    })().catch(() => {
+      // Retain the last successful response during a network outage.
+      if (!publicShips.value) error.value = '舰库暂时离线'
+    }).finally(() => { pending = null })
+    return pending
+  }
   const loading = ref(false)
   const error = ref(null)
   const filter = ref('all') // all|combat|transport|explore
@@ -177,6 +196,7 @@ export const useFleetStore = defineStore('fleet', () => {
   }
 
   return {
+    publicShips, loadPublicFleet,
     ships, loading, error, filter, searchQuery, sortBy, sortOrder,
     filteredShips, totalValue, shipCategories, shipsByStatus,
     fetchShips, fetchShip, addShip, updateShip, deleteShip,

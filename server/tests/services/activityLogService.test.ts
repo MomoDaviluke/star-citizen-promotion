@@ -6,11 +6,12 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
-  query: jest.fn(),
-  queryOne: jest.fn()
+  queryRead: jest.fn(),
+  queryOneRead: jest.fn(),
+  query: jest.fn()
 }))
 
-const { query, queryOne } = await import('../../src/database/pool.ts')
+const { queryRead, queryOneRead, query } = await import('../../src/database/pool.ts')
 const { getActivityLogs, logActivity } = await import('../../src/services/activityLogService.ts')
 
 describe('activityLogService', () => {
@@ -20,54 +21,54 @@ describe('activityLogService', () => {
 
   describe('getActivityLogs', () => {
     it('无过滤条件时返回日志列表与分页结构', async () => {
-      query.mockResolvedValue([{ id: '1', action: 'login', username: 'alice' }])
-      queryOne.mockResolvedValue({ total: 1 })
+      queryRead.mockResolvedValue([{ id: '1', action: 'login', username: 'alice' }])
+      queryOneRead.mockResolvedValue({ total: 1 })
 
       const result = await getActivityLogs({ limit: 10, offset: 0 })
 
       expect(result.logs).toHaveLength(1)
-      expect(query).toHaveBeenCalledWith(expect.stringContaining('ORDER BY a.created_at DESC, a.id DESC'), [10, 0])
+      expect(queryRead).toHaveBeenCalledWith(expect.stringContaining('ORDER BY a.created_at DESC, a.id DESC'), [10, 0])
       expect(result.logs[0]).toMatchObject({ id: '1', username: 'alice' })
       expect(result.pagination).toEqual({ total: 1, limit: 10, offset: 0, hasMore: false })
       // 必须 JOIN users 获取操作人用户名
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('LEFT JOIN users u'),
         [10, 0]
       )
     })
 
     it('action 过滤时拼接 WHERE 且参数顺序为 [action, limit, offset]', async () => {
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValue({ total: 0 })
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValue({ total: 0 })
 
       await getActivityLogs({ action: 'reset-db', limit: 5, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('a.action = ?'),
         ['reset-db', 5, 0]
       )
       // count 查询同样带 action 条件
-      expect(queryOne).toHaveBeenCalledWith(
+      expect(queryOneRead).toHaveBeenCalledWith(
         expect.stringContaining('FROM activity_logs a WHERE a.action = ?'),
         ['reset-db']
       )
     })
 
     it('userId 过滤时拼接 a.user_id = ? 条件', async () => {
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValue({ total: 0 })
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValue({ total: 0 })
 
       await getActivityLogs({ userId: 'u-42', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('a.user_id = ?'),
         ['u-42', 10, 0]
       )
     })
 
     it('offset + 长度小于 total 时 hasMore 为 true', async () => {
-      query.mockResolvedValue([{ id: '1' }, { id: '2' }])
-      queryOne.mockResolvedValue({ total: 15 })
+      queryRead.mockResolvedValue([{ id: '1' }, { id: '2' }])
+      queryOneRead.mockResolvedValue({ total: 15 })
 
       const result = await getActivityLogs({ limit: 10, offset: 0 })
 
@@ -75,8 +76,8 @@ describe('activityLogService', () => {
     })
 
     it('count 查询无结果时 total 兜底为 0', async () => {
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValue(undefined)
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValue(undefined)
 
       const result = await getActivityLogs({ limit: 10, offset: 20 })
 

@@ -80,7 +80,7 @@
 import RouteScene from '@/components/common/RouteScene.vue'
 import '@/styles/exploration.css'
 import { computed, onMounted, ref } from 'vue'
-import shipDatabase, { shipList, getCategories } from '../data/shipDatabase.js'
+import { usePublicFleet } from '@/composables/usePublicFleet'
 import ShipCard from '../components/fleet/ShipCard.vue'
 
 const shipGrid = ref(null)
@@ -109,7 +109,8 @@ onMounted(() => {
   origin?.focus({ preventScroll: true })
 })
 
-const categories = computed(() => ['全部', ...getCategories()])
+const ships = usePublicFleet()
+const categories = computed(() => ['全部', ...new Set(ships.value.map(ship => ship.category))])
 const savedCategory = window.history.state?.fleetCategory
 const activeCategory = ref(categories.value.includes(savedCategory) ? savedCategory : '全部')
 
@@ -124,7 +125,6 @@ function selectCategory(category) {
   }
 }
 
-const ships = computed(() => shipList.map(slug => ({ ...shipDatabase[slug], slug })))
 const fleetStats = computed(() => {
   const manufacturers = new Set(ships.value.map(ship => ship.manufacturer.split('·')[0].trim()))
   return [

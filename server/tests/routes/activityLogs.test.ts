@@ -8,6 +8,11 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 import request from 'supertest'
 import express from 'express'
 
+const mockRead = jest.fn().mockResolvedValue([])
+jest.unstable_mockModule('../../src/database/pool.js', () => ({
+  query: jest.fn(), queryRead: mockRead
+}))
+
 const mockGetActivityLogs = jest.fn()
 
 jest.unstable_mockModule('../../src/services/activityLogService.js', () => ({
@@ -63,6 +68,12 @@ describe('GET /api/activity-logs', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     app = createApp()
+  })
+
+  it('审计导出使用只读连接', async () => {
+    const res = await request(app).get('/api/activity-logs/export?action=login').set('Authorization', 'Bearer valid-token')
+    expect(res.status).toBe(200)
+    expect(mockRead).toHaveBeenCalledWith(expect.stringContaining('FROM activity_logs'), ['login'])
   })
 
   it('管理员应能获取活动日志列表', async () => {

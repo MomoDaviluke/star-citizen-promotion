@@ -6,7 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid'
 import { PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise'
-import { query, queryOne, transaction } from '../database/pool.js'
+import { query, queryOne, queryRead, queryOneRead, transaction } from '../database/pool.js'
 import { ApiError } from '../middleware/errorHandler.js'
 
 export interface CalendarEvent {
@@ -70,13 +70,13 @@ export async function getEvents({ startDate, endDate, status, creatorId, limit, 
   const sql = `SELECT * FROM events ${whereClause} ORDER BY start_time ASC, id ASC LIMIT ? OFFSET ?`
   params.push(limit, offset)
 
-  const events = await query<CalendarEvent[]>(sql, params)
+  const events = await queryRead<CalendarEvent[]>(sql, params)
 
   // 批量查询参与者，避免 N+1 查询问题
   if (events.length > 0) {
     const eventIds = events.map(e => e.id)
     const placeholders = eventIds.map(() => '?').join(',')
-    const participantsResult = await query<RowDataPacket[]>(
+    const participantsResult = await queryRead<RowDataPacket[]>(
       `SELECT event_id, user_id FROM event_participants WHERE event_id IN (${placeholders})`,
       eventIds
     )
@@ -100,7 +100,7 @@ export async function getEvents({ startDate, endDate, status, creatorId, limit, 
     ? `SELECT COUNT(*) as total FROM events WHERE ${conditions.join(' AND ')}`
     : 'SELECT COUNT(*) as total FROM events'
   const countParams = conditions.length > 0 ? params.slice(0, -2) : []
-  const result = await queryOne<{ total: number }>(countSql, countParams)
+  const result = await queryOneRead<{ total: number }>(countSql, countParams)
   const total = result?.total ?? 0
 
   return {
@@ -109,11 +109,13 @@ export async function getEvents({ startDate, endDate, status, creatorId, limit, 
   }
 }
 
-export async function getEventById(id: string): Promise<CalendarEvent | null> {
-  const event = await queryOne<CalendarEvent>('SELECT * FROM events WHERE id = ?', [id])
+export async function getEventById(id: string, primary = false): Promise<CalendarEvent | null> {
+  const readOne = primary ? queryOne : queryOneRead
+  const read = primary ? query : queryRead
+  const event = await readOne<CalendarEvent>('SELECT * FROM events WHERE id = ?', [id])
 
   if (event) {
-    const participants = await query<RowDataPacket[]>(
+    const participants = await read<RowDataPacket[]>(
       'SELECT user_id FROM event_participants WHERE event_id = ?',
       [id]
     )
@@ -151,7 +153,7 @@ export async function createEvent(data: Partial<CalendarEvent> & { creatorId?: s
     [id, title, description ?? null, startTime, endTime, location ?? null, data.status ?? 'upcoming', creatorId ?? null]
   )
 
-  return getEventById(id)
+  return getEventById(id, true)
 }
 
 export async function updateEvent(id: string, data: Partial<CalendarEvent>): Promise<CalendarEvent> {
@@ -247,7 +249,7 @@ export async function leaveEvent(eventId: string, userId: string): Promise<Calen
     [eventId, userId]
   )
 
-  return (await getEventById(eventId))!
+  return (await getEventById(eventId, true))!
 }
 
 /**

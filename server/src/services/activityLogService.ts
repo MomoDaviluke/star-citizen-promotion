@@ -5,7 +5,7 @@
  */
 
 import { RowDataPacket } from 'mysql2/promise'
-import { query, queryOne } from '../database/pool.js'
+import { query, queryRead, queryOneRead } from '../database/pool.js'
 
 export interface ActivityLog {
   id: string
@@ -72,10 +72,10 @@ export async function getActivityLogs({
     LIMIT ? OFFSET ?
   `
   const queryParams = [...params, limit, offset]
-  const logs = await query<ActivityLog[]>(sql, queryParams)
+  const logs = await queryRead<ActivityLog[]>(sql, queryParams)
 
   const countSql = `SELECT COUNT(*) as total FROM activity_logs a ${whereClause}`
-  const countResult = await queryOne<{ total: number }>(countSql, params)
+  const countResult = await queryOneRead<{ total: number }>(countSql, params)
   const total = countResult?.total ?? 0
 
   return {

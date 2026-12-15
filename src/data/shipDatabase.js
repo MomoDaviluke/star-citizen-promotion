@@ -1,6 +1,6 @@
 /**
  * @file 舰船统一数据库
- * @description 集中管理第四舰队全部 12 艘舰船静态数据，供 Fleet / ShipDetail / Home 等页面复用。
+ * @description V6 展示规格、初始化种子与离线图鉴。在线舰库的成员及可编辑字段由 API 决定。
  * @module data/shipDatabase
  * @author 星际公民团队
  * @version 1.0.0
@@ -878,6 +878,11 @@ export function getCategories() {
  */
 export function getShipBySlug(slug) {
   return shipDatabase[slug]
+}
+
+// Map V6 subtypes to the four categories accepted by the existing MySQL schema.
+export function fleetCategory(ship) {
+  return ({ 探索: 'explore', 运输: 'transport', 竞速: 'support' })[ship.category] ?? 'combat'
 }
 
 export default shipDatabase

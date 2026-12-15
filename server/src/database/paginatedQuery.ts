@@ -5,7 +5,7 @@
  * @module server/database/paginatedQuery
  */
 
-import { query, queryOne } from './pool.js'
+import * as db from './pool.js'
 
 /** 分页查询选项 */
 export interface PaginatedQueryOptions {
@@ -29,6 +29,7 @@ export interface PaginatedQueryOptions {
    *  注意：指定后 count 查询不再带 JOIN 别名，conditions 不能引用 `别名.` 前缀的字段，
    *  否则 count SQL 会报 Unknown column（多对一 JOIN 请直接省略此参数） */
   countFrom?: string
+  readReplica?: boolean
 }
 
 /** 分页查询结果 */
@@ -78,10 +79,13 @@ export async function paginatedQuery<T>(options: PaginatedQueryOptions): Promise
     countFrom
   } = options
 
+  const query = options.readReplica ? db.queryRead : db.query
+  const queryOne = options.readReplica ? db.queryOneRead : db.queryOne
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
   // 数据查询
-  const dataSql = `${select} FROM ${from} ${whereClause} ORDER BY ${orderBy} ${orderDir} LIMIT ? OFFSET ?`
+  const tieBreaker = from === 'ships' ? ', id ASC' : ''
+  const dataSql = `${select} FROM ${from} ${whereClause} ORDER BY ${orderBy} ${orderDir}${tieBreaker} LIMIT ? OFFSET ?`
   const rows = await query<T[]>(dataSql, [...params, limit, offset])
 
   // 总数查询：JOIN 场景下用 countFrom 统计主表，否则用 from

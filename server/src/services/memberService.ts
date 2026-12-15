@@ -6,7 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid'
 import { PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise'
-import { query, queryOne, transaction } from '../database/pool.js'
+import { query, queryOne, queryOneRead, transaction } from '../database/pool.js'
 import { paginatedQuery } from '../database/paginatedQuery.js'
 import { buildUpdateSet } from '../database/buildUpdateSet.js'
 import { ApiError } from '../middleware/errorHandler.js'
@@ -49,6 +49,7 @@ export async function getMembers({ status, limit, offset }: GetMembersOptions): 
   }
 
   const result = await paginatedQuery<Member>({
+    readReplica: true,
     from: 'members',
     conditions,
     params,
@@ -68,7 +69,7 @@ export async function getMembers({ status, limit, offset }: GetMembersOptions): 
  * 通过 ID 获取成员
  */
 export async function getMemberById(id: string): Promise<Member | null> {
-  return queryOne<Member>('SELECT * FROM members WHERE id = ?', [id])
+  return queryOneRead<Member>('SELECT * FROM members WHERE id = ?', [id])
 }
 
 /**

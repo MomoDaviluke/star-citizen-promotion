@@ -101,6 +101,13 @@ services:
       - DB_PASSWORD
       - DB_PASSWORD_FILE
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
+      - DB_READ_HOST
+      - DB_READ_SERVER_PUBLIC_KEY
+      - DB_READ_PORT
+      - DB_READ_USER
+      - DB_READ_PASSWORD
+      - DB_READ_PASSWORD_FILE
+      - DB_READ_CONNECTION_LIMIT
       - DB_CONNECTION_LIMIT=${DB_CONNECTION_LIMIT:-20}
       - BCRYPT_SALT_ROUNDS=${BCRYPT_SALT_ROUNDS:-12}
       - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
@@ -268,8 +275,8 @@ services:
         VITE_RUM_SAMPLE_RATE: ${VITE_RUM_SAMPLE_RATE:-1}
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "80:8080"
+      - "443:8443"
     environment:
       - SERVER_NAME=${SERVER_NAME:-localhost}
     volumes:
@@ -296,14 +303,17 @@ services:
     networks:
       app_net:
     build:
-      context: ./backup
+      context: .
+      dockerfile: backup/Dockerfile
     restart: unless-stopped
     environment:
       - DB_HOST=mysql
       - DB_PORT=3306
       - DB_USER=root
-      - DB_PASSWORD=${DB_ROOT_PASSWORD:-${DB_PASSWORD:-}}
-      - DB_PASSWORD_FILE=${DB_ROOT_PASSWORD_FILE:-${DB_PASSWORD_FILE:-}}
+      - DB_ROOT_PASSWORD
+      - DB_ROOT_PASSWORD_FILE
+      - DB_PASSWORD
+      - DB_PASSWORD_FILE
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
       - PG_HOST=postgres
       - PG_PORT=5432
@@ -311,9 +321,26 @@ services:
       - PG_PASSWORD
       - PG_PASSWORD_FILE
       - PG_DB=${PG_DB:-star_citizen_ai}
-      - RETENTION_DAYS=30
+      - BACKUP_ENCRYPT_KEY
+      - BACKUP_ENCRYPT_KEY_FILE
+      - BACKUP_S3_BUCKET
+      - BACKUP_S3_PROVIDER
+      - BACKUP_S3_ENDPOINT
+      - BACKUP_S3_REGION
+      - BACKUP_S3_PREFIX
+      - BACKUP_S3_ACCESS_KEY
+      - BACKUP_S3_ACCESS_KEY_FILE
+      - BACKUP_S3_SECRET_KEY
+      - BACKUP_S3_SECRET_KEY_FILE
+      - BACKUP_REMOTE_URI
+      - BACKUP_SCHEDULE_HHMM
+      - MONITOR_WEBHOOK_URL
+      - MONITOR_WEBHOOK_URL_FILE
+      - MONITOR_WEBHOOK_FORMAT
+      - RETENTION_DAYS=${RETENTION_DAYS:-30}
       - TZ=Asia/Shanghai
     volumes:
+      # sudo install -d -m 700 -o 10001 -g 10001 ./backups
       - ./backups:/backups
     depends_on:
       mysql:
@@ -339,6 +366,7 @@ services:
       - ./ssl:/etc/nginx/ssl
       - ./scripts/sync-letsencrypt-certs.sh:/sync-letsencrypt-certs.sh:ro
     environment:
+      NGINX_GID: ${NGINX_GID:-101}
       SSL_DIR: /etc/nginx/ssl
     # 宿主机定时运行 scripts/reload-nginx-after-cert.sh 使同步后的证书生效。
     entrypoint:

@@ -6,12 +6,14 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
+  queryRead: jest.fn(),
+  queryOneRead: jest.fn(),
   query: jest.fn(),
   queryOne: jest.fn(),
   transaction: jest.fn((cb) => cb({ execute: jest.fn() }))
 }))
 
-const { query, queryOne, transaction } = await import('../../src/database/pool.ts')
+const { queryRead, queryOneRead, query, queryOne, transaction } = await import('../../src/database/pool.ts')
 const {
   getEvents,
   getEventById,
@@ -30,8 +32,8 @@ describe('eventService', () => {
 
   describe('getEvents', () => {
     it('应返回活动列表和分页', async () => {
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       const result = await getEvents({ limit: 10, offset: 0 })
 
@@ -41,36 +43,36 @@ describe('eventService', () => {
     })
 
     it('应支持日期范围筛选', async () => {
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       await getEvents({ startDate: '2026-06-01', endDate: '2026-06-30', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('start_time >='),
         expect.arrayContaining(['2026-06-01', '2026-06-30'])
       )
     })
 
     it('应支持状态筛选', async () => {
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       await getEvents({ status: 'upcoming', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('status = ?'),
         expect.arrayContaining(['upcoming'])
       )
     })
 
     it('应支持创建者筛选', async () => {
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       await getEvents({ creatorId: 'user1', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('creator_id = ?'),
         expect.arrayContaining(['user1'])
       )
@@ -78,9 +80,9 @@ describe('eventService', () => {
 
     it('hasMore 为 true 当还有更多数据', async () => {
       const mockEvents = new Array(10).fill(null).map((_, i) => ({ id: `e${i}`, title: `活动${i}` }))
-      query.mockResolvedValueOnce(mockEvents)
-      query.mockResolvedValue([])
-      queryOne.mockResolvedValueOnce({ total: 25 })
+      queryRead.mockResolvedValueOnce(mockEvents)
+      queryRead.mockResolvedValue([])
+      queryOneRead.mockResolvedValueOnce({ total: 25 })
 
       const result = await getEvents({ limit: 10, offset: 0 })
 
@@ -92,8 +94,8 @@ describe('eventService', () => {
 
   describe('getEventById', () => {
     it('应返回活动详情含参与者', async () => {
-      queryOne.mockResolvedValueOnce({ id: 'e1', title: '舰队阅兵' })
-      query.mockResolvedValueOnce([{ user_id: 'u1' }, { user_id: 'u2' }])
+      queryOneRead.mockResolvedValueOnce({ id: 'e1', title: '舰队阅兵' })
+      queryRead.mockResolvedValueOnce([{ user_id: 'u1' }, { user_id: 'u2' }])
 
       const result = await getEventById('e1')
 
@@ -102,7 +104,7 @@ describe('eventService', () => {
     })
 
     it('不存在的活动应返回 null', async () => {
-      queryOne.mockResolvedValueOnce(null)
+      queryOneRead.mockResolvedValueOnce(null)
 
       const result = await getEventById('e999')
 

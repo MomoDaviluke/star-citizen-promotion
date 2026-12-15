@@ -6,7 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid'
 import { PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise'
-import { query, queryOne, transaction } from '../database/pool.js'
+import { query, queryOne, queryOneRead, transaction } from '../database/pool.js'
 import { paginatedQuery } from '../database/paginatedQuery.js'
 import { buildUpdateSet } from '../database/buildUpdateSet.js'
 import { ApiError } from '../middleware/errorHandler.js'
@@ -49,6 +49,7 @@ export async function getProjects({ status, limit, offset }: GetProjectsOptions)
   }
 
   const result = await paginatedQuery<Project>({
+    readReplica: true,
     from: 'projects',
     conditions,
     params,
@@ -68,7 +69,7 @@ export async function getProjects({ status, limit, offset }: GetProjectsOptions)
  * 通过 ID 获取项目
  */
 export async function getProjectById(id: string): Promise<Project | null> {
-  return queryOne<Project>('SELECT * FROM projects WHERE id = ?', [id])
+  return queryOneRead<Project>('SELECT * FROM projects WHERE id = ?', [id])
 }
 
 /**

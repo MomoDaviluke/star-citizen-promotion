@@ -41,6 +41,7 @@
       <section class="ship-hero" aria-labelledby="ship-name">
         <div class="ship-hero__bg">
           <img
+            v-if="ship.image"
             :src="ship.image"
             :alt="ship.name"
             width="1820"
@@ -174,17 +175,21 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getShipBySlug, shipList } from '../data/shipDatabase.js'
+import { applyRouteMetadata } from '@/config/routeMetadata'
+import { usePublicFleet } from '@/composables/usePublicFleet'
 import '@/styles/exploration.css'
 import { useGSAPReveal } from '@/composables/useGSAPReveal'
-import shipDatabase from '../data/shipDatabase.js'
 
 const route = useRoute()
 const router = useRouter()
-const ship = ref(null)
+const ships = usePublicFleet()
+const ship = computed(() => ships.value.find(item => item.slug === route.params.slug) ?? { notFound: true })
 const rootRef = ref(null)
+watch(ship, current => {
+  if (route.path.startsWith('/fleet/')) applyRouteMetadata(route.path, document, current.notFound ? null : current)
+}, { immediate: true, flush: 'post' })
 
 // GSAP 滚动入场动画：参数条填充 + 区块揭示
 useGSAPReveal(({ stagger, barFill }) => {
@@ -224,15 +229,6 @@ useGSAPReveal(({ stagger, barFill }) => {
   })
 })
 
-/**
- * 根据路由 slug 加载舰船数据
- * 若 slug 不存在，则返回 notFound 标记用于展示空状态
- */
-function loadShip() {
-  const slug = route.params.slug
-  const found = getShipBySlug(slug)
-  ship.value = found || { notFound: true }
-}
 
 /**
  * 返回舰队列表页
@@ -261,15 +257,8 @@ function goBack() {
 const relatedShips = computed(() => {
   if (!ship.value || ship.value.notFound) return []
   const currentSlug = route.params.slug
-  const sameCategory = shipList
-    .filter(slug => slug !== currentSlug && shipDatabase[slug].category === ship.value.category)
-    .map(slug => ({ slug, ...shipDatabase[slug] }))
-  // 同类型不足时用其他类型补齐
-  if (sameCategory.length >= 3) return sameCategory.slice(0, 3)
-  const others = shipList
-    .filter(slug => slug !== currentSlug && shipDatabase[slug].category !== ship.value.category)
-    .map(slug => ({ slug, ...shipDatabase[slug] }))
-  return [...sameCategory, ...others].slice(0, 3)
+  const candidates = ships.value.filter(item => item.slug !== currentSlug)
+  return candidates.sort((a, b) => Number(b.category === ship.value.category) - Number(a.category === ship.value.category)).slice(0, 3)
 })
 
 /**
@@ -300,11 +289,6 @@ const heroDataStrip = computed(() => {
   ]
 })
 
-// 首次加载
-loadShip()
-
-// slug 变化时重新加载（支持同页切换）
-watch(() => route.params.slug, loadShip)
 </script>
 
 <style scoped>

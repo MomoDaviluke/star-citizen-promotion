@@ -5,7 +5,7 @@
     :aria-label="`查看 ${ship.name} 的舰船详情`"
   >
     <div class="ship-card__image">
-      <img v-if="!imageFailed" :src="ship.image" :alt="ship.name" width="400" height="225"
+      <img v-if="ship.image && !imageFailed" :src="ship.image" :alt="ship.name" width="400" height="225"
         loading="lazy" decoding="async" @error="imageFailed = true" />
       <span v-else class="ship-card__placeholder">暂无舰船影像</span>
     </div>

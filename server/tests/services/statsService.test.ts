@@ -6,10 +6,10 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
-  query: jest.fn()
+  queryRead: jest.fn()
 }))
 
-const { query } = await import('../../src/database/pool.ts')
+const { queryRead } = await import('../../src/database/pool.ts')
 const { getStats } = await import('../../src/services/statsService.ts')
 
 describe('statsService', () => {
@@ -19,7 +19,7 @@ describe('statsService', () => {
 
   describe('getStats', () => {
     it('应返回统计项列表与汇总数据', async () => {
-      query
+      queryRead
         .mockResolvedValueOnce([
           { id: 1, title: '活跃成员', value: 120, icon: 'users', sort_order: 1 },
           { id: 2, title: '任务完成', value: 45, icon: 'rocket', sort_order: 2 }
@@ -35,7 +35,7 @@ describe('statsService', () => {
 
       const data = await getStats()
 
-      expect(query).toHaveBeenCalledTimes(2)
+      expect(queryRead).toHaveBeenCalledTimes(2)
       // 统计项列表
       expect(data.stats).toHaveLength(2)
       expect(data.stats[0]).toMatchObject({ title: '活跃成员', value: 120 })
@@ -49,7 +49,7 @@ describe('statsService', () => {
     })
 
     it('应按 sort_order 升序查询统计项', async () => {
-      query.mockResolvedValueOnce([]).mockResolvedValueOnce([{
+      queryRead.mockResolvedValueOnce([]).mockResolvedValueOnce([{
         activeMembers: 0,
         activeProjects: 0,
         activePilots: 0,
@@ -58,11 +58,11 @@ describe('statsService', () => {
 
       await getStats()
 
-      expect(query).toHaveBeenNthCalledWith(1, 'SELECT * FROM stats ORDER BY sort_order ASC')
+      expect(queryRead).toHaveBeenNthCalledWith(1, 'SELECT * FROM stats ORDER BY sort_order ASC')
     })
 
     it('汇总无数据时 summary 应为 undefined', async () => {
-      query.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+      queryRead.mockResolvedValueOnce([]).mockResolvedValueOnce([])
 
       const data = await getStats()
 

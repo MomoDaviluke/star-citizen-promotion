@@ -4,7 +4,7 @@
  * @module server/services/statsService
  */
 
-import { query } from '../database/pool.js'
+import { queryRead } from '../database/pool.js'
 
 export interface StatsRow {
   id: number
@@ -31,9 +31,9 @@ export interface StatsData {
  * 包含统计项列表和汇总数据
  */
 export async function getStats(): Promise<StatsData> {
-  const stats = await query<StatsRow[]>('SELECT * FROM stats ORDER BY sort_order ASC')
+  const stats = await queryRead<StatsRow[]>('SELECT * FROM stats ORDER BY sort_order ASC')
 
-  const summaryRows = await query<SummaryRow>(`
+  const summaryRows = await queryRead<SummaryRow>(`
     SELECT
       (SELECT COUNT(*) FROM members WHERE status = 'active') AS activeMembers,
       (SELECT COUNT(*) FROM projects WHERE status = 'active') AS activeProjects,

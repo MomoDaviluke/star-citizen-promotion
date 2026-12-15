@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-15（Phase E3 Claude 评审修复与复验）
+> **最后更新**: 2026-12-15（Phase E4 容灾、非 root 与数据源收敛）
 > **当前版本**: v1.9.0（V6 发布候选基线）
-> **当前阶段**: E3（`38e3cd2`）Claude 评审 M1–M4、S1–S10、N4、N7 已修复并本地复验。E4–E6 续接见 `docs/superpowers/handoffs/2026-12-14-enterprise-e3-handoff.md`。Nginx 与备份镜像的 AVD-DS-0002 HIGH 保留拦截，待 E4.2 改造。未推送、未部署。
+> **当前阶段**: E4.1–E4.3 本地验收通过。下一步为 Checkpoint 2 独立评审。未推送、未部署。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -21,13 +21,17 @@
 
 ## 当前进度（2026-12-15）
 
+- [x] E4.1 以 UID 10001 单次执行，加密并上传 MinIO，再用独立容器从远端还原至新 MySQL 8.0.46 与 PG 16 + vector。双 SHA-256、checkSchema、19 条迁移、12 艘舰船和 2 条 PG 样本通过，其余被核对业务表均为 0 行。第二轮归档年龄 1 秒、演练 4 秒。篡改归档退出 1，调度器 SIGTERM 退出 0，四种失败通知格式由临时接收器验证。
+- [x] E4.3 可选读池与主库回退，认证、写后回读和事务保留主库。V6 首页、机库、详情及元数据复用公网舰库，空库保持为空，首次可显式运行 server/scripts/seed-fleet.mjs。无 DDL 变更。
+- [x] Jest 960、Vitest 807、Chromium 模拟接口 112 通过。类型、两端构建、Compose 双配置、生产依赖审计通过。全仓 lint 后端 17、前端 219 条既有警告，改动源码零警告。未做生产异地、真实复制拓扑、PITR、外部通知与远端 CI 验收。
+
 - [x] E3 评审修复。仅新增正向迁移 19，MySQL 8.0.46 空库、历史升级、未纳管拒绝通过。并发刷新实测 200/409，超窗和手动撤销后重放返回 401。普通成员 TOTP、防重放、兼容路径 Cookie、设备 WS 4001、挂载 MCP 密钥及过期清理通过。Redis 7 周期锁、独立订阅者撤销广播、15 次并发放行 5 次和 100 token 上限通过。临时容器已清理。
 - [x] Jest 958、Vitest 804、Chromium 账户用例 1（认证接口模拟）通过。后端类型检查、两端构建、改动源码零警告、生产依赖审计 0 漏洞、Compose 默认及 production、CI YAML 解析通过。全量 lint 后端 17、前端 219 条既有警告。外部 SMTP、企业 IdP、远端 CI 及部署仍未联调。
 
 - [x] E3.1 双 Cookie 轮换、设备会话、邮件重置、成员自助 TOTP 与 OIDC 适配器。临时 MySQL 8 空库 19 条迁移、历史升级保留三种旧角色、未纳管库拒绝、真实 HTTP 会话及密码流程通过。重置邮件由测试接收器捕获，OIDC 用签名测试令牌，外部 SMTP 与企业 IdP 待联调。
 - [x] E3.2 Cookie 写请求来源校验、权限矩阵、审计脱敏及 JSON/CSV 导出。公开统计读取及匿名分析上报保持原契约。改动源码 lint 零警告，两端构建通过，后端生产依赖审计 0 漏洞。
 - [x] E3.3 MCP 多密钥、Redis UTC 日配额及进程降级、挂载密钥、CI 扫描与 CycloneDX 双 SBOM。Redis 7 并发 15 次按上限放行 5 次，验证 100 token 上限与 48 小时 TTL。两种 Compose 配置、CI YAML、Gitleaks 和生产 API 镜像 Trivy 通过。
-- [ ] 单独安排部署改造。按用户决定保留 Dockerfile.nginx 和 backup/Dockerfile 的 AVD-DS-0002 HIGH 拦截，不豁免。迁移前确认只读私钥及轮换权限、宿主备份目录属主和非 root 调度方案。验收需验证 HTTPS、续期重载、定时双库备份及恢复，再跑 Trivy 文件系统与镜像扫描和远端 CI。
+- [x] E4.2 关闭两项 AVD-DS-0002，无豁免。Trivy 0.65.0（2026-12-15 漏洞库）扫描文件系统及 API、Nginx、Backup 镜像均为 0 HIGH / 0 CRITICAL。UID 101 自签证书 0:101 0640、HTTP 8080、HTTPS 8443、nginx -t 和 reload 实测通过。
 
 - [x] E1–E2 评审清单 MF-1–6、SF-1/2/4–9/12/13/15/16。Jest 922、Vitest 795 通过，27 个改动 TS 文件 lint 无警告，类型、构建及两种 Compose 配置通过。实测 HTTP 504 迟到回包、SSE 信号排空、Redis 7 Lua 版本失效和限流。
 
@@ -141,6 +145,7 @@ npm run dev
 
 | 日期 | 决策 | 理由 |
 |------|------|------|
+| 2026-12-15 | E4 备份镜像复用只读 checkSchema 与迁移文件，远端强制加密。公网只读查询显式选池，V6 图鉴只作种子、规格和离线展示 | 防止还原时自动补迁移掩盖损坏，避免复制延迟影响写入结果和静态列表覆盖后台数据 |
 | 2026-12-15 | 迁移 19 新增 user_sessions.replaced_by 和 users.mfa_last_used_step。仅在 10 秒内仍有活跃后继时返回 409，其余重放提交吊销后返回 401 | 生产默认要求 sid 和 access 类型，兼容开关 ALLOW_LEGACY_TOKENS 需显式开启。新 MFA 绑定要求独立密钥，密文 v1 兼容无前缀格式。 |
 | 2026-12-14 | E3 按角色计算权限，变更审计只收录许可字段和枚举状态。Redis Lua 在 UTC 日内计数，缓存命中免费 | 最小权限与审计脱敏。Redis 故障按 EXPECTED_REPLICAS（默认 2）分摊本地额度，LLM_BUDGET_FAIL_CLOSED=true 时拒绝请求，流式 Token 为估算值。 |
 | 2026-12-14 | E2 使用 Redis 原子计数、按域版本号、独立 Pub/Sub 和周期锁，RUN_MODE 默认 all | 无 Redis 时保留单机模式。已配置 Redis 但锁不可用时跳过任务，避免各副本独立发送告警。 |
@@ -171,6 +176,10 @@ npm run dev
 | 2026-08-31 | MCP 两阶段生成：决策轮 maxTokens=300 非流式快速判断，最终轮才流式 | 决策只需容纳"调用哪个工具"，小输出降低成本与延迟；最终流式保证首 token 体验；无工具时完全跳过决策轮省一次调用 |
 | 2026-08-31 | MCP 传输抽象为 McpTransport 接口 + InProcessTransport 默认实现 | 进程内直连零网络开销；未来拆独立 MCP 进程只换 transport，Agent 代码不变；与 Notifier/仓储 deps 注入惯例一致 |
 | 2026-08-31 | 工具级错误走 result.isError、方法级错误走 JSON-RPC error 双层错误模型 | MCP 规范要求：业务失败是"合法结果"，LLM 可读可解释；协议错误才中断。工具执行失败回填错误文本让 LLM 自行向用户解释，对话不中断 |
+
+## Lessons Learned（2026-12-15 E4）
+
+- DR-01 Alpine 的 mariadb-client 需配套 mariadb-connector-c 才能连接 MySQL 8 默认认证。恢复时使用归档同版本的镜像。行数采样与快照存在时间差，差异须在停写窗口复核。
 
 ## Lessons Learned（2026-12-15 E3）
 
@@ -255,6 +264,8 @@ npm run dev
 
 ## Deleted Dead Code
 
+- 2026-12-15 移除 root crond、busybox-suid、backup/crontab 和文件日志回退。
+
 - 2026-12-14 Phase 4 移除 howler、animejs、swiper、chart.js、@vueuse/core 和 Vite 的 vendor-misc 分支。删除 3 个未跟踪的知识库锁文件。
 
 - 2026-12-14 评审修复移除旧 SVG 分享图、构建时生成的站点地图静态副本及 8 张无运行时引用的旧 JPG，保留 hero-bg.jpg。
@@ -265,6 +276,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-15 | E4 新增备份调度、加密上传、恢复验证、容灾手册和舰库种子。更新镜像、Compose、证书权限、读池、服务查询、V6 展示与测试。 |
 | 2026-12-15 | E3 评审修复涉及迁移 19、会话清理与轮换、WS、MFA、SMTP、OIDC、配额、认证限流、CSV、前端刷新协调、Compose 与备份密钥、CI 及回归脚本。 |
 | 2026-12-14 | E3 新增迁移 16–18、认证与权限服务、来源守卫、审计导出、AI 配额、V6 账号恢复与设备页面、MySQL 安全流程脚本及 Chromium 用例。更新 Dockerfile、Compose、配置示例与 CI 门禁。 |
 | 2026-12-14 | E1–E2 评审修复。新增 activeStreams 与断锁回归，更新超时、生命周期、AI、缓存、限流、WS、调度锁、连接池和 Compose。 |

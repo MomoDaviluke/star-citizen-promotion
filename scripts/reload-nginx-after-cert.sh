@@ -5,6 +5,9 @@ cd "$(dirname "$0")/.."
 umask 077
 state=ssl/.nginx-loaded.sha256
 [ -f ssl/fullchain.pem ] && [ -f ssl/privkey.pem ] || exit 0
+chgrp "${NGINX_GID:-101}" ssl ssl/privkey.pem
+chmod 750 ssl
+chmod 640 ssl/privkey.pem
 if command -v sha256sum >/dev/null 2>&1; then
     current=$(sha256sum ssl/fullchain.pem ssl/privkey.pem)
 else

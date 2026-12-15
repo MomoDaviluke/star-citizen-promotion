@@ -5,12 +5,14 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
+  queryRead: jest.fn(),
+  queryOneRead: jest.fn(),
   query: jest.fn(),
   queryOne: jest.fn(),
   transaction: jest.fn((cb) => cb({ execute: jest.fn() }))
 }))
 
-const { query, queryOne, transaction } = await import('../../src/database/pool.ts')
+const { queryRead, queryOneRead, query, queryOne, transaction } = await import('../../src/database/pool.ts')
 const {
   getMembers,
   getMemberById,
@@ -26,8 +28,8 @@ describe('memberService', () => {
 
   describe('getMembers', () => {
     it('应返回成员列表和分页', async () => {
-      query.mockResolvedValueOnce([{ id: 'm1', name: 'Echo' }])
-      queryOne.mockResolvedValueOnce({ total: 1 })
+      queryRead.mockResolvedValueOnce([{ id: 'm1', name: 'Echo' }])
+      queryOneRead.mockResolvedValueOnce({ total: 1 })
 
       const result = await getMembers({ limit: 10, offset: 0 })
 
@@ -37,12 +39,12 @@ describe('memberService', () => {
     })
 
     it('应支持状态筛选', async () => {
-      query.mockResolvedValueOnce([])
-      queryOne.mockResolvedValueOnce({ total: 0 })
+      queryRead.mockResolvedValueOnce([])
+      queryOneRead.mockResolvedValueOnce({ total: 0 })
 
       await getMembers({ status: 'active', limit: 10, offset: 0 })
 
-      expect(query).toHaveBeenCalledWith(
+      expect(queryRead).toHaveBeenCalledWith(
         expect.stringContaining('WHERE status = ?'),
         expect.arrayContaining(['active'])
       )
@@ -51,7 +53,7 @@ describe('memberService', () => {
 
   describe('getMemberById', () => {
     it('应返回成员', async () => {
-      queryOne.mockResolvedValueOnce({ id: 'm1', name: 'Echo' })
+      queryOneRead.mockResolvedValueOnce({ id: 'm1', name: 'Echo' })
 
       const result = await getMemberById('m1')
 

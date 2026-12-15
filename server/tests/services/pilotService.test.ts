@@ -5,12 +5,14 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
+  queryRead: jest.fn(),
+  queryOneRead: jest.fn(),
   query: jest.fn(),
   queryOne: jest.fn(),
   transaction: jest.fn((cb) => cb({ execute: jest.fn() }))
 }))
 
-const { query, queryOne, transaction } = await import('../../src/database/pool.ts')
+const { queryRead, queryOneRead, query, queryOne, transaction } = await import('../../src/database/pool.ts')
 const {
   getPilots,
   getPilotById,
@@ -26,11 +28,11 @@ describe('pilotService', () => {
 
   describe('getPilots', () => {
     it('应返回飞行员列表，按任务数降序', async () => {
-      query.mockResolvedValueOnce([
+      queryRead.mockResolvedValueOnce([
         { id: 'p1', name: 'Alpha', missions: 100 },
         { id: 'p2', name: 'Beta', missions: 50 }
       ])
-      queryOne.mockResolvedValueOnce({ total: 2 })
+      queryOneRead.mockResolvedValueOnce({ total: 2 })
 
       const result = await getPilots({ limit: 10, offset: 0 })
 
@@ -41,7 +43,7 @@ describe('pilotService', () => {
 
   describe('getPilotById', () => {
     it('应返回飞行员', async () => {
-      queryOne.mockResolvedValueOnce({ id: 'p1', name: 'Alpha', callsign: 'WING-1' })
+      queryOneRead.mockResolvedValueOnce({ id: 'p1', name: 'Alpha', callsign: 'WING-1' })
 
       const result = await getPilotById('p1')
 

@@ -1,4 +1,4 @@
-import { query } from '../database/pool.js'
+import { queryRead } from '../database/pool.js'
 import type { RowDataPacket } from 'mysql2/promise'
 /**
  * @file 活动日志路由
@@ -81,7 +81,7 @@ router.get('/export', adminRateLimiter, authenticate, requirePermission('audit:e
       values.push(condition.startsWith('created_at') ? new Date(value) : value)
     }
     const fields = ['id', 'user_id', 'action', 'entity_type', 'entity_id', 'details', 'created_at']
-    const rows = await query<RowDataPacket[]>('SELECT ' + fields.join(',') + ' FROM activity_logs' +
+    const rows = await queryRead<RowDataPacket[]>('SELECT ' + fields.join(',') + ' FROM activity_logs' +
       (filters.length ? ' WHERE ' + filters.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 5000', values)
     res.set('Cache-Control', 'no-store').attachment('audit.' + format)
     if (format === 'json') res.json(rows)

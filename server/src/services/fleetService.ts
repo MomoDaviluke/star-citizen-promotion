@@ -6,7 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid'
 import { PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise'
-import { query, queryOne, transaction } from '../database/pool.js'
+import { query, queryOne, queryRead, queryOneRead, transaction } from '../database/pool.js'
 import { paginatedQuery } from '../database/paginatedQuery.js'
 import { buildUpdateSet } from '../database/buildUpdateSet.js'
 import { ApiError } from '../middleware/errorHandler.js'
@@ -75,6 +75,7 @@ export async function getShips({ category, status, sortBy, order, limit, offset 
   const sortOrder = order === 'asc' ? 'ASC' as const : 'DESC' as const
 
   const result = await paginatedQuery<Ship>({
+    readReplica: true,
     from: 'ships',
     conditions,
     params,
@@ -92,7 +93,7 @@ export async function getShips({ category, status, sortBy, order, limit, offset 
 
 /** 通过 ID 获取飞船 */
 export async function getShipById(id: string): Promise<Ship | null> {
-  return queryOne<Ship>('SELECT * FROM ships WHERE id = ?', [id])
+  return queryOneRead<Ship>('SELECT * FROM ships WHERE id = ?', [id])
 }
 
 /** 创建飞船 */
@@ -133,9 +134,9 @@ export async function deleteShip(id: string): Promise<void> {
 
 /** 获取舰队统计 */
 export async function getFleetStats(): Promise<FleetStats> {
-  const categoryRows = await query<RowDataPacket[]>('SELECT category, COUNT(*) as count FROM ships GROUP BY category')
-  const statusRows = await query<RowDataPacket[]>('SELECT status, COUNT(*) as count FROM ships GROUP BY status')
-  const totalRows = await query<RowDataPacket[]>('SELECT COUNT(*) as total, COALESCE(SUM(value), 0) as totalValue FROM ships')
+  const categoryRows = await queryRead<RowDataPacket[]>('SELECT category, COUNT(*) as count FROM ships GROUP BY category')
+  const statusRows = await queryRead<RowDataPacket[]>('SELECT status, COUNT(*) as count FROM ships GROUP BY status')
+  const totalRows = await queryRead<RowDataPacket[]>('SELECT COUNT(*) as total, COALESCE(SUM(value), 0) as totalValue FROM ships')
   const totalRow = totalRows[0]
 
   const byCategory: Record<string, number> = {}

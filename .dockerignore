@@ -1,4 +1,4 @@
-# 仅允许两个 Dockerfile 的构建输入
+# 仅允许三个 Dockerfile 的构建输入
 **
 !package.json
 !package-lock.json
@@ -27,5 +27,10 @@
 **/*.log
 **/node_modules
 **/backup
+!backup/backup.sh
+!backup/common.sh
+!backup/scheduler.sh
+!backup/verify-restore.sh
+!backup/check-schema.mjs
 **/backups
 server/data

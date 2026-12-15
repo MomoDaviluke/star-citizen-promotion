@@ -9,6 +9,7 @@ import { config } from '../config/index.js'
 import logger from '../utils/logger.js'
 
 let pool: Pool | null = null
+let readPool: Pool | null = null
 
 function sanitizeSql(sql: string) {
   return sql.replace(/'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|\/\*[\s\S]*?\*\/|(?:--|#)[^\n]*|\b\d+(?:\.\d+)?\b/g, '?')
@@ -20,6 +21,16 @@ export async function createPool(): Promise<Pool> {
     return pool
   }
 
+  pool = openPool()
+  if (config.database.read) readPool = openPool(config.database.read)
+  return pool
+}
+
+export function getReadPool(): Pool {
+  return readPool ?? getPool()
+}
+
+function openPool(overrides?: typeof config.database.read): Pool {
   const dbConfig = {
     serverPublicKey: config.database.serverPublicKey,
     host: config.database.host,
@@ -36,12 +47,13 @@ export async function createPool(): Promise<Pool> {
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,
     timezone: config.database.timezone,
-    charset: config.database.charset
+    charset: config.database.charset,
+    ...overrides
   }
 
-  pool = mysql.createPool(dbConfig)
+  const connectionPool = mysql.createPool(dbConfig)
   // mysql2 的 timezone 只控制编解码。首条业务 SQL 前让会话使用同一偏移。
-  pool.pool.on('connection', connection => {
+  connectionPool.pool.on('connection', connection => {
     connection.query('SET SESSION time_zone = ?', [dbConfig.timezone], (err: Error | null) => {
       if (err) {
         logger.error('数据库会话时区初始化失败', { error: err.message })
@@ -49,7 +61,7 @@ export async function createPool(): Promise<Pool> {
       }
     })
   })
-  return pool
+  return connectionPool
 }
 
 /**
@@ -87,7 +99,18 @@ function normalizeParams(params: unknown[]): unknown[] {
  * @returns 查询结果
  */
 export async function query<T = RowDataPacket[]>(sql: string, params: unknown[] = []): Promise<T> {
-  const connection = getPool()
+  return runQuery<T>(getPool(), sql, params)
+}
+
+export async function queryRead<T = RowDataPacket[]>(sql: string, params: unknown[] = []): Promise<T> {
+  return runQuery<T>(getReadPool(), sql, params)
+}
+
+export async function queryOneRead<T = RowDataPacket>(sql: string, params: unknown[] = []): Promise<T | null> {
+  return (await queryRead<T[]>(sql, params))[0] ?? null
+}
+
+async function runQuery<T>(connection: Pool, sql: string, params: unknown[]): Promise<T> {
   // 使用 query 而非 execute：mysql2 的 execute（预处理语句）对 LIMIT ? OFFSET ? 占位符
   // 会触发 "Incorrect arguments to mysqld_stmt_execute" 错误（驱动层参数类型推断问题）。
   // query 仍为参数化查询（客户端转义），不存在 SQL 注入风险。
@@ -250,6 +273,7 @@ export async function testConnection(): Promise<boolean> {
  * @returns 连接池状态对象
  */
 export function getPoolStatus(): {
+  readReplica: boolean
   totalConnections: number
   activeConnections: number
   idleConnections: number
@@ -269,6 +293,7 @@ export function getPoolStatus(): {
   const connectionLimit = internalPool?.config?.connectionLimit ?? NaN
 
   return {
+    readReplica: !!readPool,
     totalConnections,
     activeConnections: totalConnections - freeConnections,
     idleConnections: freeConnections,
@@ -283,15 +308,22 @@ export function getPoolStatus(): {
  * @returns {Promise<void>}
  */
 export async function closePool(): Promise<void> {
-  if (pool) {
-    await pool.end()
-    pool = null
+  const primary = pool
+  const replica = readPool
+  pool = readPool = null
+  try {
+    await replica?.end()
+  } finally {
+    await primary?.end()
   }
 }
 
 export default {
   createPool,
   getPool,
+  getReadPool,
+  queryRead,
+  queryOneRead,
   query,
   queryOne,
   queryWithTiming,

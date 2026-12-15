@@ -5,12 +5,14 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals'
 
 jest.unstable_mockModule('../../src/database/pool.ts', () => ({
+  queryRead: jest.fn(),
+  queryOneRead: jest.fn(),
   query: jest.fn(),
   queryOne: jest.fn(),
   transaction: jest.fn((cb) => cb({ execute: jest.fn() }))
 }))
 
-const { query, queryOne, transaction } = await import('../../src/database/pool.ts')
+const { queryRead, queryOneRead, query, queryOne, transaction } = await import('../../src/database/pool.ts')
 const {
   getProjects,
   getProjectById,
@@ -26,8 +28,8 @@ describe('projectService', () => {
 
   describe('getProjects', () => {
     it('应返回项目列表', async () => {
-      query.mockResolvedValueOnce([{ id: 'pr1', name: 'Project A' }])
-      queryOne.mockResolvedValueOnce({ total: 1 })
+      queryRead.mockResolvedValueOnce([{ id: 'pr1', name: 'Project A' }])
+      queryOneRead.mockResolvedValueOnce({ total: 1 })
 
       const result = await getProjects({ limit: 10, offset: 0 })
 
@@ -38,7 +40,7 @@ describe('projectService', () => {
 
   describe('getProjectById', () => {
     it('应返回项目', async () => {
-      queryOne.mockResolvedValueOnce({ id: 'pr1', name: 'Project A' })
+      queryOneRead.mockResolvedValueOnce({ id: 'pr1', name: 'Project A' })
 
       const result = await getProjectById('pr1')
 
