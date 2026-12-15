@@ -375,7 +375,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: Gitleaks 密钥扫描
-        run: docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 git --redact --config .gitleaks.toml .
+        run: docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 git --redact --verbose --config .gitleaks.toml --log-opts="HEAD" .
       - name: 生成 CycloneDX SBOM
         run: |
           npm sbom --package-lock-only --sbom-format=cyclonedx > frontend.cdx.json
