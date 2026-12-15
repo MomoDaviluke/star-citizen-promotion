@@ -10,7 +10,7 @@
 </template>
 
 <script setup>
-const props = defineProps({
+defineProps({
   vertical: { type: Boolean, default: false }
 })
 </script>

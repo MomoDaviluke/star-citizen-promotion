@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import siteConfig from '@/config/site.config.js'
-import { trackEvent, trackEvents } from '@/services/analyticsService.js'
+import { trackEvent, trackEvents } from '@/services/analyticsService'
 
 // 保存原始全局对象，测试结束后恢复，防止污染同 worker 中的其他测试文件
 const originalNavigator = globalThis.navigator

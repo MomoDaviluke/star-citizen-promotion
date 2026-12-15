@@ -10,7 +10,7 @@
 </template>
 
 <script setup>
-const props = defineProps({
+defineProps({
   variant: { type: String, default: 'online' }, // online | warning | danger | offline
   label: { type: String, default: '' }
 })

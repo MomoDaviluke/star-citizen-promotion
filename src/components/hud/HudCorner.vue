@@ -15,7 +15,7 @@
  * @property {'top-left'|'top-right'|'bottom-left'|'bottom-right'} position - 角标位置
  * @property {'sm'|'md'|'lg'} size - 角标尺寸
  */
-const props = defineProps({
+defineProps({
   position: { type: String, default: 'top-left' },
   size: { type: String, default: 'md' }
 })

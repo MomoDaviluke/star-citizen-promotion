@@ -81,7 +81,7 @@ onErrorCaptured((error, instance, info) => {
 
   // 生产环境上报到 Sentry
   if (import.meta.env.PROD && import.meta.env.VITE_SENTRY_DSN) {
-    import('../../services/errorReporting.js').then(({ captureException }) => {
+    import('../../services/errorReporting').then(({ captureException }) => {
       captureException(error, {
         component: errorDetails.value.component,
         info,

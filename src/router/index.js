@@ -8,9 +8,9 @@
  */
 
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '../stores/auth.js'
+import { useAuthStore } from '../stores/auth'
 import { applyRouteMetadata } from '../config/routeMetadata.js'
-import { trackEvent } from '../services/analyticsService.js'
+import { trackEvent } from '../services/analyticsService'
 
 /**
  * 应用路由配置数组

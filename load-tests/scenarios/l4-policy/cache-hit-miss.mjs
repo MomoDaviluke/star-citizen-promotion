@@ -4,7 +4,7 @@
  * @module load-tests/scenarios/l4-policy/cache-hit-miss
  */
 
-import { parseArgs, probe, buildUrl } from '../../lib/client.mjs'
+import { parseArgs, probe } from '../../lib/client.mjs'
 import { saveResult, appendSummary } from '../../lib/report.mjs'
 import { authHeaders } from '../../lib/auth.mjs'
 import { TARGETS } from '../../config/targets.mjs'
@@ -59,7 +59,6 @@ async function main() {
 
   // 步骤 4: 写操作触发失效 → MISS
   console.log('📍 步骤 4: 写操作触发失效（预期 MISS）')
-  const memberHeaders = await authHeaders('member')
   // PUT /api/auth/profile 会触发 /api/auth 前缀缓存失效，但 /api/stats 不在前缀范围
   // 需要找一个能失效 /api/stats 的写操作；admin 端点的 cache 清理会清所有
   // 这里用 admin token 调用一个写端点

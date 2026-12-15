@@ -18,7 +18,7 @@ vi.mock('@/services/fleetService', () => ({
   }
 }))
 
-import { useFleetStore } from '@/stores/fleet.js'
+import { useFleetStore } from '@/stores/fleet'
 import { fleetService } from '@/services/fleetService'
 
 const mockShips = [

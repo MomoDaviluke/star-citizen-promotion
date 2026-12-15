@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // 与 dataService.test.js 同款约定：stubEnv 必须先于动态 import（ESM 静态提升规避）
 vi.stubEnv('VITE_USE_API', 'true')
 
-vi.mock('@/services/http.js', () => ({
+vi.mock('@/services/http', () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
@@ -23,8 +23,8 @@ vi.mock('@/utils/logger.js', () => ({
 }))
 
 import { acePilots, members, projects } from '@/data/siteContent.js'
-const { dataService } = await import('@/services/dataService.js')
-const httpClient = (await import('@/services/http.js')).default
+const { dataService } = await import('@/services/dataService')
+const httpClient = (await import('@/services/http')).default
 
 describe('dataService USE_API=true 分支', () => {
   beforeEach(() => {

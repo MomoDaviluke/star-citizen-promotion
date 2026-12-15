@@ -15,7 +15,7 @@ const ackAlert = vi.fn()
 const getReports = vi.fn()
 const reportIssue = vi.fn()
 
-vi.mock('@/services/monitorService.js', () => ({
+vi.mock('@/services/monitorService', () => ({
   monitorService: { getMetrics, getAlerts, ackAlert, getReports, reportIssue }
 }))
 

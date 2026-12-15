@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { fleetService } from '@/services/fleetService.js'
+import { fleetService } from '@/services/fleetService'
 import { createRouter, createWebHistory } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -12,13 +12,13 @@ const mockRouter = createRouter({
   ]
 })
 
-vi.mock('@/services/fleetService.js', () => ({
+vi.mock('@/services/fleetService', () => ({
   fleetService: {
     getFleet: vi.fn(() => Promise.resolve({ success: true, data: [] }))
   }
 }))
 
-vi.mock('@/services/authService.js', () => ({
+vi.mock('@/services/authService', () => ({
   authService: {
     isAuthenticated: vi.fn(() => false),
     getUser: vi.fn(() => null)

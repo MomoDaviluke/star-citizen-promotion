@@ -61,7 +61,7 @@
 
 <script setup>
 import { siteConfig } from '../../config/site.config.js'
-import { trackEvent } from '../../services/analyticsService.js'
+import { trackEvent } from '../../services/analyticsService'
 import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()

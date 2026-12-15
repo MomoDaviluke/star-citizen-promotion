@@ -1,3 +1,5 @@
+import tseslint from 'typescript-eslint'
+import vueParser from 'vue-eslint-parser'
 import js from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
@@ -39,6 +41,11 @@ export default [
     }
   },
   {
+    name: 'app/cli',
+    files: ['scripts/**', 'load-tests/**', 'e2e/**', 'playwright.config.js'],
+    rules: { 'no-console': 'off' }
+  },
+  {
     name: 'app/logger-allowed',
     files: ['src/utils/logger.js'],
     rules: {
@@ -57,10 +64,28 @@ export default [
       },
       parserOptions: {
         parser: {
-          vue: 'vue-eslint-parser',
+          ts: tseslint.parser,
           js: 'espree'
         }
       }
     }
+  },
+  {
+    files: ['**/*.vue'],
+    languageOptions: { parser: vueParser }
+  },
+  {
+    files: ['**/*.ts', '**/*.vue'],
+    rules: {
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': 'error',
+      '@typescript-eslint/no-explicit-any': 'error'
+    },
+    plugins: { '@typescript-eslint': tseslint.plugin }
+  },
+  {
+    files: ['**/*.ts'],
+    languageOptions: { parser: tseslint.parser },
+    rules: { 'no-undef': 'off' } // TypeScript resolves type-only names and ambient declarations.
   }
 ]

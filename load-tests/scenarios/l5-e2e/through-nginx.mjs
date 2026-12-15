@@ -4,7 +4,7 @@
  * @module load-tests/scenarios/l5-e2e/through-nginx
  */
 
-import { runScenario, parseArgs, probe, buildUrl } from '../../lib/client.mjs'
+import { runScenario, parseArgs, probe } from '../../lib/client.mjs'
 import { saveResult, appendSummary } from '../../lib/report.mjs'
 import { TARGETS } from '../../config/targets.mjs'
 

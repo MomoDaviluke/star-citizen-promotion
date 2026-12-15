@@ -13,7 +13,7 @@ const httpClientMock = {
   post: vi.fn()
 }
 
-vi.mock('@/services/http.js', () => ({
+vi.mock('@/services/http', () => ({
   default: httpClientMock
 }))
 
@@ -30,7 +30,7 @@ describe('monitorService', () => {
 
   it('getMetrics 请求监控指标端点', async () => {
     httpClientMock.get.mockResolvedValue({ data: { latest: { cpuPercent: 12 } } })
-    const { getMetrics } = await import('@/services/monitorService.js')
+    const { getMetrics } = await import('@/services/monitorService')
 
     const data = await getMetrics()
 
@@ -40,7 +40,7 @@ describe('monitorService', () => {
 
   it('getMetrics 支持 points 降采样参数', async () => {
     httpClientMock.get.mockResolvedValue({ data: { history: [] } })
-    const { getMetrics } = await import('@/services/monitorService.js')
+    const { getMetrics } = await import('@/services/monitorService')
 
     await getMetrics({ points: 60 })
 
@@ -49,7 +49,7 @@ describe('monitorService', () => {
 
   it('getAlerts 按状态拼接查询串', async () => {
     httpClientMock.get.mockResolvedValue({ data: [] })
-    const { getAlerts } = await import('@/services/monitorService.js')
+    const { getAlerts } = await import('@/services/monitorService')
 
     await getAlerts({ status: 'active', severity: 'critical', limit: 20 })
 
@@ -60,7 +60,7 @@ describe('monitorService', () => {
 
   it('getAlerts 无参数时不附加查询串', async () => {
     httpClientMock.get.mockResolvedValue({ data: [] })
-    const { getAlerts } = await import('@/services/monitorService.js')
+    const { getAlerts } = await import('@/services/monitorService')
 
     await getAlerts()
 
@@ -69,7 +69,7 @@ describe('monitorService', () => {
 
   it('ackAlert 提交认领请求', async () => {
     httpClientMock.post.mockResolvedValue({ data: { status: 'acked' } })
-    const { ackAlert } = await import('@/services/monitorService.js')
+    const { ackAlert } = await import('@/services/monitorService')
 
     const result = await ackAlert('alert-1')
 
@@ -79,7 +79,7 @@ describe('monitorService', () => {
 
   it('getReports 按 requestId 查询回报', async () => {
     httpClientMock.get.mockResolvedValue({ data: [] })
-    const { getReports } = await import('@/services/monitorService.js')
+    const { getReports } = await import('@/services/monitorService')
 
     await getReports({ requestId: 'req-9', offset: 20 })
 
@@ -94,7 +94,7 @@ describe('monitorService', () => {
       global.navigator = { sendBeacon, userAgent: 'Chrome/120', language: 'zh-CN' }
       global.fetch = vi.fn()
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await reportIssue({ category: 'frontend_error', message: '页面白屏' })
 
       expect(sendBeacon).toHaveBeenCalledTimes(1)
@@ -113,7 +113,7 @@ describe('monitorService', () => {
       global.navigator = { sendBeacon, userAgent: 'Chrome/120', language: 'zh-CN' }
       global.fetch = vi.fn()
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await reportIssue({ message: 'x' })
 
       const blob = sendBeacon.mock.calls[0][1]
@@ -128,7 +128,7 @@ describe('monitorService', () => {
       global.navigator = { sendBeacon, userAgent: 'Chrome' }
       global.fetch = vi.fn()
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await reportIssue({ message: 'x', requestId: 'req-abc', traceId: 'a'.repeat(32) })
 
       const parsed = JSON.parse(await sendBeacon.mock.calls[0][1].text())
@@ -141,7 +141,7 @@ describe('monitorService', () => {
       global.navigator = { sendBeacon, userAgent: 'Chrome' }
       global.fetch = vi.fn(() => Promise.resolve({ ok: true }))
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await reportIssue({ message: 'x' })
 
       expect(global.fetch).toHaveBeenCalledTimes(1)
@@ -156,7 +156,7 @@ describe('monitorService', () => {
       global.navigator = { userAgent: 'Chrome' }
       global.fetch = vi.fn(() => Promise.resolve({ ok: true }))
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await reportIssue({ message: 'x' })
 
       expect(global.fetch).toHaveBeenCalledTimes(1)
@@ -166,7 +166,7 @@ describe('monitorService', () => {
       global.navigator = { userAgent: 'Chrome' }
       global.fetch = vi.fn(() => Promise.reject(new Error('network down')))
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await expect(reportIssue({ message: 'x' })).resolves.toBeUndefined()
     })
 
@@ -174,7 +174,7 @@ describe('monitorService', () => {
       global.navigator = { userAgent: 'Chrome' }
       global.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 429 }))
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await expect(reportIssue({ message: 'x' })).resolves.toBeUndefined()
     })
 
@@ -183,7 +183,7 @@ describe('monitorService', () => {
       global.navigator = { sendBeacon, userAgent: 'Chrome' }
       global.fetch = vi.fn()
 
-      const { reportIssue } = await import('@/services/monitorService.js')
+      const { reportIssue } = await import('@/services/monitorService')
       await reportIssue({ category: 'manual' })
 
       expect(sendBeacon).not.toHaveBeenCalled()
@@ -199,43 +199,43 @@ describe('monitorService', () => {
       ['getReports', 'get']
     ])('%s 失败时原样重抛 Error', async (fn, verb) => {
       httpClientMock[verb].mockRejectedValue(new Error('boom'))
-      const mod = await import('@/services/monitorService.js')
+      const mod = await import('@/services/monitorService')
       await expect(mod[fn]()).rejects.toThrow('boom')
     })
 
     it('ackAlert 失败时原样重抛', async () => {
       httpClientMock.post.mockRejectedValue(new Error('ack failed'))
-      const { ackAlert } = await import('@/services/monitorService.js')
+      const { ackAlert } = await import('@/services/monitorService')
       await expect(ackAlert('a1')).rejects.toThrow('ack failed')
     })
 
     it('Error 实例错误提取 message（getErrorMessage L27）', async () => {
       httpClientMock.get.mockRejectedValue(new Error('network down'))
-      const { getMetrics } = await import('@/services/monitorService.js')
+      const { getMetrics } = await import('@/services/monitorService')
       await expect(getMetrics()).rejects.toThrow('network down')
     })
 
     it('带 response.data 的 HTTP 错误走响应体提取（getErrorResponse L40 true 分支）', async () => {
       httpClientMock.get.mockRejectedValue({ response: { data: { error: 'forbidden' } }, message: '403' })
-      const { getAlerts } = await import('@/services/monitorService.js')
+      const { getAlerts } = await import('@/services/monitorService')
       await expect(getAlerts()).rejects.toMatchObject({ response: { data: { error: 'forbidden' } } })
     })
 
     it('response 非 object 时返回 null（getErrorResponse L40 false 分支）', async () => {
       httpClientMock.get.mockRejectedValue({ response: null, message: 'bad' })
-      const { getReports } = await import('@/services/monitorService.js')
+      const { getReports } = await import('@/services/monitorService')
       await expect(getReports()).rejects.toMatchObject({ message: 'bad' })
     })
 
     it('普通对象无 response 时提取 message 字段（getErrorMessage L28）', async () => {
       httpClientMock.get.mockRejectedValue({ message: 'custom failure' })
-      const { getMetrics } = await import('@/services/monitorService.js')
+      const { getMetrics } = await import('@/services/monitorService')
       await expect(getMetrics()).rejects.toMatchObject({ message: 'custom failure' })
     })
 
     it('字符串错误直接 String() 化（getErrorMessage L29）', async () => {
       httpClientMock.post.mockRejectedValue('plain string error')
-      const { ackAlert } = await import('@/services/monitorService.js')
+      const { ackAlert } = await import('@/services/monitorService')
       await expect(ackAlert('a1')).rejects.toBe('plain string error')
     })
   })

@@ -22,12 +22,12 @@ const mockAuthStore = {
   })
 }
 
-vi.mock('@/stores/auth.js', () => ({
+vi.mock('@/stores/auth', () => ({
   useAuthStore: () => mockAuthStore
 }))
 
 // Mock 埋点服务（router 引入后用于页面访问统计，测试中保持静默）
-vi.mock('@/services/analyticsService.js', () => ({
+vi.mock('@/services/analyticsService', () => ({
   trackEvent: vi.fn(),
   trackEvents: vi.fn()
 }))

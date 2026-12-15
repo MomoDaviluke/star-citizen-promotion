@@ -308,3 +308,63 @@ test.describe('名册状态与内容范围', () => {
     })
   }
 })
+
+test.describe('拆分页面的键盘与状态联动', () => {
+  test.beforeEach(async ({ page }) => {
+    const auth = await mockAuthState(page)
+    auth.setUser(ADMIN_USER)
+  })
+
+  test('申请筛选、打开详情与焦点归还', async ({ page }) => {
+    await page.route('**/api/v1/applications*', route => {
+      const status = new URL(route.request().url()).searchParams.get('status') || 'pending'
+      return route.fulfill({ json: {
+        success: true, data: [{ id: 'a1', name: '申请人甲', email: 'a@example.org', status }],
+        pagination: { total: 1, limit: 20, offset: 0, hasMore: false }
+      } })
+    })
+    await page.goto('/admin/applications')
+    await page.getByLabel('申请状态').selectOption('approved')
+    await expect(page.locator('.status-approved')).toBeVisible()
+    const trigger = page.getByTitle('查看详情')
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: '申请详情' })
+    await expect(dialog.getByLabel('关闭弹窗')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+  })
+
+  test('监控快照关联回报，回报弹窗可用键盘关闭', async ({ page }) => {
+    const responses = {
+      metrics: { latest: { cpuPercent: 42 }, rules: [], history: [] },
+      alerts: [{ id: 'one', severity: 'warn', status: 'active', snapshot: { recentErrors: [{ requestId: 'abcd1234' }] } }],
+      reports: []
+    }
+    await page.route('**/api/v1/monitor/**', route => route.fulfill({
+      json: { success: true, data: responses[new URL(route.request().url()).pathname.split('/').pop()] }
+    }))
+    await page.goto('/admin/monitor')
+    await expect(page.locator('.metric-value').first()).toHaveText('42%')
+    await page.getByText('查看快照').click()
+    await page.getByRole('button', { name: 'abcd1234' }).click()
+    await expect(page.getByLabel('按 requestId 检索')).toHaveValue('abcd1234')
+    const trigger = page.getByRole('button', { name: '回报问题' })
+    await trigger.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+  })
+
+  test('日历切月及新建弹窗', async ({ page }) => {
+    await page.route('**/api/v1/events*', route => route.fulfill({ json: { success: true, data: [] } }))
+    await page.goto('/calendar')
+    const month = page.locator('#month-title')
+    const initial = await month.innerText()
+    await page.getByRole('button', { name: '下一月' }).click()
+    await expect(month).not.toHaveText(initial)
+    await page.getByRole('button', { name: /创建任务/ }).click()
+    await expect(page.getByRole('dialog', { name: '创建任务' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+})

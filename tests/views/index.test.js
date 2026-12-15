@@ -20,7 +20,7 @@ const mockRouter = createRouter({
   ]
 })
 
-vi.mock('@/services/dataService.js', () => ({
+vi.mock('@/services/dataService', () => ({
   dataService: {
     getMembers: vi.fn(() => Promise.resolve({ success: true, data: [] })),
     getProjects: vi.fn(() => Promise.resolve({ success: true, data: [] })),
@@ -30,7 +30,7 @@ vi.mock('@/services/dataService.js', () => ({
   }
 }))
 
-vi.mock('@/services/authService.js', () => ({
+vi.mock('@/services/authService', () => ({
   authService: {
     getUser: vi.fn(() => null),
     isAuthenticated: vi.fn(() => false),
@@ -138,7 +138,7 @@ describe('视图组件响应式测试', () => {
 
 describe('错误边界测试', () => {
   it('视图组件应能处理数据加载失败', async () => {
-    const { dataService } = await import('@/services/dataService.js')
+    const { dataService } = await import('@/services/dataService')
     dataService.getMembers.mockRejectedValueOnce(new Error('网络错误'))
 
     const { default: Members } = await import('@/views/Members.vue')

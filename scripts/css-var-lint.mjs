@@ -79,7 +79,7 @@ function extractDefsAndDeprecated(filePath) {
 }
 
 // ── collect source files ──────────────────────────────────────────
-const EXTS = new Set(['.css', '.less', '.scss', '.vue', '.html', '.svelte', '.tsx', '.jsx', '.js']);
+const EXTS = new Set(['.css', '.less', '.scss', '.vue', '.html', '.svelte', '.tsx', '.jsx', '.ts', '.js']);
 const IGNORE = new Set(['node_modules', '.git', 'dist', 'coverage', '.vscode', '.idea']);
 
 function collectFiles(dir) {
@@ -104,7 +104,7 @@ function collectDefinitions(filePath, src, defs) {
   for (const css of styles) {
     for (const m of css.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/g)) defs.add(m[1]);
   }
-  if (ext === '.js' || ext === '.vue') {
+  if (ext === '.js' || ext === '.ts' || ext === '.vue') {
     const code = src.replace(/^\s*\/\/.*$/gm, '');
     // homeMotion passes the second item of each [selector, key] pair to setProperty.
     if (/\bsetProperty\s*\(\s*\w+\s*,/.test(code)) {

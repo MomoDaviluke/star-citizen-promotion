@@ -17,7 +17,7 @@ vi.mock('@/services/authService', () => ({
   }
 }))
 
-import { useAuthStore } from '@/stores/auth.js'
+import { useAuthStore } from '@/stores/auth'
 import { authService } from '@/services/authService'
 
 describe('useAuthStore', () => {

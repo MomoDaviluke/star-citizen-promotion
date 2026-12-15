@@ -57,7 +57,7 @@
 </template>
 
 <script setup>
-import { usePwa } from '../composables/usePwa.js'
+import { usePwa } from '../composables/usePwa'
 
 const { needRefresh, offlineReady, applyUpdate, dismissUpdate, dismissOfflineReady } = usePwa()
 

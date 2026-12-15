@@ -38,7 +38,7 @@ export default [
   },
   {
     name: 'server/database-scripts',
-    files: ['src/database/**/*.ts', 'src/config/index.ts'],
+    files: ['src/scripts/**/*.ts', 'src/database/**/*.ts', 'src/config/index.ts'],
     rules: {
       'no-console': 'off'
     }

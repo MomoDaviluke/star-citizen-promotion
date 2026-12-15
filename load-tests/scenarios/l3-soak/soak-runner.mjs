@@ -7,7 +7,7 @@
 
 import { runScenario, parseArgs, probe, buildUrl } from '../../lib/client.mjs'
 import { startMonitoring, sample } from '../../lib/monitor.mjs'
-import { saveResult, appendSummary, evaluateThreshold } from '../../lib/report.mjs'
+import { saveResult, appendSummary } from '../../lib/report.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { TARGETS } from '../../config/targets.mjs'

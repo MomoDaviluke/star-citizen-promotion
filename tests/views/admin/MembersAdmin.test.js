@@ -14,7 +14,7 @@ const { mockMembers } = vi.hoisted(() => ({
   ]
 }))
 
-vi.mock('@/services/dataService.js', () => ({
+vi.mock('@/services/dataService', () => ({
   dataService: {
     getMembers: vi.fn(() => Promise.resolve({ success: true, data: mockMembers })),
     createMember: vi.fn(() => Promise.resolve({ success: true, data: { id: 'm-new', name: '新建' } })),
@@ -75,7 +75,7 @@ describe('MembersAdmin 视图', () => {
     await nameInput.setValue('张三改')
     await wrapper.find('form').trigger('submit')
 
-    const { dataService } = await import('@/services/dataService.js')
+    const { dataService } = await import('@/services/dataService')
     expect(dataService.updateMember).toHaveBeenCalledWith('m1', expect.objectContaining({ name: '张三改', role: '舰长' }))
   })
 
@@ -100,7 +100,7 @@ describe('MembersAdmin 视图', () => {
     await wrapper.find('input[name="role"]').setValue('工程师')
     await wrapper.find('form').trigger('submit')
 
-    const { dataService } = await import('@/services/dataService.js')
+    const { dataService } = await import('@/services/dataService')
     expect(dataService.createMember).toHaveBeenCalledWith(expect.objectContaining({ name: '王五', role: '工程师', status: 'active' }))
   })
 
@@ -112,12 +112,12 @@ describe('MembersAdmin 视图', () => {
     await wrapper.find('form').trigger('submit')
 
     await vi.waitFor(() => expect(wrapper.find('.modal-overlay').exists()).toBe(false))
-    const { dataService } = await import('@/services/dataService.js')
+    const { dataService } = await import('@/services/dataService')
     expect(dataService.getMembers).toHaveBeenCalledTimes(2)
   })
 
   it('保存失败应显示错误信息且弹窗不关闭', async () => {
-    const { dataService } = await import('@/services/dataService.js')
+    const { dataService } = await import('@/services/dataService')
     dataService.createMember.mockRejectedValueOnce(new Error('创建失败'))
 
     const wrapper = await mountMembersAdmin()

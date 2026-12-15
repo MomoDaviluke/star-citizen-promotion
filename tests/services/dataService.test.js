@@ -10,7 +10,7 @@ import { describe, it, expect, vi } from 'vitest'
 // 导致 stubEnv 晚于模块加载。改用动态 import 确保 stub 先生效。
 vi.stubEnv('VITE_USE_API', 'false')
 
-vi.mock('@/services/http.js', () => ({
+vi.mock('@/services/http', () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
@@ -24,8 +24,8 @@ vi.mock('@/services/http.js', () => ({
   }
 }))
 
-const { dataService } = await import('@/services/dataService.js')
-const { default: http } = await import('@/services/http.js')
+const { dataService } = await import('@/services/dataService')
+const { default: http } = await import('@/services/http')
 
 describe('数据服务', () => {
   it.each(['members', 'pilots', 'projects'])('管理端读取 %s 始终向 API 请求且不回退示例数据', async resource => {

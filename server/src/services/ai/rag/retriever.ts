@@ -1,3 +1,4 @@
+import logger from '../../../utils/logger.js'
 /**
  * @file Retriever 服务
  * @description pgvector 语义检索,top-k + metadata 过滤
@@ -25,7 +26,11 @@ export interface SearchOpts {
 export type PgQueryFn = (
   text: string,
   params?: unknown[]
-) => Promise<{ rows: any[] }>
+) => Promise<{ rows: Array<Omit<RetrievedChunk, 'sourceType' | 'sourceId' | 'similarity'> & {
+    source_type: string
+    source_id: string
+    similarity: number | string
+  }> }>
 
 export class Retriever {
   constructor(
@@ -78,7 +83,7 @@ export class Retriever {
     } catch {
       opts.signal?.throwIfAborted()
       // pgvector 不可用时降级为空结果(让上层用无 RAG 上下文回答)
-      console.error('[Retriever] 检索失败,降级为空结果')
+      logger.error('[Retriever] 检索失败,降级为空结果')
       return []
     }
   }

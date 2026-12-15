@@ -27,7 +27,7 @@ vi.mock('@/stores/auth', () => ({
   })
 }))
 
-import { useCalendarStore } from '@/stores/calendar.js'
+import { useCalendarStore } from '@/stores/calendar'
 import { calendarService } from '@/services/calendarService'
 
 const now = new Date()

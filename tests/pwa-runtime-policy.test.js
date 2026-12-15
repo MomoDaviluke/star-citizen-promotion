@@ -20,7 +20,7 @@ describe('PWA caching policy', () => {
   it('keeps Sentry out of the offline shell', () => {
     expect(build.rollupOptions.output.manualChunks('/node_modules/@sentry/vue/index.js')).toBe('vendor-sentry')
     expect(build.rollupOptions.output.manualChunks('/node_modules/@sentry-internal/replay/index.js')).toBe('vendor-sentry')
-    expect(build.rollupOptions.output.manualChunks('/src/services/sentrySdk.js')).toBe('vendor-sentry')
+    expect(build.rollupOptions.output.manualChunks('/src/services/sentrySdk.ts')).toBe('vendor-sentry')
     expect(workbox.globIgnores).toContain('**/vendor-sentry-*.js')
   })
 

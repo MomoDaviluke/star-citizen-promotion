@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Mock httpClient
-vi.mock('@/services/http.js', () => ({
+vi.mock('@/services/http', () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
@@ -25,8 +25,8 @@ vi.mock('@/utils/logger.js', () => ({
   })
 }))
 
-import httpClient from '@/services/http.js'
-import { fleetService, getFleet, getShip, createShip, updateShip, deleteShip, getFleetStats } from '@/services/fleetService.js'
+import httpClient from '@/services/http'
+import { fleetService, getFleet, getShip, createShip, updateShip, deleteShip, getFleetStats } from '@/services/fleetService'
 
 describe('fleetService', () => {
   beforeEach(() => {

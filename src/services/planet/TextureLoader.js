@@ -3,6 +3,9 @@
  * @description 预加载行星纹理图片，支持懒加载场景下的进入视口触发
  * @module services/planet/TextureLoader
  */
+import { createLogger } from '@/utils/logger.js'
+
+const logger = createLogger('TextureLoader')
 
 /**
  * 预加载单张图片
@@ -69,8 +72,7 @@ export class TextureLazyLoader {
         this.onChange(true)
       } catch (err) {
         // 预加载失败时保持未就绪，调用方可以回退到默认渐变
-        // eslint-disable-next-line no-console
-        console.warn('[TextureLoader] preload failed:', this.src, err)
+        logger.warn('preload failed:', this.src, err)
       }
       this.disconnect()
     }

@@ -42,7 +42,7 @@ function applyInitialTheme() {
 applyInitialTheme()
 
 // 导入错误报告服务，集成 Sentry 进行生产环境错误监控
-import { initErrorReporting } from './services/errorReporting.js'
+import { initErrorReporting } from './services/errorReporting'
 // 导入全局基础组件
 import BaseButton from './components/common/BaseButton.vue'
 import BaseCard from './components/common/BaseCard.vue'
@@ -52,7 +52,7 @@ import BaseTooltip from './components/common/BaseTooltip.vue'
 import { createLogger } from './utils/logger.js'
 import { vScrollReveal } from './directives/scrollReveal.js'
 import { vRipple } from './directives/ripple.js'
-import { useWebVitals } from './composables/useWebVitals.js'
+import { useWebVitals } from './composables/useWebVitals'
 const logger = createLogger('App')
 
 
@@ -77,7 +77,7 @@ app.use(pinia)
  *              httpOnly cookie 由浏览器自动携带，无需前端管理 Token
  *              必须在 pinia 注册之后、router 之前调用
  */
-import { useAuthStore } from './stores/auth.js'
+import { useAuthStore } from './stores/auth'
 const authStore = useAuthStore(pinia)
 authStore.initializeAuth()
 
@@ -160,7 +160,7 @@ app.config.errorHandler = (err, instance, info) => {
 
     // 动态导入 Sentry 进行错误上报（避免阻塞应用启动）
     if (import.meta.env.VITE_SENTRY_DSN) {
-      import('./services/errorReporting.js').then(({ captureException }) => {
+      import('./services/errorReporting').then(({ captureException }) => {
         captureException(error, {
           component: errorInfo.component,
           info,
@@ -202,7 +202,7 @@ app.mount('#app')
  *              vite-plugin-pwa 会在构建时注入 virtual:pwa-register/vue 虚拟模块
  */
 if (import.meta.env.PROD) {
-  import('./composables/usePwa.js').then(({ registerPWA }) => {
+  import('./composables/usePwa').then(({ registerPWA }) => {
     registerPWA()
   })
 }

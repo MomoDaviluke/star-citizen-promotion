@@ -4,7 +4,7 @@
  * @module load-tests/scenarios/l4-policy/rate-limit-verify
  */
 
-import { parseArgs, probe, buildUrl } from '../../lib/client.mjs'
+import { parseArgs, probe } from '../../lib/client.mjs'
 import { saveResult, appendSummary } from '../../lib/report.mjs'
 import { TARGETS, TEST_ACCOUNTS } from '../../config/targets.mjs'
 

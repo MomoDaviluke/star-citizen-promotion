@@ -12,7 +12,7 @@ const mockRouter = createRouter({
   ]
 })
 
-vi.mock('@/services/authService.js', () => ({
+vi.mock('@/services/authService', () => ({
   authService: {
     login: vi.fn(() => Promise.resolve({ success: true })),
     getProfile: vi.fn(() => Promise.resolve({ data: null })),

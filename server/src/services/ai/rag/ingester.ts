@@ -1,3 +1,4 @@
+import logger from '../../../utils/logger.js'
 /**
  * @file Ingester 服务
  * @description 知识入库:chunking → embed → 写 pgvector(幂等)
@@ -61,7 +62,7 @@ export class Ingester {
     try {
       embeddings = await this.embedder.embedBatch(chunks)
     } catch (err) {
-      console.error(
+      logger.error(
         `[Ingester] source=${item.sourceType}:${item.sourceId} embedding 失败,跳过(保留旧数据):`,
         (err as Error).message
       )
@@ -105,7 +106,7 @@ export class Ingester {
         await this.ingestSource(item)
         success++
       } catch (err) {
-        console.error(`[Ingester] ${item.sourceType}:${item.sourceId} 失败:`, (err as Error).message)
+        logger.error(`[Ingester] ${item.sourceType}:${item.sourceId} 失败:`, (err as Error).message)
         failed++
       }
     }

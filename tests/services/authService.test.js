@@ -5,11 +5,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { authService } from '@/services/authService.js'
-import httpClient from '@/services/http.js'
+import { authService } from '@/services/authService'
+import httpClient from '@/services/http'
 
 // Mock httpClient — 仅 mock 实际存在的 HTTP 方法
-vi.mock('@/services/http.js', () => ({
+vi.mock('@/services/http', () => ({
   default: {
     post: vi.fn(),
     get: vi.fn(),

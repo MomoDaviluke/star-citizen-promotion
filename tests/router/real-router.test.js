@@ -34,7 +34,7 @@ vi.mock('../views/admin/Settings.vue', () => ({ default: { template: '<div />' }
 vi.mock('../views/admin/Monitor.vue', () => ({ default: { template: '<div />' } }))
 
 // ---- 埋点 mock（afterEach 消费）----
-vi.mock('@/services/analyticsService.js', () => ({
+vi.mock('@/services/analyticsService', () => ({
   trackEvent: vi.fn()
 }))
 
@@ -43,7 +43,7 @@ let authState = { initialized: false, user: null }
 const initializeAuth = vi.fn(async () => {
   authState.initialized = true
 })
-vi.mock('@/stores/auth.js', () => ({
+vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({
     get user() { return authState.user },
     get initialized() { return authState.initialized },
@@ -53,7 +53,7 @@ vi.mock('@/stores/auth.js', () => ({
   })
 }))
 
-import { trackEvent } from '@/services/analyticsService.js'
+import { trackEvent } from '@/services/analyticsService'
 const router = (await import('@/router/index.js')).default
 
 function login(user) {

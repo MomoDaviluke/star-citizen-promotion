@@ -1,0 +1,162 @@
+.recruiter-terminal {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+  color: inherit;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  width: min(440px, calc(100vw - 3rem));
+  height: min(620px, calc(100vh - 3rem));
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-border-accent);
+  border-radius: var(--radius-md);
+  backdrop-filter: blur(var(--blur-header));
+  -webkit-backdrop-filter: blur(var(--blur-header));
+  box-shadow: var(--shadow-accent), 0 8px 40px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  transition:
+    width var(--motion-duration-slow) var(--motion-ease-out),
+    height var(--motion-duration-slow) var(--motion-ease-out),
+    right var(--motion-duration-slow) var(--motion-ease-out),
+    bottom var(--motion-duration-slow) var(--motion-ease-out),
+    border-radius var(--motion-duration-slow) var(--motion-ease-out);
+}
+
+.recruiter-terminal::backdrop {
+  background: transparent;
+}
+.recruiter-terminal.fullscreen {
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  border-color: var(--color-border-accent);
+}
+.terminal-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.chat-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.side-panel {
+  flex-shrink: 0;
+  width: 220px;
+  border-left: 1px solid var(--color-hud-line);
+  overflow-y: auto;
+}
+.terminal-enter-active,
+.terminal-leave-active {
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-out),
+    transform var(--motion-duration-normal) var(--motion-ease-out);
+}
+
+.terminal-leave-active {
+  pointer-events: none;
+}
+
+.terminal-enter-from,
+.terminal-leave-to {
+  opacity: 0;
+  transform: scale(0.96) translateY(8px);
+}
+@media (max-width: 880px), (max-width: 1024px) and (max-height: 500px) {
+  :global(html:has(.recruiter-terminal[open])) {
+    overflow: hidden;
+  }
+  .recruiter-terminal {
+    container-type: size;
+    --edge: 8px;
+    --color-bg-deep: #060f1a;
+    --color-bg-overlay: #0b1928;
+    --color-accent: #77edff;
+    --color-accent-bright: var(--color-accent);
+    --color-text-accent: var(--color-accent);
+    --color-text-body: #eaf7ff;
+    --color-text-label: #b3c7d9;
+    --color-text-dim: #a1b7cd;
+    --color-border-accent: #365467;
+    --color-border-subtle: #284254;
+    --color-highlight: #ffbc69;
+    --color-text-highlight: var(--color-highlight);
+    --color-hud-line: var(--color-border-subtle);
+    --font-data: var(--exp-sans);
+    border-radius: 16px;
+    transition: none;
+    box-shadow: 0 12px 48px rgb(0 0 0 / 40%);
+  }
+  [data-theme='light'] .recruiter-terminal {
+    --color-bg-deep: #eef6fa;
+    --color-bg-overlay: #fff;
+    --color-accent: #07546e;
+    --color-text-body: #142a37;
+    --color-text-label: #375565;
+    --color-text-dim: #466075;
+    --color-border-accent: #9ab5c7;
+    --color-border-subtle: #b8cfd9;
+    --color-highlight: #9a5100;
+  }
+  .recruiter-terminal::backdrop {
+    background: rgb(2 8 16 / 64%);
+  }
+  .recruiter-terminal.fullscreen {
+    --edge: 0px;
+    --panel-size: 100%;
+  }
+  .recruiter-terminal,
+  .recruiter-terminal.fullscreen {
+    inset: auto 0 calc(var(--keyboard-gap, 0px) + var(--edge));
+    margin-inline: auto;
+    width: min(var(--panel-size, 46rem), calc(100% - 2 * var(--edge)));
+    height: min(var(--panel-size, 46rem), calc(var(--visible-height, 100dvh) - 2 * var(--edge)));
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .recruiter-terminal > :deep(.hud-corner),
+  .recruiter-terminal > :deep(.scanline),
+  .terminal-body :deep(.chat-stream__header) {
+    display: none;
+  }
+  .terminal-body :deep(.chat-stream) {
+    overscroll-behavior: contain;
+    border: 0;
+  }
+  .terminal-body :deep(.chat-message__content) {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) {
+  .side-panel {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recruiter-terminal,
+  .recruiter-terminal.fullscreen {
+    transition: none;
+  }
+  .terminal-enter-active,
+  .terminal-leave-active {
+    transition: opacity 0.01ms linear;
+  }
+  .terminal-enter-from,
+  .terminal-leave-to {
+    transform: none;
+  }
+}

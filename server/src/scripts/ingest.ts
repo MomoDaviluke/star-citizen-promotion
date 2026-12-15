@@ -25,7 +25,7 @@ const { pgQuery, closePgPool } = await import('../services/ai/pgPool.js')
  *              (无 manufacturer/role 列,使用 ship+category 替代)
  */
 async function loadShips(): Promise<IngestItem[]> {
-  const rows = await query<any[]>(
+  const rows = await query<{ id: number; name: string; ship: string; category: string; description: string | null }[]>(
     'SELECT id, name, ship, category, description FROM ships'
   )
   return rows.map((row) => ({
@@ -40,7 +40,7 @@ async function loadShips(): Promise<IngestItem[]> {
  * 从 events 表加载即将开始的活动知识
  */
 async function loadEvents(): Promise<IngestItem[]> {
-  const rows = await query<any[]>(
+  const rows = await query<{ id: number; title: string; description: string | null; start_time: Date }[]>(
     'SELECT id, title, description, start_time FROM events WHERE start_time > NOW()'
   )
   return rows.map((row) => ({
@@ -55,7 +55,7 @@ async function loadEvents(): Promise<IngestItem[]> {
  * 从 settings 表加载公会信息
  */
 async function loadGuildInfo(): Promise<IngestItem[]> {
-  const rows = await query<any[]>(
+  const rows = await query<{ key: string; value: string }[]>(
     "SELECT `key`, `value` FROM settings WHERE `key` IN ('guild_name', 'guild_focus', 'guild_intro', 'join_requirements')"
   )
   const settings: Record<string, string> = {}
@@ -78,7 +78,7 @@ async function loadGuildInfo(): Promise<IngestItem[]> {
  */
 async function loadFaq(): Promise<IngestItem[]> {
   try {
-    const rows = await query<any[]>('SELECT id, question, answer FROM faq')
+    const rows = await query<{ id: number; question: string; answer: string }[]>('SELECT id, question, answer FROM faq')
     return rows.map((row) => ({
       sourceType: 'faq',
       sourceId: String(row.id),

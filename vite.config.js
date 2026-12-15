@@ -29,15 +29,31 @@ export default defineConfig(({ mode }) => {
    *              空字符串前缀表示加载所有环境变量（不限于 VITE_ 前缀）
    */
   const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const scopeIds = new Map()
 
   return {
+    // 仅裁剪 Sentry SDK 的开发调试日志，保留错误、追踪和 Replay。
+    define: mode === 'production' ? { __SENTRY_DEBUG__: false } : {},
     /**
      * Vite 插件配置
      * @description vue(): 提供 Vue 单文件组件（SFC）支持
      *              vueDevTools(): 仅在非生产环境启用 Vue DevTools 调试工具
      */
     plugins: [
-      vue(),
+      vue({
+        features: {
+          // 生产包缩短重复出现的 scoped CSS 标识，冲突时阻止构建。
+          componentIdGenerator(filepath, source, production, hash) {
+            if (!production) return hash(filepath)
+            const id = parseInt(hash(filepath + source), 16).toString(36).slice(-4)
+            if (scopeIds.has(id) && scopeIds.get(id) !== filepath) {
+              throw new Error('Scoped CSS ID collision: ' + filepath + ' / ' + scopeIds.get(id))
+            }
+            scopeIds.set(id, filepath)
+            return id
+          }
+        }
+      }),
       staticRoutePages(),
       ...(mode !== 'production' ? [vueDevTools()] : []),
       VitePWA({
@@ -191,8 +207,8 @@ export default defineConfig(({ mode }) => {
     build: {
       /** 目标浏览器环境，使用 ES 模块 */
       target: ['es2020', 'safari15'],
-      /** 使用 esbuild 进行代码压缩，速度更快 */
-      minify: 'esbuild',
+      /** 使用 Oxc 压缩代码 */
+      minify: 'oxc',
       /** 非生产环境生成 source map，便于调试 */
       sourcemap: mode !== 'production',
       /** esbuild 配置 */
@@ -211,7 +227,7 @@ export default defineConfig(({ mode }) => {
            * @description 将 Vue 核心库单独打包，利用浏览器缓存
            */
           manualChunks(id) {
-            if (id.includes('node_modules/@sentry') || id.endsWith('/src/services/sentrySdk.js')) {
+            if (id.includes('node_modules/@sentry') || id.endsWith('/src/services/sentrySdk.ts')) {
               return 'vendor-sentry'
             }
             if (id.includes('node_modules/vue') || id.includes('node_modules/vue-router')) {

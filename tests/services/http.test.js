@@ -11,7 +11,7 @@ const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
 // ---- Import after mock ------------------------------------------------
-const { httpClient } = await import('@/services/http.js')
+const { httpClient } = await import('@/services/http')
 
 // ---- Helper: build a mock Response-like object -----------------------
 function mockResponse({ ok, status = 200, body = null } = {}) {
@@ -32,7 +32,7 @@ describe('HTTP 客户端', () => {
     await expect(httpClient.get('/fleet')).rejects.toMatchObject({ requestId: 'req-1', traceId: 'a'.repeat(32) })
   })
   it('接口失败回报自动携带最近一次错误标识，不覆盖手填的其他请求', async () => {
-    const { reportIssue } = await import('@/services/monitorService.js')
+    const { reportIssue } = await import('@/services/monitorService')
     const headers = new Headers({ 'X-Request-ID': 'req-2', 'X-Trace-Id': 'b'.repeat(32) })
     mockFetch.mockResolvedValueOnce({ ...mockResponse({ status: 503 }), headers })
     await expect(httpClient.get('/stats')).rejects.toThrow()

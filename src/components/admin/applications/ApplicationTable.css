@@ -1,0 +1,204 @@
+.table-container {
+  background: var(--exp-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.data-table th {
+  background: rgba(95, 169, 255, 0.08);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-text-dim);
+}
+
+.data-table td {
+  font-size: 0.9rem;
+}
+
+.data-table tbody tr:hover {
+  background: rgba(95, 169, 255, 0.05);
+}
+
+.applicant-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.applicant-name {
+  font-weight: 500;
+}
+
+.applicant-discord {
+  font-size: 0.75rem;
+  color: var(--color-text-dim);
+}
+
+.email-link {
+  color: var(--color-highlight);
+}
+
+.experience-preview {
+  font-size: 0.85rem;
+  color: var(--color-text-dim);
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 3px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.status-pending {
+  background: rgba(255, 159, 67, 0.15);
+  color: var(--color-status-warning);
+}
+
+.status-approved {
+  background: rgba(78, 205, 196, 0.15);
+  color: var(--color-status-online);
+}
+
+.status-rejected {
+  background: rgba(255, 107, 107, 0.15);
+  color: var(--color-status-danger);
+}
+
+.action-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.btn-sm {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.7rem;
+}
+
+.btn-success {
+  background: rgba(78, 205, 196, 0.2);
+  border-color: var(--color-status-online);
+  color: var(--color-status-online);
+}
+
+.btn-danger {
+  background: rgba(255, 107, 107, 0.2);
+  border-color: var(--color-status-danger);
+  color: var(--color-status-danger);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 3rem;
+  color: var(--color-text-dim);
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.page-info {
+  font-size: 0.85rem;
+  color: var(--color-text-dim);
+}
+@media (max-width: 1100px) {
+
+  .table-container {
+    border: 0;
+    background: transparent;
+  }
+
+  .data-table tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .data-table thead {
+    display: none;
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .data-table tr {
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--exp-surface);
+  }
+
+  .data-table td {
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--color-border);
+    text-align: right;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1rem;
+  }
+
+  .data-table td > * {
+    min-width: 0;
+  }
+
+  .data-table td::before {
+    content: attr(data-label);
+    margin-right: auto;
+    font-weight: 600;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--color-text-dim);
+  }
+
+  .data-table td:first-child {
+    border-bottom: 1px solid var(--color-border);
+    background: rgba(95, 169, 255, 0.05);
+  }
+
+  .action-buttons {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+  }
+
+  .action-buttons .btn-sm {
+    padding: 0.5rem 0.75rem;
+    min-height: 44px;
+    font-size: 0.8rem;
+  }
+
+  .pagination {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .pagination .btn-sm {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+  }
+}

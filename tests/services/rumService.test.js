@@ -24,7 +24,7 @@ describe('rumService', () => {
     global.navigator = { sendBeacon }
     global.fetch = vi.fn()
 
-    const { sendRumBeacon } = await import('@/services/rumService.js')
+    const { sendRumBeacon } = await import('@/services/rumService')
     const payload = { metric: 'LCP', value: 1200 }
 
     await sendRumBeacon(payload)
@@ -45,7 +45,7 @@ describe('rumService', () => {
     global.navigator = { sendBeacon }
     global.fetch = vi.fn(() => Promise.resolve({ ok: true }))
 
-    const { sendRumBeacon } = await import('@/services/rumService.js')
+    const { sendRumBeacon } = await import('@/services/rumService')
     const payload = { metric: 'CLS', value: 0.05 }
 
     await sendRumBeacon(payload)
@@ -65,7 +65,7 @@ describe('rumService', () => {
     global.navigator = {}
     global.fetch = vi.fn(() => Promise.resolve({ ok: true }))
 
-    const { sendRumBeacon } = await import('@/services/rumService.js')
+    const { sendRumBeacon } = await import('@/services/rumService')
     await sendRumBeacon({ metric: 'FCP', value: 800 })
 
     expect(global.fetch).toHaveBeenCalledTimes(1)
@@ -79,7 +79,7 @@ describe('rumService', () => {
     global.navigator = {}
     global.fetch = vi.fn(() => Promise.reject(new Error('network down')))
 
-    const { sendRumBeacon } = await import('@/services/rumService.js')
+    const { sendRumBeacon } = await import('@/services/rumService')
 
     await expect(sendRumBeacon({ metric: 'INP', value: 120 })).resolves.toBeUndefined()
   })
@@ -88,7 +88,7 @@ describe('rumService', () => {
     global.navigator = {}
     global.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500 }))
 
-    const { sendRumBeacon } = await import('@/services/rumService.js')
+    const { sendRumBeacon } = await import('@/services/rumService')
 
     await expect(sendRumBeacon({ metric: 'TTFB', value: 50 })).resolves.toBeUndefined()
   })

@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Mock httpClient
-vi.mock('@/services/http.js', () => ({
+vi.mock('@/services/http', () => ({
   default: {
     get: vi.fn(),
     getBlob: vi.fn(),
@@ -26,8 +26,8 @@ vi.mock('@/utils/logger.js', () => ({
   })
 }))
 
-import httpClient from '@/services/http.js'
-import { calendarService, getEvents, getEvent, createEvent, updateEvent, deleteEvent, joinEvent, leaveEvent, exportCalendar } from '@/services/calendarService.js'
+import httpClient from '@/services/http'
+import { calendarService, getEvents, getEvent, createEvent, updateEvent, deleteEvent, joinEvent, leaveEvent, exportCalendar } from '@/services/calendarService'
 
 describe('calendarService', () => {
   beforeEach(() => {

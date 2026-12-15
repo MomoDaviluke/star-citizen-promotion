@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { dataService } from '@/services/dataService.js'
+import { dataService } from '@/services/dataService'
 import { createRouter, createWebHistory } from 'vue-router'
 
 const mockRouter = createRouter({
@@ -8,7 +8,7 @@ const mockRouter = createRouter({
   routes: [{ path: '/', name: 'home', component: { template: '<div>Home</div>' } }]
 })
 
-vi.mock('@/services/dataService.js', () => ({
+vi.mock('@/services/dataService', () => ({
   dataService: {
     getStats: vi.fn(() => Promise.resolve({ success: true, data: { stats: [] }, summary: {} })),
     getApplications: vi.fn(() => Promise.resolve({ success: true, data: [] })),
@@ -16,7 +16,7 @@ vi.mock('@/services/dataService.js', () => ({
   }
 }))
 
-vi.mock('@/services/authService.js', () => ({
+vi.mock('@/services/authService', () => ({
   authService: {
     getUser: vi.fn(() => ({ id: '1', role: 'admin' })),
     isAuthenticated: vi.fn(() => true)

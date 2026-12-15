@@ -17,12 +17,12 @@ vi.mock('web-vitals', () => ({
   onTTFB: vi.fn((cb) => { mockCallbacks.onTTFB = cb })
 }))
 
-vi.mock('@/services/rumService.js', () => ({
+vi.mock('@/services/rumService', () => ({
   sendRumBeacon: vi.fn()
 }))
 
-import { useWebVitals } from '@/composables/useWebVitals.js'
-import { sendRumBeacon } from '@/services/rumService.js'
+import { useWebVitals } from '@/composables/useWebVitals'
+import { sendRumBeacon } from '@/services/rumService'
 
 describe('useWebVitals', () => {
   beforeEach(() => {

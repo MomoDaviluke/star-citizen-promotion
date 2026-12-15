@@ -10,7 +10,7 @@
 
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { ANIMATION_CONFIGS } from '../composables/useGSAPReveal.js'
+import { ANIMATION_CONFIGS } from '../composables/useGSAPReveal'
 
 gsap.registerPlugin(ScrollTrigger)
 

@@ -10,7 +10,7 @@ describe('usePwa', () => {
 
   beforeEach(async () => {
     vi.resetModules()
-    const mod = await import('../../src/composables/usePwa.js')
+    const mod = await import('../../src/composables/usePwa')
     usePwa = mod.usePwa
   })
 

@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-15（Phase E5）
+> **最后更新**: 2026-12-15（Phase E6-A）
 > **当前版本**: v1.9.0（V6 发布候选基线）
-> **当前阶段**: Phase E5 可观测性与契约治理已完成本地验收。未推送、未部署。
+> **当前阶段**: Phase E6-A（E6.1、E6.2）已完成本地验收。下一批单独推进 E6-B（E6.3）。未推送、未部署。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -20,6 +20,9 @@
 - **安全**: JWT httpOnly cookie + helmet + 速率限制 + metrics IP 白名单
 
 ## 当前进度（2026-12-15）
+
+- [x] E6.1 V6 日历、监控、招募终端、申请管理分别缩至 177、133、220、82 行。拆出 13 个子组件，新增日历、监控、申请管理与视口同步组合函数。前后端 ESLint 启用 `--max-warnings=0`，CI 沿用两端 npm 脚本。CSS 变量检查无断链，另有 2 处既有 `--accent` 废弃别名提示。
+- [x] E6.2 `npm run types:generate` 从 OpenAPI 生成 78 个 DTO 和响应信封。服务、Store、组合函数顶层模块迁至 TS，`vue-tsc --noEmit` 严格检查通过。隔离环境下 Vitest 73 文件 824 条、Jest 91 套件 967 条、Chromium mock 115 条通过，两端 lint、类型检查、构建通过，生产审计各 0 漏洞。对比 f011ebe，dist/assets 顶层文件由 1,076,805 降至 1,060,885 字节，预缓存 1022.12 → 1021.09 KiB，sw.js 无 Sentry / Replay 引用。
 
 - [x] E5.1 Node 22 和 24 实测本地 OTLP/HTTP JSON、MySQL 8、Redis 7。GET /api/settings 的 HTTP → Express → mysql.query / redis.cache 父子关系、W3C 上游、响应头和 Winston JSON 关联一致。未配置端点时不加载 SDK 和 exporter。前端接口失败回报仅保留最近五分钟的标识。
 - [x] E5.2 Prometheus 3.5 抓取 up=1，8 类指标均有样本。promtool 校验 10 条告警和 16 个仪表盘查询。LLM 使用模拟 Provider，未调用外部模型。Worker 无 HTTP 端口，抓取示例默认关闭。部署需放行抓取地址，并通过 node_exporter 等提供 backup_last_success_timestamp_seconds，缺失会告警。未连接线上 Grafana 或通知渠道。
@@ -152,6 +155,7 @@ npm run dev
 
 | 日期 | 决策 | 理由 |
 |------|------|------|
+| 2026-12-15 | E6-A 共享 OpenAPI 类型，保留 JS 页面渐进迁移。生产构建用 Oxc、带冲突检测的短作用域 ID，移除 Sentry SDK 调试日志 | 编译期共享接口，生成物防漂移。控制组件拆分开销，保留 Sentry 独立按需加载。 |
 | 2026-12-15 | E5 用按需加载的 NodeTracerProvider 和显式异步 Span，独立 Prometheus 注册表，Zod 共用契约生成器 | 避免 ESM 加载顺序和连接池循环依赖，禁用时省去导出与 SQL 脱敏开销。只导出服务端定义的路由标签，生成文件固定 LF，便于跨平台校验。 |
 | 2026-12-15 | 仅已发布清单可恢复，加密清单用独立派生密钥认证。WS 绑定稳定 token_family 并兼容 sid | 避免半批次被选中及会话清理后设备撤销失效 |
 | 2026-12-15 | E4 备份镜像复用只读 checkSchema 与迁移文件，远端强制加密。公网只读查询显式选池，V6 图鉴只作种子、规格和离线展示 | 防止还原时自动补迁移掩盖损坏，避免复制延迟影响写入结果和静态列表覆盖后台数据 |
@@ -185,6 +189,10 @@ npm run dev
 | 2026-08-31 | MCP 两阶段生成：决策轮 maxTokens=300 非流式快速判断，最终轮才流式 | 决策只需容纳"调用哪个工具"，小输出降低成本与延迟；最终流式保证首 token 体验；无工具时完全跳过决策轮省一次调用 |
 | 2026-08-31 | MCP 传输抽象为 McpTransport 接口 + InProcessTransport 默认实现 | 进程内直连零网络开销；未来拆独立 MCP 进程只换 transport，Agent 代码不变；与 Notifier/仓储 deps 注入惯例一致 |
 | 2026-08-31 | 工具级错误走 result.isError、方法级错误走 JSON-RPC error 双层错误模型 | MCP 规范要求：业务失败是"合法结果"，LLM 可读可解释；协议错误才中断。工具执行失败回填错误文本让 LLM 自行向用户解释，对话不中断 |
+
+## Lessons Learned（2026-12-15 E6-A）
+
+- QUAL-E6：迁移到 TS 时，CSS 变量扫描也要覆盖组合函数中的 setProperty。列表兼容层须保留空响应与未包装实体的旧行为。对生成文件同时检查逐行导出和实际类型导入，避免生成结果与快照同时出错。
 
 ## Lessons Learned（2026-12-15 E5）
 
@@ -291,6 +299,7 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-15 | E6-A 拆分 4 个 V6 视图，迁移核心 TS 模块，加入 OpenAPI 生成脚本、类型声明、组件和 Chromium 回归。更新 Vite、CSS 扫描、两端 lint 门禁、RAG 日志和数据行类型。 |
 | 2026-12-15 | E5 新增 server/src/observability、contracts、生成脚本、docs/openapi.json、deploy/observability 与测试。更新 API/Worker 生命周期、数据访问、业务指标、错误关联与环境示例，移除 swagger-jsdoc 依赖。 |
 | 2026-12-15 | Checkpoint 2 新增 backup/manifest.mjs 与回归，更新备份、调度、恢复、Compose、容灾手册、会话与 WS 总线、副本探测、跨标签刷新及舰队快照。保持 19 条迁移。 |
 | 2026-12-15 | E4 新增备份调度、加密上传、恢复验证、容灾手册和舰库种子。更新镜像、Compose、证书权限、读池、服务查询、V6 展示与测试。 |

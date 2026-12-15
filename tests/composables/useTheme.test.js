@@ -30,7 +30,7 @@ describe('useTheme', () => {
 
     // 因为 currentTheme 是模块级单例，需要重新导入以重置
     vi.resetModules()
-    const mod = await import('../../src/composables/useTheme.js')
+    const mod = await import('../../src/composables/useTheme')
     useTheme = mod.useTheme
     THEME_DARK = mod.THEME_DARK
     THEME_LIGHT = mod.THEME_LIGHT
