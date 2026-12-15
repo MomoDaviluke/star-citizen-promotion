@@ -1,8 +1,8 @@
 # 项目记忆（project_memory.md）
 
-> **最后更新**: 2026-12-15（Phase E1–E6 全部完结 · Checkpoint 3 终审闭合）
+> **最后更新**: 2026-12-16（GitHub 主页视觉美化、About 描述/标签同步与 `github-social-preview.png` 收口）
 > **当前版本**: v1.9.0（V6 企业级发布候选基线）
-> **当前阶段**: Phase E1 → E6 全部开发、独立评审与本地收口验收完成；待授权推送 `origin/main`、远端 CI、外部联调与预发布审批。未推送、未部署。
+> **当前阶段**: Phase E1 → E6 全部开发、独立评审、本地收口验收及 `origin/main`（`9d47291`）远端 CI 8/8 Job 全绿通过，GitHub 仓库主页与展示资产已对齐；待外部联调、Social Preview 网页上传与预发布部署审批。
 
 ## 知识库（可复用长期记忆入口）
 
@@ -307,6 +307,8 @@ npm run dev
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-16 | 美化 GitHub 主页视觉呈现与仓库元数据：更新 GitHub About 描述与 15 个 Topics；同步升级 `docs/assets/readme-hero.svg` 实测水位（`V6 · ENTERPRISE READY`、`1,800 + 115 E2E`、`0 High CVE · 0 Leaks`、`OTel · OpenAPI 3.1`、`RAG+MCP · Helm K8s`）；通过 Playwright Chromium 生成 `1280×640` 的 `docs/assets/github-social-preview.png`；重构 `README.md` 为居中分组徽章、2×2 核心亮点卡片、2×2 V6 实机画廊与折叠次级细节，并核验 Mermaid 语法与全链接 0 断链。 |
+| 2026-12-15 | 远端 CI 修复与全绿验收（`origin/main` @ `9d47291`，Run `49550896817` 8/8 Job 全过）：① `ac7d333` 为 `ci.yml` Gitleaks 补充 `--verbose --log-opts="HEAD"`，仅扫描 `HEAD` 可达 65 提交（避开 `backup/pre-rebuild-20260728` 等历史归档引用），0 泄露；② `8052fff` 修复 `e2e-test` 写入 `GITHUB_ENV` 的 `DB_SERVER_PUBLIC_KEY` 多行定界符缺少前置换行；③ `9d47291` 将 `e2e-test` Runner 固定为 `ubuntu-24.04` 适配 Playwright 1.58.2（真实后端 E2E 2 passed、Mock E2E 115 passed）。 |
 | 2026-12-15 | 同步升级根目录 `README.md`：刷新 Phase E1–E6 实测质量基线（1,800 单测 / 115 E2E / 0 警告 / Trivy 0 高危），升级总体架构 Mermaid 图并补齐容灾高可用、零信任安全、OTel 可观测性、OpenAPI 3.1 与 Helm/Compose 双轨交付矩阵。 |
 | 2026-12-15 | Checkpoint 3 终审修复（MF-1..3 / SF-1..4 / N1..4）：新增最小 `migrate` 镜像与 `routeLabel.ts`，加固 Helm ConfigMap 密钥防遮蔽与 OpenAPI 分页/Alert 契约，修复 `ShipDetail.test.js` 双环境回归与 SLO 缺失样本拒批，`backup.sh` 输出成功时间戳，`docker-compose.test.yml` 与观测配置补齐。 |
 | 2026-12-15 | E6-B 新增 deploy/helm/stellar-nexus、deploy/trivy、release.yml、release-helm.sh、部署回归及 SLO_RELEASE_GATE.md。压测记录实际 P95、5xx 和 RSS，按摘要生成准入报告。 |

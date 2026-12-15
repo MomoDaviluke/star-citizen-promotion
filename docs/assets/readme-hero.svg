@@ -1,24 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-labelledby="hero-title hero-desc">
-  <title id="hero-title">第四舰队 · STELLAR NEXUS — Star Citizen 全栈宣传与 AI 招募门户</title>
-  <desc id="hero-desc">深空舷窗视觉横幅，展示 Vue 3 + Express TS + pgvector RAG + MCP 全栈架构与核心实测指标</desc>
+  <title id="hero-title">第四舰队 · STELLAR NEXUS — 企业级全栈星际公民舰队门户</title>
+  <desc id="hero-desc">深空舷窗视觉横幅：V6 Enterprise Ready，1,800 单元测试 + 115 E2E，Zero-Trust RBAC，OpenTelemetry，S3 DR 与 Compose/Helm K8s 双轨交付</desc>
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#020710"/>
       <stop offset="52%" stop-color="#071526"/>
       <stop offset="100%" stop-color="#0b2238"/>
     </linearGradient>
-    <radialGradient id="glowCyan" cx="78%" cy="46%" r="44%">
-      <stop offset="0%" stop-color="#6cecff" stop-opacity="0.28"/>
-      <stop offset="48%" stop-color="#2ea8d6" stop-opacity="0.10"/>
+    <radialGradient id="glowCyan" cx="79%" cy="48%" r="45%">
+      <stop offset="0%" stop-color="#6cecff" stop-opacity="0.30"/>
+      <stop offset="48%" stop-color="#2ea8d6" stop-opacity="0.11"/>
       <stop offset="100%" stop-color="#030810" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowAmber" cx="18%" cy="88%" r="36%">
-      <stop offset="0%" stop-color="#ffaa5c" stop-opacity="0.14"/>
+    <radialGradient id="glowAmber" cx="16%" cy="88%" r="36%">
+      <stop offset="0%" stop-color="#ffaa5c" stop-opacity="0.15"/>
       <stop offset="100%" stop-color="#030810" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="blade" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#7bf0ff" stop-opacity="0"/>
-      <stop offset="45%" stop-color="#7bf0ff" stop-opacity="0.85"/>
+      <stop offset="45%" stop-color="#7bf0ff" stop-opacity="0.88"/>
       <stop offset="100%" stop-color="#d8fbff" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="accentRule" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -27,12 +27,16 @@
       <stop offset="100%" stop-color="#4ba7ff" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="ringStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#8bf4ff" stop-opacity="0.8"/>
-      <stop offset="55%" stop-color="#3a89c9" stop-opacity="0.3"/>
-      <stop offset="100%" stop-color="#ffba6b" stop-opacity="0.65"/>
+      <stop offset="0%" stop-color="#8bf4ff" stop-opacity="0.85"/>
+      <stop offset="55%" stop-color="#3a89c9" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#ffba6b" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="pillBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0c2238" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#071626" stop-opacity="0.95"/>
     </linearGradient>
     <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#7bf0ff" stroke-opacity="0.06" stroke-width="1"/>
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#7bf0ff" stroke-opacity="0.065" stroke-width="1"/>
     </pattern>
     <clipPath id="frameClip">
       <rect x="0" y="0" width="1280" height="360" rx="16"/>
@@ -68,36 +72,36 @@
     </g>
 
     <!-- Right Viewport / Orbital Telemetry Emblem -->
-    <g transform="translate(1005, 174)">
+    <g transform="translate(1025, 178)">
       <!-- Outer Orbital Rings -->
-      <circle r="138" fill="none" stroke="url(#ringStroke)" stroke-width="1.2" stroke-dasharray="10 6"/>
-      <circle r="112" fill="none" stroke="#7bf0ff" stroke-opacity="0.24" stroke-width="1"/>
-      <circle r="84" fill="#071a2f" fill-opacity="0.62" stroke="#7bf0ff" stroke-opacity="0.45" stroke-width="1.4"/>
-      <circle r="54" fill="none" stroke="#ffba6b" stroke-opacity="0.42" stroke-width="1" stroke-dasharray="3 5"/>
+      <circle r="136" fill="none" stroke="url(#ringStroke)" stroke-width="1.2" stroke-dasharray="10 6"/>
+      <circle r="110" fill="none" stroke="#7bf0ff" stroke-opacity="0.26" stroke-width="1"/>
+      <circle r="82" fill="#071a2f" fill-opacity="0.66" stroke="#7bf0ff" stroke-opacity="0.48" stroke-width="1.4"/>
+      <circle r="52" fill="none" stroke="#ffba6b" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 5"/>
 
       <!-- Crosshair Axes -->
-      <line x1="-156" y1="0" x2="-92" y2="0" stroke="#7bf0ff" stroke-opacity="0.4" stroke-width="1"/>
-      <line x1="92" y1="0" x2="156" y2="0" stroke="#7bf0ff" stroke-opacity="0.4" stroke-width="1"/>
-      <line x1="0" y1="-154" x2="0" y2="-92" stroke="#7bf0ff" stroke-opacity="0.4" stroke-width="1"/>
-      <line x1="0" y1="92" x2="0" y2="154" stroke="#7bf0ff" stroke-opacity="0.4" stroke-width="1"/>
+      <line x1="-152" y1="0" x2="-90" y2="0" stroke="#7bf0ff" stroke-opacity="0.42" stroke-width="1"/>
+      <line x1="90" y1="0" x2="152" y2="0" stroke="#7bf0ff" stroke-opacity="0.42" stroke-width="1"/>
+      <line x1="0" y1="-150" x2="0" y2="-90" stroke="#7bf0ff" stroke-opacity="0.42" stroke-width="1"/>
+      <line x1="0" y1="90" x2="0" y2="150" stroke="#7bf0ff" stroke-opacity="0.42" stroke-width="1"/>
 
       <!-- Orbital Waypoint Dots -->
-      <circle cx="96" cy="-56" r="4" fill="#7bf0ff"/>
-      <circle cx="96" cy="-56" r="9" fill="#7bf0ff" fill-opacity="0.22"/>
-      <circle cx="-102" cy="48" r="3.2" fill="#ffba6b"/>
-      <circle cx="-102" cy="48" r="7.5" fill="#ffba6b" fill-opacity="0.20"/>
+      <circle cx="95" cy="-55" r="4" fill="#7bf0ff"/>
+      <circle cx="95" cy="-55" r="9" fill="#7bf0ff" fill-opacity="0.22"/>
+      <circle cx="-100" cy="47" r="3.2" fill="#ffba6b"/>
+      <circle cx="-100" cy="47" r="7.5" fill="#ffba6b" fill-opacity="0.20"/>
 
       <!-- Center Wing / Delta Mark -->
-      <polygon points="0,-34 26,18 0,7 -26,18" fill="none" stroke="#b9f8ff" stroke-width="2" stroke-linejoin="round"/>
-      <polygon points="0,-20 12,8 0,2 -12,8" fill="#7bf0ff" fill-opacity="0.88"/>
+      <polygon points="0,-33 25,18 0,7 -25,18" fill="none" stroke="#b9f8ff" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="0,-19 11,8 0,2 -11,8" fill="#7bf0ff" fill-opacity="0.90"/>
 
       <!-- Telemetry Labels -->
-      <text x="0" y="42" text-anchor="middle" fill="#8fdcff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" letter-spacing="3">SEC-04 // HANGAR</text>
-      <text x="0" y="-122" text-anchor="middle" fill="#6aa5c7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" letter-spacing="2.2">STANTON · PYRO</text>
+      <text x="0" y="40" text-anchor="middle" fill="#9de4ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" letter-spacing="2.6">SEC-04 // HANGAR</text>
+      <text x="0" y="-119" text-anchor="middle" fill="#7ab8db" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" letter-spacing="2.2">STANTON · PYRO</text>
     </g>
 
     <!-- HUD Corner Brackets -->
-    <g stroke="#7bf0ff" stroke-opacity="0.55" stroke-width="1.5" fill="none">
+    <g stroke="#7bf0ff" stroke-opacity="0.60" stroke-width="1.5" fill="none">
       <path d="M 24 44 L 24 24 L 44 24"/>
       <path d="M 1236 24 L 1256 24 L 1256 44"/>
       <path d="M 24 316 L 24 336 L 44 336"/>
@@ -105,52 +109,53 @@
     </g>
 
     <!-- Left Content Column -->
-    <g transform="translate(64, 62)">
+    <g transform="translate(62, 56)">
       <!-- Eyebrow Tag -->
-      <rect x="0" y="0" width="302" height="26" rx="4" fill="#0d263e" stroke="#7bf0ff" stroke-opacity="0.38" stroke-width="1"/>
-      <circle cx="14" cy="13" r="3.5" fill="#4ef2b8"/>
-      <text x="27" y="17" fill="#9defff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1.6">V6 RELEASE CANDIDATE · FULLSTACK</text>
+      <rect x="0" y="0" width="334" height="27" rx="5" fill="#0d263e" stroke="#7bf0ff" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="16" cy="13.5" r="5.5" fill="#4ef2b8" fill-opacity="0.22"/>
+      <circle cx="16" cy="13.5" r="3.2" fill="#4ef2b8"/>
+      <text x="30" y="17.5" fill="#aef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1.6">V6 · ENTERPRISE READY · FULLSTACK</text>
 
       <!-- Main Title -->
-      <text x="0" y="92" fill="#f3faff" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" font-size="52" font-weight="700" letter-spacing="-0.5">第四舰队</text>
+      <text x="0" y="92" fill="#f5fbff" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" font-size="52" font-weight="700" letter-spacing="-0.5">第四舰队</text>
       <text x="228" y="92" fill="#7bf0ff" font-family="'Segoe UI', system-ui, sans-serif" font-size="38" font-weight="300" letter-spacing="4">STELLAR NEXUS</text>
 
       <!-- Accent Rule -->
-      <rect x="0" y="110" width="520" height="2" fill="url(#accentRule)"/>
+      <rect x="0" y="110" width="540" height="2" fill="url(#accentRule)"/>
 
       <!-- Subtitle -->
-      <text x="0" y="146" fill="#c7dcef" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" font-size="18.5" font-weight="400">
-        《星际公民》玩家组织全栈门户 · 电影级舷窗交互 × AI 招募官 × MCP 协议
+      <text x="0" y="145" fill="#d4e6f7" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" font-size="18.5" font-weight="400">
+        企业级全栈星际公民舰队门户 · 穿过舷窗交互 × RAG+MCP × 零信任容灾
       </text>
-      <text x="0" y="174" fill="#89a8c4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="0.4">
-        Vue 3 · Vite 8 · Express 4 TS · MySQL 8 · pgvector RAG · Redis 7 · Docker · Nginx
+      <text x="0" y="173" fill="#92b3cf" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" letter-spacing="0.4">
+        Vue 3/TS · Express 4 · pgvector RAG · MCP · Zero-Trust RBAC · OTel · S3 DR · Helm K8s
       </text>
 
       <!-- Bottom Engineering Metrics Strip -->
-      <g transform="translate(0, 206)">
+      <g transform="translate(0, 204)">
         <!-- Pill 1 -->
-        <rect x="0" y="0" width="168" height="46" rx="6" fill="#091b2e" stroke="#2c597a" stroke-width="1"/>
-        <text x="14" y="18" fill="#789ab8" font-family="ui-monospace, Consolas, monospace" font-size="10" letter-spacing="1">TESTS PASSED</text>
-        <text x="14" y="36" fill="#e9f8ff" font-family="ui-monospace, Consolas, monospace" font-size="14" font-weight="700">1,660 + 111 E2E</text>
+        <rect x="0" y="0" width="186" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <text x="14" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">TESTS (UNIT · E2E)</text>
+        <text x="14" y="37" fill="#eef9ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">1,800 + 115 E2E</text>
 
         <!-- Pill 2 -->
-        <rect x="180" y="0" width="150" height="46" rx="6" fill="#091b2e" stroke="#2c597a" stroke-width="1"/>
-        <text x="194" y="18" fill="#789ab8" font-family="ui-monospace, Consolas, monospace" font-size="10" letter-spacing="1">PROD BUNDLE</text>
-        <text x="194" y="36" fill="#7bf0ff" font-family="ui-monospace, Consolas, monospace" font-size="14" font-weight="700">11.2 MB (-67%)</text>
+        <rect x="198" y="0" width="184" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <text x="212" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">ZERO-TRUST &amp; TRIVY</text>
+        <text x="212" y="37" fill="#4ef2b8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">0 High CVE · 0 Leaks</text>
 
         <!-- Pill 3 -->
-        <rect x="342" y="0" width="146" height="46" rx="6" fill="#091b2e" stroke="#2c597a" stroke-width="1"/>
-        <text x="356" y="18" fill="#789ab8" font-family="ui-monospace, Consolas, monospace" font-size="10" letter-spacing="1">SECURITY AUDIT</text>
-        <text x="356" y="36" fill="#4ef2b8" font-family="ui-monospace, Consolas, monospace" font-size="14" font-weight="700">0 High CVE</text>
+        <rect x="394" y="0" width="174" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <text x="408" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">OBSERVABILITY &amp; API</text>
+        <text x="408" y="37" fill="#7bf0ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">OTel · OpenAPI 3.1</text>
 
         <!-- Pill 4 -->
-        <rect x="500" y="0" width="164" height="46" rx="6" fill="#091b2e" stroke="#2c597a" stroke-width="1"/>
-        <text x="514" y="18" fill="#789ab8" font-family="ui-monospace, Consolas, monospace" font-size="10" letter-spacing="1">MCP PROTOCOL</text>
-        <text x="514" y="36" fill="#ffba6b" font-family="ui-monospace, Consolas, monospace" font-size="14" font-weight="700">JSON-RPC 2.0</text>
+        <rect x="580" y="0" width="178" height="48" rx="6" fill="url(#pillBg)" stroke="#31658a" stroke-width="1"/>
+        <text x="594" y="18" fill="#89acc9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.9">AI &amp; DELIVERY</text>
+        <text x="594" y="37" fill="#ffba6b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">RAG+MCP · Helm K8s</text>
       </g>
     </g>
 
-    <!-- Outer Subtle Border -->
-    <rect x="0.75" y="0.75" width="1278.5" height="358.5" rx="15.5" fill="none" stroke="#7bf0ff" stroke-opacity="0.26" stroke-width="1.5"/>
+    <!-- Outer Crisp Border (sharp in both GitHub light & dark themes) -->
+    <rect x="0.75" y="0.75" width="1278.5" height="358.5" rx="15.5" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5"/>
   </g>
 </svg>
