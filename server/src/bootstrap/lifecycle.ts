@@ -18,6 +18,8 @@ interface Hooks {
   exit?: (code: number) => void
   closeWebSocket: Stop
   stopAudit: Stop
+  stopSessions?: Stop
+  closeMail?: Stop
   stopMonitor: Stop
   closePool: Stop
   closePgPool: Stop
@@ -61,10 +63,10 @@ export function registerLifecycle(server: HttpServer | null, hooks: Hooks) {
     timer.unref()
 
     const steps = { streams: closeActiveStreams, ws: hooks.closeWebSocket, http: drainHttp,
-      audit: hooks.stopAudit, monitor: hooks.stopMonitor, mysql: hooks.closePool, pg: hooks.closePgPool, redis: hooks.closeRedis }
+      audit: hooks.stopAudit, sessions: hooks.stopSessions, mail: hooks.closeMail, monitor: hooks.stopMonitor, mysql: hooks.closePool, pg: hooks.closePgPool, redis: hooks.closeRedis }
     for (const [resource, stop] of Object.entries(steps)) {
       try {
-        await stop()
+        await stop?.()
       } catch {
         code = 1
         logger.error('关闭资源失败', { resource })

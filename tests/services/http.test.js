@@ -44,6 +44,30 @@ describe('HTTP 客户端', () => {
     expect(mockFetch.mock.calls[1][0]).toBe('/api/v1/auth/refresh')
   })
 
+  it('同一刷新失败时静默请求不会屏蔽其他调用者', async () => {
+    const expired = vi.fn()
+    window.addEventListener('auth:session-expired', expired)
+    try {
+      mockFetch.mockResolvedValue(mockResponse({ status: 401, body: {} }))
+      await Promise.allSettled([httpClient.get('/auth/me'), httpClient.get('/profile')])
+      expect(expired).toHaveBeenCalledTimes(1)
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+    } finally { window.removeEventListener('auth:session-expired', expired) }
+  })
+
+  it('锁内刷新遇到竞态时只重试原请求', async () => {
+    const request = vi.fn((_, run) => run())
+    vi.stubGlobal('navigator', { locks: { request } })
+    try {
+      mockFetch.mockResolvedValueOnce(mockResponse({ status: 401, body: {} }))
+        .mockResolvedValueOnce(mockResponse({ status: 409, body: { code: 'CONCURRENT_REFRESH' } }))
+        .mockResolvedValueOnce(mockResponse({ ok: true, body: { success: true } }))
+      await expect(httpClient.get('/profile')).resolves.toEqual({ success: true })
+      expect(request).toHaveBeenCalledWith('stellar-auth-refresh', expect.any(Function))
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+    } finally { vi.unstubAllGlobals(); vi.stubGlobal('fetch', mockFetch) }
+  })
+
   // ---- 请求配置 ----------------------------------------------------
   describe('请求配置', () => {
     it('应设置 credentials: include 以自动携带 httpOnly cookie', async () => {

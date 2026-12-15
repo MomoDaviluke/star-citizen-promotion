@@ -306,6 +306,47 @@ describe('WebSocket Server', () => {
   })
 
   describe('认证', () => {
+    it('忽略同一连接查询期间的重复认证', async () => {
+      await startWebSocket(createMockHttpServer())
+      const ws = new MockWebSocket()
+      MockWSServer._instance!.simulateConnection(ws, createMockReq())
+      mockVerifyToken.mockReturnValue({ userId: 'revoked', tokenVersion: 0 })
+      for (let i = 0; i < 5; i++) ws.emit('message', JSON.stringify({ type: 'auth', data: { token: 'expired' } }))
+      await jest.advanceTimersByTimeAsync(1)
+      expect(queryOne).toHaveBeenCalledTimes(1)
+      expect(ws.closeCode).toBe(4001)
+    })
+
+    it('生产环境拒绝无 sid 的旧凭证', async () => {
+      const env = jest.replaceProperty(process, 'env', { ...process.env, NODE_ENV: 'production', ALLOW_LEGACY_TOKENS: 'false' })
+      try {
+        await startWebSocket(createMockHttpServer())
+        const ws = new MockWebSocket()
+        MockWSServer._instance!.simulateConnection(ws, createMockReq())
+        mockVerifyToken.mockReturnValueOnce({ userId: 'legacy', tokenVersion: 1 })
+        ws.emit('message', JSON.stringify({ type: 'auth', data: { token: 'legacy' } }))
+        await jest.advanceTimersByTimeAsync(1)
+        expect(ws.closeCode).toBe(4001)
+      } finally { env.restore() }
+    })
+
+    it('跨节点踢出只关闭指定设备', async () => {
+      const { fakeBuses } = await import('./services/fakeBuses.js')
+      const [a, b] = fakeBuses()
+      await startWebSocket(createMockHttpServer(), b)
+      const sockets = ['a','b','b'].map(sid => {
+        const ws = new MockWebSocket()
+        MockWSServer._instance!.simulateConnection(ws, createMockReq('10.8.0.1'))
+        mockVerifyToken.mockReturnValueOnce({ userId: 'devices', tokenVersion: 1, sid })
+        ws.emit('message', JSON.stringify({ type: 'auth', data: { token: 'valid' } }))
+        return ws
+      })
+      await jest.advanceTimersByTimeAsync(1)
+      await a.publishSessionRevoke('devices', ['b'])
+      expect(sockets.map(ws => ws.closeCode)).toEqual([undefined, 4001, 4001])
+      await a.close()
+    })
+
     it('远端用户消息仅投递一次，远端撤销关闭本地连接', async () => {
       const { fakeBuses } = await import('./services/fakeBuses.js')
       const [a, b] = fakeBuses()
@@ -399,6 +440,9 @@ describe('WebSocket Server', () => {
       const msg = JSON.parse(ws.sent[0])
       expect(msg.type).toBe('auth_error')
       expect(msg.data.message).toContain('无效')
+      expect(ws.closeCode).toBe(4001)
+      ws.emit('message', JSON.stringify({ type: 'auth', data: { token: 'bad' } }))
+      expect(mockVerifyToken).toHaveBeenCalledTimes(1)
     })
 
     it('非字符串 token 应该返回格式错误', () => {
@@ -420,7 +464,7 @@ describe('WebSocket Server', () => {
       expect(msg.data.message).toContain('格式')
     })
 
-    it('缺少 token 字段应该静默忽略', () => {
+    it('缺少 token 字段立即关闭', () => {
       startWebSocket(createMockHttpServer())
       const wss = MockWSServer._instance!
       const ws = new MockWebSocket()
@@ -433,8 +477,8 @@ describe('WebSocket Server', () => {
         data: {}
       })))
 
-      // 没有 token 时 handleAuth 直接 return，不发送任何消息
-      expect(ws.sent.length).toBe(0)
+      expect(ws.closeCode).toBe(4001)
+      expect(JSON.parse(ws.sent[0]).type).toBe('auth_error')
     })
   })
 

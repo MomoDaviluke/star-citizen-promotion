@@ -48,11 +48,12 @@ for (const database of names) {
       }
       run(database, /Migration check passed/)
       run(database, /0 applied/)
+      assert.equal((await db('knex_migrations')).length, 19)
       assert.equal(await db.schema.hasColumn('applications', 'note'), true)
       assert.equal(await db.schema.hasColumn('users', 'token_version'), true)
       for (const [table, columns] of Object.entries({
-        users: ['mfa_enabled', 'mfa_secret_enc'],
-        user_sessions: ['refresh_token_hash', 'token_family', 'revoked_at'],
+        users: ['mfa_last_used_step', 'mfa_enabled', 'mfa_secret_enc'],
+        user_sessions: ['replaced_by', 'refresh_token_hash', 'token_family', 'revoked_at'],
         password_reset_tokens: ['token_hash', 'used_at']
       })) for (const column of columns) assert.ok(await db.schema.hasColumn(table, column))
       assert.equal(await db.schema.hasTable('application_receipts'), true)

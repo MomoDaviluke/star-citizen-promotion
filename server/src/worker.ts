@@ -1,3 +1,4 @@
+import { startSessionCleanupJob } from './services/sessionCleanup.js'
 import { pathToFileURL } from 'node:url'
 import { initDatabase, closePool } from './database/init.js'
 import { registerLifecycle } from './bootstrap/lifecycle.js'
@@ -38,7 +39,7 @@ export async function startWorker() {
   monitorScheduler.start(true)
   const stopAudit = startAuditCleanupJob(acquireLock)
   registerLifecycle(null, {
-    closeWebSocket() {}, closePgPool() {}, stopAudit, closePool, closeRedis,
+    closeWebSocket() {}, closePgPool() {}, stopAudit, stopSessions: startSessionCleanupJob(acquireLock), closePool, closeRedis,
     stopMonitor() {
       monitorScheduler.stop()
       metricsCollector.stop()

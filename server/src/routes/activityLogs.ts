@@ -61,7 +61,7 @@ router.get(
 
 export function csvCell(value: unknown) {
   const text = typeof value === 'object' && value ? JSON.stringify(value) : String(value ?? '')
-  return '"' + (/^[=+@\-\t\r\n]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"'
+  return '"' + (/^\s*[=+@\-\t\r\n]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"'
 }
 
 router.get('/export', adminRateLimiter, authenticate, requirePermission('audit:export'), async (req, res, next) => {

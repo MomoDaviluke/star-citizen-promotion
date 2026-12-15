@@ -20,6 +20,8 @@ let bus: WsEventBus = new LocalWsEventBus()
 
 interface ClientInfo {
   ws: WebSocket
+  authenticating?: boolean
+  sessionId: string | null
   userId: string | null
   isAlive: boolean
   connectedAt: string
@@ -93,7 +95,7 @@ function cleanupRateLimitRecords(): void {
 
 export function startWebSocket(server: HttpServer, events = createWsEventBus()) {
   bus = events
-  const ready = bus.start({ revoke: revokeLocal, user: sendLocal, broadcast: broadcastLocal })
+  const ready = bus.start({ sessionRevoke: revokeDevicesLocal, revoke: revokeLocal, user: sendLocal, broadcast: broadcastLocal })
   wss = new WebSocketServer({
     server,
     path: '/ws',
@@ -119,6 +121,7 @@ export function startWebSocket(server: HttpServer, events = createWsEventBus()) 
 
     const client: ClientInfo = {
       ws,
+      sessionId: null,
       userId: null,
       isAlive: true,
       connectedAt: new Date().toISOString()
@@ -238,7 +241,7 @@ function safeSend(ws: WebSocket, data: string): void {
   }
 }
 
-function revokeLocal(userId: string): void {
+function rememberRevoke(userId: string): void {
   const now = Date.now()
   for (const [id, timestamp] of recentlyRevoked) {
     if (now - timestamp <= 60_000) break
@@ -247,6 +250,22 @@ function revokeLocal(userId: string): void {
   recentlyRevoked.delete(userId)
   if (recentlyRevoked.size >= 10_000) recentlyRevoked.delete(recentlyRevoked.keys().next().value!)
   recentlyRevoked.set(userId, now)
+}
+
+function revokeDevicesLocal(userId: string, sessionIds: string[]) {
+  const ids = new Set(sessionIds)
+  for (const sid of ids) rememberRevoke('sid:' + sid)
+  for (const [id, client] of clients) {
+    if (client.userId === userId && client.sessionId && ids.has(client.sessionId)) closeRevoked(id, client)
+  }
+}
+
+export async function disconnectDeviceSessions(userId: string, sessionIds: string[]) {
+  await bus.publishSessionRevoke(userId, sessionIds)
+}
+
+function revokeLocal(userId: string): void {
+  rememberRevoke(userId)
   for (const [id, client] of clients) {
     if (client.userId === userId) closeRevoked(id, client)
   }
@@ -270,29 +289,34 @@ function handleMessage(clientId: string, message: WSMessage): void {
 
 async function handleAuth(clientId: string, data?: { token?: string }): Promise<void> {
   const client = clients.get(clientId)
-  if (!client || !data?.token) return
+  if (!client || client.authenticating || client.ws.readyState !== WebSocket.OPEN) return
 
   // 验证 token 字段类型，防止非字符串输入
-  if (typeof data.token !== 'string') {
+  if (typeof data?.token !== 'string' || !data.token) {
     safeSend(client.ws, JSON.stringify({
       type: 'auth_error',
       data: { message: '认证令牌格式无效' }
     }))
+    client.ws.close(4001, 'Authentication failed')
     return
   }
 
+  client.authenticating = true
   try {
     const decoded = verifyToken(data.token)
     const startedAt = Date.now()
     const user = await queryOne<{ token_version: number }>('SELECT token_version FROM users WHERE id = ?', [decoded.userId])
-    const active = !decoded.sid || await activeSession(decoded.userId, decoded.sid)
+    const active = decoded.sid ? await activeSession(decoded.userId, decoded.sid)
+      : process.env.NODE_ENV !== 'production' || process.env.ALLOW_LEGACY_TOKENS === 'true'
     if (!clients.has(clientId) || client.ws.readyState !== WebSocket.OPEN) return
     // 超出撤销记录保留期的查询也不能再用于授权。
-    if (Date.now() - startedAt > 60_000 || (recentlyRevoked.get(decoded.userId) ?? 0) >= startedAt) {
+    if (Date.now() - startedAt > 60_000 || (recentlyRevoked.get(decoded.userId) ?? 0) >= startedAt ||
+        (decoded.sid && (recentlyRevoked.get('sid:' + decoded.sid) ?? 0) >= startedAt)) {
       closeRevoked(clientId, client)
       return
     }
     if (!user || decoded.tokenVersion !== user.token_version || !active) throw new Error('Session revoked')
+    client.sessionId = decoded.sid ?? null
     client.userId = decoded.userId
     safeSend(client.ws, JSON.stringify({
       type: 'auth_success',
@@ -304,6 +328,9 @@ async function handleAuth(clientId: string, data?: { token?: string }): Promise<
       type: 'auth_error',
       data: { message: '认证令牌无效或已过期' }
     }))
+    client.ws.close(4001, 'Authentication failed')
+  } finally {
+    client.authenticating = false
   }
 }
 

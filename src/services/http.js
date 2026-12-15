@@ -18,8 +18,8 @@
  */
 const API_BASE_URL = '/api/v1'
 
-/** @type {Promise<void> | null} */
-let refreshPromise = null
+/** @type {{ promise: Promise<void>, notified: boolean } | null} */
+let refreshState = null
 
 /**
  * HTTP 请求客户端
@@ -98,14 +98,25 @@ async function http(endpoint, options = {}) {
 }
 
 async function handleTokenRefresh(endpoint, options) {
-  refreshPromise ??= refreshSession(endpoint === '/auth/me').finally(() => {
-    refreshPromise = null
-  })
-  await refreshPromise
+  if (!refreshState) {
+    const locks = globalThis.navigator?.locks
+    const pending = locks ? locks.request('stellar-auth-refresh', refreshSession) : refreshSession()
+    refreshState = { promise: pending.finally(() => { refreshState = null }), notified: false }
+  }
+  const pending = refreshState
+  try {
+    await pending.promise
+  } catch (error) {
+    if (endpoint !== '/auth/me' && !pending.notified) {
+      pending.notified = true
+      window.dispatchEvent(new CustomEvent('auth:session-expired'))
+    }
+    throw error
+  }
   return http(endpoint, options)
 }
 
-async function refreshSession(silent) {
+async function refreshSession() {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 10000)
   try {
@@ -115,10 +126,11 @@ async function refreshSession(silent) {
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal
     })
+    if (response.status === 409 && (await response.json()).code === 'CONCURRENT_REFRESH') {
+      await new Promise(resolve => setTimeout(resolve, 150))
+      return
+    }
     if (!response.ok) throw new Error('登录已过期，请重新登录')
-  } catch (error) {
-    if (!silent) window.dispatchEvent(new CustomEvent('auth:session-expired'))
-    throw error
   } finally {
     clearTimeout(timer)
   }

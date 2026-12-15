@@ -79,7 +79,8 @@ describe.each(['/api/auth', '/api/v1/auth'])('认证策略 @ %s', (prefix) => {
     await request(app).post(prefix + '/login').send({})
     await request(app).post(prefix + '/register').send({})
     await request(app).post(prefix + '/refresh').send({})
-    expect(inspectAuthPolicy).toHaveBeenCalledTimes(2)
+    await request(app).get(prefix + '/me')
+    expect(inspectAuthPolicy).toHaveBeenCalledTimes(3)
     expect(inspectRefreshPolicy).toHaveBeenCalledTimes(1)
   })
 })
@@ -171,6 +172,7 @@ describe('POST /api/auth/login', () => {
 
   it('有效凭证应登录成功', async () => {
     mockLoginUser.mockResolvedValueOnce({
+      refreshToken: 'opaque',
       token: 'jwt-token-456',
       user: { id: 'u1', email: 'test@example.com' }
     })
@@ -180,6 +182,7 @@ describe('POST /api/auth/login', () => {
       .send({ email: 'test@example.com', password: 'Test1234' })
 
     expect(res.status).toBe(200)
+    expect(res.headers['set-cookie'][1]).toContain('Path=/api/auth/refresh')
     expect(res.body.success).toBe(true)
     expect(res.body.data).not.toHaveProperty('token')
     expect(res.headers['set-cookie'][0]).toContain('auth_token=jwt-token-456')

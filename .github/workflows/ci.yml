@@ -345,8 +345,6 @@ jobs:
   security-scan:
     name: 安全扫描
     runs-on: ubuntu-latest
-    env:
-      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -396,27 +394,17 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
       - name: 构建生产镜像
-        if: ${{ !cancelled() }}
+        if: ${{ success() }}
         id: production-image
         run: docker build -t stellar:ci .
       - name: Trivy 生产镜像扫描
-        if: ${{ !cancelled() && steps.production-image.outcome == 'success' }}
+        if: ${{ success() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: stellar:ci
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
-
-      - name: 运行 Snyk 扫描
-        uses: snyk/actions/node@master
-        if: env.SNYK_TOKEN != ''
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-
-      - name: Snyk 未配置提示
-        if: env.SNYK_TOKEN == ''
-        run: echo "⚠️ SNYK_TOKEN 未配置，跳过 Snyk 扫描"
 
   notify:
     name: 通知

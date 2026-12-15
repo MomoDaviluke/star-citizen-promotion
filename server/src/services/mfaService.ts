@@ -32,6 +32,11 @@ export function totp(secret: string, time = Date.now()) {
   return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0')
 }
 
+export function independentMfaKey() {
+  const value = process.env.MFA_ENCRYPTION_KEY
+  return !!value && value.trim().length >= 32 && value !== config.jwt.secret
+}
+
 function key() {
   return Buffer.from(hkdfSync('sha256', process.env.MFA_ENCRYPTION_KEY || config.jwt.secret, '', 'stellar:mfa:v1', 32))
 }
@@ -39,19 +44,26 @@ export function encrypt(secret: string) {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key(), iv)
   const ciphertext = Buffer.concat([cipher.update(secret), cipher.final()])
-  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64')
+  return 'v1:' + Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64')
 }
 export function decrypt(value: string) {
-  const data = Buffer.from(value, 'base64')
+  const encoded = value.replace(/^v1:/, '')
+  const data = Buffer.from(encoded, 'base64')
+  if (data.toString('base64') !== encoded) throw new Error('Invalid MFA ciphertext')
   const cipher = createDecipheriv('aes-256-gcm', key(), data.subarray(0, 12))
   cipher.setAuthTag(data.subarray(12, 28))
   return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString()
 }
 export function validCode(box: string, code: unknown) {
-  if (!box || typeof code !== 'string' || !/^\d{6}$/.test(code)) return false
+  if (!box || typeof code !== 'string' || !/^\d{6}$/.test(code)) return null
   const secret = decrypt(box)
   const now = Date.now()
-  return [-1, 0, 1].some(i => timingSafeEqual(Buffer.from(totp(secret, now + i * 30000)), Buffer.from(code)))
+  for (const offset of [-1, 0, 1]) {
+    if (timingSafeEqual(Buffer.from(totp(secret, now + offset * 30000)), Buffer.from(code))) {
+      return Math.floor(now / 30000) + offset
+    }
+  }
+  return null
 }
 export function enrollment(id: string) {
   const secret = base32(randomBytes(20))

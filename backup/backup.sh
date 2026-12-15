@@ -17,6 +17,13 @@ set -o pipefail
 # 环境变量校验
 : "${DB_HOST:?DB_HOST must be set}"
 : "${DB_USER:?DB_USER must be set}"
+if [ -z "${DB_PASSWORD:-}" ] && [ -n "${DB_PASSWORD_FILE:-}" ]; then
+    DB_PASSWORD=$(cat "$DB_PASSWORD_FILE") || exit 1
+fi
+if [ -z "${PG_PASSWORD:-}" ] && [ -n "${PG_PASSWORD_FILE:-}" ]; then
+    PG_PASSWORD=$(cat "$PG_PASSWORD_FILE") || exit 1
+    : "${PG_PASSWORD:?PG_PASSWORD_FILE is empty}"
+fi
 : "${DB_PASSWORD:?DB_PASSWORD must be set}"
 : "${DB_NAME:?DB_NAME must be set}"
 DB_PORT="${DB_PORT:-3306}"

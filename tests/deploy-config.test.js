@@ -68,7 +68,7 @@ test('certbot deploy hook copies renewed certificates with restricted key permis
 })
 
 test('backup image can optionally dump the vector database', () => {
-  for (const key of ['PG_HOST=postgres', 'PG_PORT=5432', 'PG_USER=', 'PG_PASSWORD=', 'PG_DB=']) {
+  for (const key of ['PG_HOST=postgres', 'PG_PORT=5432', 'PG_USER=', 'PG_PASSWORD', 'PG_DB=']) {
     expect(service('backend')).toContain(key)
     expect(service('backup')).toContain(key)
   }
@@ -109,4 +109,17 @@ test('CI checks both Compose profiles with placeholders on Node 22', () => {
   const job = ci.split('  compose-check:')[1]?.split(/\n {2}[\w-]+:/)[0]
   for (const token of ['JWT_SECRET:', 'DB_PASSWORD:', 'PG_PASSWORD:', 'docker compose config --quiet',
     'docker compose --profile production config --quiet']) expect(job).toContain(token)
+})
+
+test('Compose forwards mounted credentials without masking them', () => {
+  for (const key of ['SMTP_PASS','MCP_API_KEYS','MFA_ENCRYPTION_KEY','OIDC_CLIENT_SECRET','JWT_SECRET','DB_PASSWORD','PG_PASSWORD']) {
+    expect(service('backend')).toContain('- ' + key + '\n')
+    expect(service('backend')).toContain('- ' + key + '_FILE\n')
+  }
+  expect(service('migrate')).toContain('DB_PASSWORD_FILE')
+  expect(service('mysql')).toContain('MYSQL_PASSWORD_FILE')
+  expect(service('postgres')).toContain('POSTGRES_PASSWORD_FILE')
+  const ci = read('.github/workflows/ci.yml')
+  expect(ci).not.toContain('snyk/actions/node@master')
+  expect(ci).not.toContain('!cancelled()')
 })

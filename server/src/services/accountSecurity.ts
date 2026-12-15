@@ -6,7 +6,7 @@ import { transaction } from '../database/pool.js'
 import { ApiError } from '../middleware/errorHandler.js'
 import logger from '../utils/logger.js'
 import { opaque, digest, revokeAll } from './sessionService.js'
-import { enrollment, encrypt, validCode } from './mfaService.js'
+import { enrollment, encrypt, independentMfaKey, validCode } from './mfaService.js'
 import { mailService } from './mailService.js'
 
 export async function requestReset(email: string) {
@@ -21,7 +21,9 @@ export async function requestReset(email: string) {
     return true
   })
   if (found) void mailService.sendReset(email, config.frontendUrl + '/reset-password?token=' + token)
-    .catch(() => logger.error('重置邮件发送失败'))
+    .catch(error => logger.error('重置邮件发送失败', {
+      code: ['EAUTH', 'ETIMEDOUT', 'ECONNECTION', 'EENVELOPE'].includes(error?.code) ? error.code : 'SMTP_ERROR'
+    }))
 }
 
 export async function resetPassword(token: string, password: string) {
@@ -45,20 +47,22 @@ export async function resetPassword(token: string, password: string) {
 
 export async function manageMfa(id: string, action: 'setup' | 'verify' | 'disable', code: unknown, password?: string) {
   return transaction(async conn => {
-    const [rows] = await conn.execute<RowDataPacket[]>('SELECT mfa_enabled,mfa_secret_enc,password_hash FROM users WHERE id=? FOR UPDATE', [id])
+    const [rows] = await conn.execute<RowDataPacket[]>('SELECT mfa_enabled,mfa_secret_enc,mfa_last_used_step,password_hash FROM users WHERE id=? FOR UPDATE', [id])
     const user = rows[0]
     if (action === 'setup' && !user.mfa_enabled) {
+      if (process.env.NODE_ENV === 'production' && !independentMfaKey()) throw ApiError.forbidden('未配置独立 MFA 加密密钥')
       const data = enrollment(id)
-      await conn.execute('UPDATE users SET mfa_secret_enc=? WHERE id=?', [encrypt(data.secret), id])
+      await conn.execute('UPDATE users SET mfa_secret_enc=?,mfa_last_used_step=NULL WHERE id=?', [encrypt(data.secret), id])
       return data
     }
     const disable = action === 'disable'
-    if (action === 'setup' || !!user.mfa_enabled !== disable || !validCode(user.mfa_secret_enc, code) ||
+    const step = validCode(user.mfa_secret_enc, code)
+    if (action === 'setup' || !!user.mfa_enabled !== disable || step === null || step <= (user.mfa_last_used_step ?? -1) ||
         (disable && (typeof password !== 'string' || !await bcrypt.compare(password, user.password_hash)))) {
       throw ApiError.forbidden('验证失败或状态不允许')
     }
-    await conn.execute(disable ? 'UPDATE users SET mfa_enabled=0,mfa_secret_enc=NULL WHERE id=?'
-      : 'UPDATE users SET mfa_enabled=1 WHERE id=?', [id])
+    await conn.execute(disable ? 'UPDATE users SET mfa_enabled=0,mfa_secret_enc=NULL,mfa_last_used_step=? WHERE id=?'
+      : 'UPDATE users SET mfa_enabled=1,mfa_last_used_step=? WHERE id=?', [step, id])
     return { mfaEnabled: !disable }
   })
 }

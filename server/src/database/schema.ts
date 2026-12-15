@@ -10,7 +10,8 @@ type ReadRows = (sql: string) => Promise<Record<string, unknown>[]>
 const securityMigrations = [
   '20261215000001_create_user_sessions_table.js',
   '20261215000002_create_password_reset_tokens_table.js',
-  '20261215000003_add_user_mfa_and_rbac_columns.js'
+  '20261215000003_add_user_mfa_and_rbac_columns.js',
+  '20261215000004_add_session_rotation_and_mfa_step.js'
 ]
 const originalTables = [
   'users', 'members', 'projects', 'pilots', 'applications', 'stats',
@@ -51,6 +52,10 @@ export async function checkSchema(read: ReadRows, requireLatest = true): Promise
   }
   if ([...tables].some(t => !managed.includes(String(t)))) throw new Error('Untracked database table')
   if (applied.includes(securityMigrations[2])) await read('SELECT role,mfa_enabled,mfa_secret_enc FROM users LIMIT 0')
+  if (applied.includes(securityMigrations[3])) {
+    await read('SELECT replaced_by FROM user_sessions LIMIT 0')
+    await read('SELECT mfa_last_used_step FROM users LIMIT 0')
+  }
   const locks = await read('SELECT is_locked FROM knex_migrations_lock')
   if (locks.length !== 1 || locks[0].is_locked !== 0) throw new Error('Database migration lock is not clear')
   if (requireLatest && applied.length !== files.length) throw new Error('Pending migrations: run npm run db:migrate')

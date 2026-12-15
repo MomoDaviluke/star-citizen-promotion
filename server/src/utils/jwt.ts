@@ -26,6 +26,8 @@ export function verifyToken(token: string): TokenPayload {
     issuer: 'star-citizen-api'
   })
   if (typeof decoded === 'string' || typeof decoded.userId !== 'string' || typeof decoded.tokenVersion !== 'number' ||
+      (process.env.NODE_ENV === 'production' && process.env.ALLOW_LEGACY_TOKENS !== 'true' &&
+        (decoded.type !== 'access' || typeof decoded.sid !== 'string' || !decoded.sid.trim())) ||
       (decoded.type !== undefined && decoded.type !== 'access') ||
       (decoded.sid !== undefined && (typeof decoded.sid !== 'string' || !decoded.sid))) {
     throw new Error('Invalid session claims')

@@ -1,3 +1,6 @@
+import { startSessionCleanupJob } from './services/sessionCleanup.js'
+import { closeMailTransport } from './services/mailService.js'
+import { independentMfaKey } from './services/mfaService.js'
 import { startWorker } from './worker.js'
 import { acquireLock } from './utils/distributedLock.js'
 import { registerLifecycle } from './bootstrap/lifecycle.js'
@@ -14,6 +17,10 @@ const mode = process.env.RUN_MODE || 'all'
 async function startServer() {
   if (mode === 'worker') return startWorker()
   if (mode !== 'all' && mode !== 'api') throw new Error('RUN_MODE 无效')
+  if (config.nodeEnv === 'production') {
+    if (!independentMfaKey()) logger.warn('请配置独立的 MFA_ENCRYPTION_KEY（至少 32 字符），已禁止新 MFA 绑定')
+    if (!process.env.SMTP_HOST) logger.warn('未配置 SMTP_HOST，无法发送重置邮件')
+  }
   const { createApp } = await import('./app.js')
   const { app, monitorScheduler, metricsCollector } = createApp()
   await initDatabase()
@@ -25,6 +32,7 @@ async function startServer() {
   const stopAudit = mode === 'all' ? startAuditCleanupJob(acquireLock) : () => {}
   if (mode === 'all') monitorScheduler.start()
   registerLifecycle(server, {
+    closeMail: closeMailTransport, stopSessions: mode === 'all' ? startSessionCleanupJob(acquireLock) : undefined,
     closeWebSocket, stopAudit, stopMonitor() { monitorScheduler.stop(); metricsCollector.stop() },
     closePool, closePgPool, closeRedis
   })

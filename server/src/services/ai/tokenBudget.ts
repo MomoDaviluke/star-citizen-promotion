@@ -47,21 +47,27 @@ export class TokenBudget {
       try {
         const [ok, requests, tokens] = await redisCircuit.execute(() => getRedis().eval(script, 2,
           'llm:budget:req:' + date, 'llm:budget:tok:' + date, this.requests, this.tokens, amount)) as number[]
-        local.requests = Math.max(local.requests, requests)
-        local.tokens = Math.max(local.tokens, tokens)
+        local.requests = requests
+        local.tokens = tokens
         return !!ok
       } catch { /* Fall through to bounded process counters. */ }
     }
     if (Date.now() - this.warned > 60000) {
-      logger.warn('Redis 不可用，AI 配额使用进程内计数')
+      logger.warn('Redis 不可用，AI 配额降级', { failClosed: process.env.LLM_BUDGET_FAIL_CLOSED === 'true' })
       this.warned = Date.now()
     }
     if (amount) local.tokens += amount
     else {
-      if ((this.requests && local.requests >= this.requests) || (this.tokens && local.tokens >= this.tokens)) return false
+      if (process.env.LLM_BUDGET_FAIL_CLOSED === 'true') return false
+      const replicas = limit(process.env.EXPECTED_REPLICAS) || 2
+      const share = (cap: number) => Math.max(1, Math.floor(cap / replicas))
+      if ((this.requests && local.requests >= share(this.requests)) || (this.tokens && local.tokens >= share(this.tokens))) return false
       local.requests++
     }
     return true
   }
 }
-export const budget = new TokenBudget()
+const requests = limit(process.env.LLM_DAILY_REQUEST_LIMIT)
+const tokens = limit(process.env.LLM_DAILY_TOKEN_LIMIT)
+export const budget = new TokenBudget(requests, tokens)
+logger.info(requests || tokens ? 'AI 日配额已启用' : 'AI 日配额关闭', { requests, tokens })

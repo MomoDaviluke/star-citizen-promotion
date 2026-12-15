@@ -12,9 +12,9 @@ import { recordSecurityAudit } from '../middleware/auditLogger.js'
 import { Router, Request, Response, NextFunction, type CookieOptions } from 'express'
 import { body } from 'express-validator'
 import { ApiError } from '../middleware/errorHandler.js'
-import { authenticate, requireAdmin, AuthenticatedRequest } from '../middleware/auth.js'
+import { authenticate, AuthenticatedRequest } from '../middleware/auth.js'
 import { validate } from '../middleware/validator.js'
-import { disconnectUserSessions } from '../websocket.js'
+import { disconnectDeviceSessions, disconnectUserSessions } from '../websocket.js'
 import { COOKIE_OPTIONS } from '../config/index.js'
 import {
   revokeUserSessions,
@@ -48,11 +48,13 @@ const refreshLimiter = rateLimit(buildLimiterOptions({
   legacyHeaders: false
 }))
 const securityLimiter = rateLimit(buildLimiterOptions({ prefix: 'account-security', windowMs: 60000, max: 10 }))
+const readLimiter = rateLimit(buildLimiterOptions({ prefix: 'auth-read', windowMs: 60000, max: 60 }))
+const writeLimiter = rateLimit(buildLimiterOptions({ prefix: 'auth-write', windowMs: 60000, max: 20 }))
 const refreshOptions = { ...COOKIE_OPTIONS, path: '/api/v1/auth/refresh', maxAge: 7 * 86400000 }
 
-function setPair(res: Response, pair: { token: string; refreshToken: string }) {
+function setPair(res: Response, pair: { token: string; refreshToken: string }, basePath: string) {
   res.cookie('auth_token', pair.token, COOKIE_OPTIONS)
-  res.cookie('refresh_token', pair.refreshToken, refreshOptions)
+  res.cookie('refresh_token', pair.refreshToken, { ...refreshOptions, path: basePath === '/api/auth' ? '/api/auth/refresh' : refreshOptions.path })
 }
 
 function clearPair(res: Response) {
@@ -60,6 +62,7 @@ function clearPair(res: Response) {
   delete options.maxAge
   res.clearCookie('auth_token', options)
   res.clearCookie('refresh_token', { ...options, path: refreshOptions.path })
+  res.clearCookie('refresh_token', { ...options, path: '/api/auth/refresh' })
 }
 
 const registerValidation = [
@@ -89,7 +92,7 @@ const loginValidation = [
 router.post('/register', authLimiter, validate(registerValidation), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await registerUser(req.body, req.get('user-agent'))
-    setPair(res, result)
+    setPair(res, result, req.baseUrl)
     res.status(201).json({ success: true, message: '注册成功', data: { user: result.user } })
   } catch (error) {
     next(error)
@@ -100,14 +103,14 @@ router.post('/login', authLimiter, validate(loginValidation), async (req: Reques
   try {
     const { email, password } = req.body as { email: string; password: string }
     const result = await loginUser(email, password, req.body.totpCode, req.get('user-agent'))
-    setPair(res, result)
+    setPair(res, result, req.baseUrl)
     res.json({ success: true, message: '登录成功', data: { user: result.user } })
   } catch (error) {
     next(error)
   }
 })
 
-router.get('/me', authenticate, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.get('/me', readLimiter, authenticate, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     const user = await getUserById(req.user!.id)
     if (!user) throw ApiError.notFound('用户不存在')
@@ -119,6 +122,7 @@ router.get('/me', authenticate, async (req: AuthenticatedRequest, res: Response,
 
 router.put(
   '/profile',
+  writeLimiter,
   authenticate,
   validate([
     body('username').optional().trim().isLength({ min: 3, max: 20 }).withMessage('用户名长度需在 3-20 个字符之间'),
@@ -137,6 +141,7 @@ router.put(
 
 router.put(
   '/password',
+  writeLimiter,
   authenticate,
   validate([
     body('currentPassword').isString().notEmpty().withMessage('请输入当前密码'),
@@ -148,7 +153,7 @@ router.put(
     try {
       const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string }
       const result = await changePassword(req.user!.id, currentPassword, newPassword, req.get('user-agent'))
-      setPair(res, result)
+      setPair(res, result, req.baseUrl)
       await disconnectUserSessions(req.user!.id)
       res.json({ success: true, message: '密码修改成功' })
     } catch (error) {
@@ -163,12 +168,16 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next
     if (!token) throw ApiError.unauthorized('缺少认证令牌')
 
     const result = await refreshUserToken(token, req.get('user-agent'))
+    if ('concurrent' in result) {
+      res.status(409).json({ success: false, code: 'CONCURRENT_REFRESH', error: '会话正在刷新，请稍后重试' })
+      return
+    }
     if ('reuse' in result) {
       await recordSecurityAudit(result.reuse, 'refresh_token_reuse_detected')
       await disconnectUserSessions(result.reuse)
       throw ApiError.unauthorized()
     }
-    setPair(res, result)
+    setPair(res, result, req.baseUrl)
     res.json({ success: true, message: '令牌刷新成功', data: { refreshed: true } })
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 401) clearPair(res)
@@ -176,7 +185,7 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next
   }
 })
 
-router.post('/logout', authenticate, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.post('/logout', writeLimiter, authenticate, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     await revokeUserSessions(req.user!.id)
     await disconnectUserSessions(req.user!.id)
@@ -187,16 +196,17 @@ router.post('/logout', authenticate, async (req: AuthenticatedRequest, res: Resp
   }
 })
 
-router.get('/sessions', authenticate, async (req: AuthenticatedRequest, res, next) => {
+router.get('/sessions', readLimiter, authenticate, async (req: AuthenticatedRequest, res, next) => {
   try {
     res.json({ success: true, data: await sessions(req.user!.id, req.user!.sessionId) })
   } catch (error) { next(error) }
 })
 
-router.delete('/sessions/:id', authenticate, async (req: AuthenticatedRequest, res, next) => {
+router.delete('/sessions/:id', writeLimiter, authenticate, async (req: AuthenticatedRequest, res, next) => {
   try {
-    await revokeDevice(req.user!.id, String(req.params.id))
-    if (req.params.id === req.user!.sessionId) clearPair(res)
+    const result = await revokeDevice(req.user!.id, String(req.params.id), req.user!.sessionId)
+    await disconnectDeviceSessions(req.user!.id, result.revokedIds)
+    if (result.revokedCurrent) clearPair(res)
     res.json({ success: true })
   } catch (error) { next(error) }
 })
@@ -222,7 +232,7 @@ router.post('/password-reset/:token', securityLimiter, validate([
 })
 
 for (const action of ['setup', 'verify', 'disable'] as const) {
-  router.post('/mfa/' + action, securityLimiter, authenticate, requireAdmin, async (req: AuthenticatedRequest, res, next) => {
+  router.post('/mfa/' + action, securityLimiter, authenticate, async (req: AuthenticatedRequest, res, next) => {
     try {
       const data = await manageMfa(req.user!.id, action, req.body?.totpCode ?? req.body?.code, req.body?.currentPassword ?? req.body?.password)
       res.set('Cache-Control', 'no-store').json({ success: true, data })

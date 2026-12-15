@@ -28,7 +28,8 @@ services:
       - DB_SERVER_PUBLIC_KEY=${DB_SERVER_PUBLIC_KEY:-}
       - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${DB_USER:-app_user}
-      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}
+      - DB_PASSWORD
+      - DB_PASSWORD_FILE
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
     command: ["npm", "run", "db:migrate"]
     restart: "no"
@@ -67,21 +68,29 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3001
-      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
-      # 挂载 Docker Secrets 后可用 KEY_FILE=/run/secrets/... 替代对应 KEY，须移除同名显式 KEY。
+      - JWT_SECRET
+      - JWT_SECRET_FILE
+      # 挂载 Docker Secrets 后可用 KEY_FILE=/run/secrets/... 替代对应 KEY，非空显式值优先。
       # 例如 SMTP_PASS_FILE、MCP_API_KEYS_FILE、MFA_ENCRYPTION_KEY_FILE、OIDC_CLIENT_SECRET_FILE。
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_SECURE=${SMTP_SECURE:-false}
       - SMTP_USER=${SMTP_USER:-}
-      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_PASS
+      - SMTP_PASS_FILE
       - SMTP_FROM=${SMTP_FROM:-}
-      - MFA_ENCRYPTION_KEY=${MFA_ENCRYPTION_KEY:-}
+      - MFA_ENCRYPTION_KEY
+      - MFA_ENCRYPTION_KEY_FILE
       - OIDC_ISSUER_URL=${OIDC_ISSUER_URL:-}
       - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-}
-      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_CLIENT_SECRET
+      - OIDC_CLIENT_SECRET_FILE
       - OIDC_REDIRECT_URI=${OIDC_REDIRECT_URI:-}
-      - MCP_API_KEYS=${MCP_API_KEYS:-}
+      - MCP_API_KEYS
+      - MCP_API_KEYS_FILE
+      - LLM_BUDGET_FAIL_CLOSED
+      - EXPECTED_REPLICAS
+      - ALLOW_LEGACY_TOKENS
       - LLM_DAILY_REQUEST_LIMIT=${LLM_DAILY_REQUEST_LIMIT:-0}
       - LLM_DAILY_TOKEN_LIMIT=${LLM_DAILY_TOKEN_LIMIT:-0}
       - JWT_ACCESS_EXPIRES_IN=${JWT_ACCESS_EXPIRES_IN:-15m}
@@ -89,7 +98,8 @@ services:
       - DB_SERVER_PUBLIC_KEY=${DB_SERVER_PUBLIC_KEY:-}
       - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${DB_USER:-app_user}
-      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}
+      - DB_PASSWORD
+      - DB_PASSWORD_FILE
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
       - DB_CONNECTION_LIMIT=${DB_CONNECTION_LIMIT:-20}
       - BCRYPT_SALT_ROUNDS=${BCRYPT_SALT_ROUNDS:-12}
@@ -109,24 +119,29 @@ services:
       - LOG_FILE_ERROR=/app/logs/error.log
       - LOG_FILE_COMBINED=/app/logs/combined.log
       # AI 槽位：API_KEY 和 BASE_URL 同时存在才启用；模型默认值由后端统一决定。
-      - LLM_CHAT_API_KEY=${LLM_CHAT_API_KEY:-}
+      - LLM_CHAT_API_KEY
+      - LLM_CHAT_API_KEY_FILE
       - LLM_CHAT_BASE_URL=${LLM_CHAT_BASE_URL:-}
       - LLM_CHAT_MODEL=${LLM_CHAT_MODEL:-}
       - LLM_CHAT_STREAM_MODEL=${LLM_CHAT_STREAM_MODEL:-}
-      - LLM_EMBED_API_KEY=${LLM_EMBED_API_KEY:-}
+      - LLM_EMBED_API_KEY
+      - LLM_EMBED_API_KEY_FILE
       - LLM_EMBED_BASE_URL=${LLM_EMBED_BASE_URL:-}
       - LLM_EMBEDDING_MODEL=${LLM_EMBEDDING_MODEL:-}
-      - LLM_FALLBACK_API_KEY=${LLM_FALLBACK_API_KEY:-}
+      - LLM_FALLBACK_API_KEY
+      - LLM_FALLBACK_API_KEY_FILE
       - LLM_FALLBACK_BASE_URL=${LLM_FALLBACK_BASE_URL:-}
       - LLM_FALLBACK_MODEL=${LLM_FALLBACK_MODEL:-}
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - ANTHROPIC_API_KEY
+      - ANTHROPIC_API_KEY_FILE
       - ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
       - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
       - EMBEDDING_DIM=${EMBEDDING_DIM:-1024}
       - PG_HOST=postgres
       - PG_PORT=5432
       - PG_USER=${PG_USER:-app_user}
-      - PG_PASSWORD=${PG_PASSWORD:?PG_PASSWORD must be set}
+      - PG_PASSWORD
+      - PG_PASSWORD_FILE
       - PG_DB=${PG_DB:-star_citizen_ai}
       # 单机默认 all。集群将 backend 设为 api，另以同一镜像和数据库配置运行
       # RUN_MODE=worker 的独立服务。Worker 不监听端口，不可沿用 /health/live 探针。
@@ -162,10 +177,12 @@ services:
     # alpine 的 mysql-client 不支持 MySQL 8.0 默认的 caching_sha2_password 插件
     command: ["--default-authentication-plugin=mysql_native_password"]
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD must be set}}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-${DB_PASSWORD:-}}
+      MYSQL_ROOT_PASSWORD_FILE: ${DB_ROOT_PASSWORD_FILE:-${DB_PASSWORD_FILE:-}}
       MYSQL_DATABASE: ${DB_NAME:-star_citizen_promotion}
       MYSQL_USER: ${DB_USER:-app_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-}
+      MYSQL_PASSWORD_FILE: ${DB_PASSWORD_FILE:-}
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
@@ -192,7 +209,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${PG_USER:-app_user}
-      POSTGRES_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD must be set}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-}
+      POSTGRES_PASSWORD_FILE: ${PG_PASSWORD_FILE:-}
       POSTGRES_DB: ${PG_DB:-star_citizen_ai}
     ports:
       - "127.0.0.1:5432:5432"
@@ -284,12 +302,14 @@ services:
       - DB_HOST=mysql
       - DB_PORT=3306
       - DB_USER=root
-      - DB_PASSWORD=${DB_ROOT_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD must be set}}
+      - DB_PASSWORD=${DB_ROOT_PASSWORD:-${DB_PASSWORD:-}}
+      - DB_PASSWORD_FILE=${DB_ROOT_PASSWORD_FILE:-${DB_PASSWORD_FILE:-}}
       - DB_NAME=${DB_NAME:-star_citizen_promotion}
       - PG_HOST=postgres
       - PG_PORT=5432
       - PG_USER=${PG_USER:-app_user}
-      - PG_PASSWORD=${PG_PASSWORD:-}
+      - PG_PASSWORD
+      - PG_PASSWORD_FILE
       - PG_DB=${PG_DB:-star_citizen_ai}
       - RETENTION_DAYS=30
       - TZ=Asia/Shanghai

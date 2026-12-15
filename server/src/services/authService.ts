@@ -83,9 +83,8 @@ export async function loginUser(email: string, password: string, code?: string, 
     avatar: string | null
     password_hash: string
     mfa_enabled: number
-    mfa_secret_enc: string
     token_version: number
-  }>('SELECT id, username, email, role, avatar, password_hash, mfa_enabled, mfa_secret_enc, token_version FROM users WHERE email = ?', [email])
+  }>('SELECT id, username, email, role, avatar, password_hash, mfa_enabled, token_version FROM users WHERE email = ?', [email])
 
   if (!user) {
     throw ApiError.unauthorized('邮箱或密码错误')
@@ -96,12 +95,16 @@ export async function loginUser(email: string, password: string, code?: string, 
     throw ApiError.unauthorized('邮箱或密码错误')
   }
 
-  if (user.mfa_enabled && !validCode(user.mfa_secret_enc, code)) {
-    throw Object.assign(ApiError.unauthorized('请输入有效的动态验证码'), { code: 'MFA_REQUIRED' })
-  }
   const pair = await transaction(async conn => {
-    const [rows] = await conn.execute<RowDataPacket[]>('SELECT token_version,mfa_enabled FROM users WHERE id=? FOR UPDATE', [user.id])
+    const [rows] = await conn.execute<RowDataPacket[]>('SELECT token_version,mfa_enabled,mfa_secret_enc,mfa_last_used_step FROM users WHERE id=? FOR UPDATE', [user.id])
     if (!rows.length || rows[0].token_version !== user.token_version || rows[0].mfa_enabled !== user.mfa_enabled) throw ApiError.unauthorized()
+    if (rows[0].mfa_enabled) {
+      const step = validCode(rows[0].mfa_secret_enc, code)
+      if (step === null || step <= (rows[0].mfa_last_used_step ?? -1)) {
+        throw Object.assign(ApiError.unauthorized('请输入有效的动态验证码'), { code: 'MFA_REQUIRED' })
+      }
+      await conn.execute('UPDATE users SET mfa_last_used_step=? WHERE id=?', [step, user.id])
+    }
     return issue(conn, user.id, user.token_version, ua)
   })
 

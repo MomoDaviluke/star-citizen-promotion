@@ -7,11 +7,13 @@ import { sharedRedisEnabled } from './ai/redisClient.js'
 type Message = Record<string, unknown>
 interface Handlers {
   revoke(id: string): void
+  sessionRevoke?(id: string, sessionIds: string[]): void
   user(id: string, message: Message): void
   broadcast(message: Message): void
 }
 export interface WsEventBus {
   start(handlers: Handlers): Promise<void>
+  publishSessionRevoke(id: string, sessionIds: string[]): Promise<void>
   publishRevoke(id: string, local?: boolean): Promise<void>
   publishToUser(id: string, message: Message): Promise<void>
   publishBroadcast(message: Message): Promise<void>
@@ -21,13 +23,14 @@ export interface WsEventBus {
 export class LocalWsEventBus implements WsEventBus {
   protected handlers?: Handlers
   async start(handlers: Handlers) { this.handlers = handlers }
+  async publishSessionRevoke(id: string, sessionIds: string[]) { this.handlers?.sessionRevoke?.(id, sessionIds) }
   async publishRevoke(id: string, local = true) { if (local) this.handlers?.revoke(id) }
   async publishToUser(id: string, message: Message) { this.handlers?.user(id, message) }
   async publishBroadcast(message: Message) { this.handlers?.broadcast(message) }
   async close() { this.handlers = undefined }
 }
 
-const channels = { revoke: 'ws:events:revoke', user: 'ws:events:user', broadcast: 'ws:events:broadcast' }
+const channels = { session: 'ws:events:session-revoke', revoke: 'ws:events:revoke', user: 'ws:events:user', broadcast: 'ws:events:broadcast' }
 
 function connection() {
   const client = new Redis(process.env.REDIS_URL!, {
@@ -71,6 +74,8 @@ export class RedisWsEventBus extends LocalWsEventBus {
         if (instanceId === this.instanceId) return
         if (channel === channels.revoke && typeof id === 'string') this.handlers?.revoke(id)
         if (!message || typeof message !== 'object') return
+        if (channel === channels.session && typeof id === 'string' && Array.isArray(message.sessionIds) &&
+            message.sessionIds.every((sid: unknown) => typeof sid === 'string')) this.handlers?.sessionRevoke?.(id, message.sessionIds)
         if (channel === channels.user && typeof id === 'string') this.handlers?.user(id, message)
         if (channel === channels.broadcast) this.handlers?.broadcast(message)
       } catch {
@@ -103,6 +108,10 @@ export class RedisWsEventBus extends LocalWsEventBus {
     }
   }
 
+  override publishSessionRevoke(id: string, sessionIds: string[]) {
+    void super.publishSessionRevoke(id, sessionIds)
+    return this.publish(channels.session, id, { sessionIds })
+  }
   override publishRevoke(id: string, local = true) {
     if (local) void super.publishRevoke(id)
     return this.publish(channels.revoke, id)
